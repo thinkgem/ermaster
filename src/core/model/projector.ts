@@ -18,6 +18,7 @@ import type {
   RelationModel,
   SequenceModel,
   TableModel,
+  TablePropertiesModel,
   ViewModel,
   WordModel,
 } from './types'
@@ -75,54 +76,71 @@ interface ProjectContext {
   groups: Map<string, ColumnModel[]>
 }
 
-/** 解析列的显示名称、类型与描述，处理词典与外键继承 */
+/** 解析列的显示名称、完整类型数据与描述，处理词典与外键继承。 */
 function resolveColumn(element: XmlElement, context: ProjectContext, seen = new Set<string>()): {
   physicalName: string
   logicalName: string
   type: string
+  typeId: string
   length: string
   decimal: string
+  unsigned: boolean
+  zerofill: boolean
+  binary: boolean
+  args: string
+  array: boolean
+  arrayDimension: string
+  charSemantics: boolean
   description: string
 } {
   const ownPhysical = nil(childText(element, 'physical_name'))
   const ownLogical = nil(childText(element, 'logical_name'))
   const ownDescription = nil(childText(element, 'description'))
-  const wordId = childText(element, 'word_id')
-  const word = wordId ? context.words.get(wordId) : undefined
 
-  if (ownPhysical || word) {
-    // 类型来源与名称一致：用了词典就连长度/小数位一起取词典
-    const type = word ? word.type : nil(childText(element, 'type'))
-    const length = word ? word.length : nil(childText(element, 'length'))
-    const decimal = word ? word.decimal : nil(childText(element, 'decimal'))
-    return {
-      physicalName: ownPhysical || word?.physicalName || '',
-      logicalName: ownLogical || word?.logicalName || '',
-      type: renderType(type, length, decimal),
-      length,
-      decimal,
-      description: ownDescription || word?.description || '',
-    }
-  }
-
-  // 外键列：继承被引用列，循环引用时中止
+  // 外键的名称和描述允许覆盖，但类型及 TypeData 始终继承被引用列。
   const referencedId = childText(element, 'referenced_column')
   if (referencedId && referencedId !== 'null' && !seen.has(referencedId)) {
     const referenced = context.columnElements.get(referencedId)
     if (referenced) {
       seen.add(referencedId)
       const resolved = resolveColumn(referenced, context, seen)
-      return { ...resolved, description: ownDescription || resolved.description }
+      // XMLLoader 会把 serial 外键降级为普通整数，避免子列隐式创建序列。
+      const typeId = resolved.typeId === 'serial'
+        ? 'integer'
+        : resolved.typeId === 'bigserial'
+          ? 'bigint'
+          : resolved.typeId
+      return {
+        ...resolved,
+        typeId,
+        type: renderType(typeId, resolved.length, resolved.decimal),
+        physicalName: ownPhysical || resolved.physicalName,
+        logicalName: ownLogical || resolved.logicalName,
+        description: ownDescription || resolved.description,
+      }
     }
   }
 
+  const wordId = childText(element, 'word_id')
+  const word = wordId ? context.words.get(wordId) : undefined
+  const typeId = word ? word.type : nil(childText(element, 'type'))
+  const length = word ? word.length : ''
+  const decimal = word ? word.decimal : ''
   return {
-    physicalName: ownPhysical,
-    logicalName: ownLogical,
-    type: renderType(nil(childText(element, 'type')), nil(childText(element, 'length')), nil(childText(element, 'decimal'))),
-    length: nil(childText(element, 'length')),
-    decimal: nil(childText(element, 'decimal')),
-    description: ownDescription,
+    physicalName: ownPhysical || word?.physicalName || '',
+    logicalName: ownLogical || word?.logicalName || '',
+    type: renderType(typeId, length, decimal),
+    typeId,
+    length,
+    decimal,
+    unsigned: word?.unsigned ?? false,
+    zerofill: word?.zerofill ?? false,
+    binary: word?.binary ?? false,
+    args: word?.args ?? '',
+    array: word?.array ?? false,
+    arrayDimension: word?.arrayDimension ?? '',
+    charSemantics: word?.charSemantics ?? false,
+    description: ownDescription || word?.description || '',
   }
 }
 
@@ -137,6 +155,7 @@ function projectColumn(element: XmlElement, context: ProjectContext): ColumnMode
     ...resolved,
     defaultValue: nil(childText(element, 'default_value')),
     constraint: nil(childText(element, 'constraint')),
+    uniqueKeyName: nil(childText(element, 'unique_key_name')),
     notNull: bool(element, 'not_null'),
     primaryKey: bool(element, 'primary_key'),
     uniqueKey: bool(element, 'unique_key'),
@@ -146,6 +165,7 @@ function projectColumn(element: XmlElement, context: ProjectContext): ColumnMode
     collation: nil(childText(element, 'collation')),
     referencedColumnIds: childrenOf(element, 'referenced_column').map((item) => item.text ?? '').filter((id) => id && id !== 'null'),
     relationIds: childrenOf(element, 'relation').map((item) => item.text ?? '').filter((id) => id && id !== 'null'),
+    autoIncrementSetting: projectSequence(child(element, 'sequence'), element),
     source: element,
   }
 }
@@ -195,6 +215,19 @@ function projectColumns(container: XmlElement | undefined, context: ProjectConte
   return result
 }
 
+/** 读取方言表属性；不存在的字段按 ERMaster 默认值处理。 */
+export function projectTableProperties(element: XmlElement | undefined): TablePropertiesModel {
+  return {
+    schema: element ? nil(childText(element, 'schema')) : '',
+    tablespaceId: element ? nil(childText(element, 'tablespace_id')) : '',
+    storageEngine: element ? nil(childText(element, 'storage_engine')) : '',
+    characterSet: element ? nil(childText(element, 'character_set')) : '',
+    collation: element ? nil(childText(element, 'collation')) : '',
+    primaryKeyLengthOfText: element ? nil(childText(element, 'primary_key_length_of_text')) : '',
+    withoutOids: element ? bool(element, 'without_oids') : false,
+  }
+}
+
 /** 投影表 */
 function projectTable(element: XmlElement, context: ProjectContext): TableModel {
   const columns = child(element, 'columns')?.children ?? []
@@ -212,6 +245,12 @@ function projectTable(element: XmlElement, context: ProjectContext): TableModel 
     option: nil(childText(element, 'option')),
     columns: projectColumns(child(element, 'columns'), context),
     indexes: projectIndexes(element, context),
+    complexUniqueKeys: (child(element, 'complex_unique_key_list')?.children ?? []).map((uniqueKey) => ({
+      uniqueKeyName: nil(childText(uniqueKey, 'name')),
+      columnIds: (child(uniqueKey, 'columns')?.children ?? []).map((column) => childText(column, 'id')),
+      source: uniqueKey,
+    })),
+    tableProperties: projectTableProperties(child(element, 'table_properties')),
     source: element,
   }
 }
@@ -226,6 +265,7 @@ function projectView(element: XmlElement, context: ProjectContext): ViewModel {
     logicalName: nil(childText(element, 'logical_name')),
     description: nil(childText(element, 'description')),
     sql: childText(element, 'sql'),
+    schema: nil(childText(child(element, 'view_properties') ?? element, 'schema')),
     columns: projectColumns(child(element, 'columns'), context),
     source: element,
   }
@@ -271,23 +311,23 @@ function projectRelations(element: XmlElement, into: Map<string, RelationModel>)
   }
 }
 
-/** 投影序列 */
-function projectSequence(element: XmlElement): SequenceModel {
+/** 投影序列；列缺少自动增量设置时返回空设置，source 指向列本身。 */
+function projectSequence(element: XmlElement | undefined, fallbackSource?: XmlElement): SequenceModel {
   return {
-    name: nil(childText(element, 'name')),
-    schema: nil(childText(element, 'schema')),
-    increment: nil(childText(element, 'increment')),
-    minValue: nil(childText(element, 'min_value')),
-    maxValue: nil(childText(element, 'max_value')),
-    start: nil(childText(element, 'start')),
-    cache: nil(childText(element, 'cache')),
-    dataType: nil(childText(element, 'data_type')),
-    decimalSize: nil(childText(element, 'decimal_size')),
-    nocache: bool(element, 'nocache'),
-    cycle: bool(element, 'cycle'),
-    order: bool(element, 'order'),
-    description: nil(childText(element, 'description')),
-    source: element,
+    name: element ? nil(childText(element, 'name')) : '',
+    schema: element ? nil(childText(element, 'schema')) : '',
+    increment: element ? nil(childText(element, 'increment')) : '',
+    minValue: element ? nil(childText(element, 'min_value')) : '',
+    maxValue: element ? nil(childText(element, 'max_value')) : '',
+    start: element ? nil(childText(element, 'start')) : '',
+    cache: element ? nil(childText(element, 'cache')) : '',
+    dataType: element ? nil(childText(element, 'data_type')) : '',
+    decimalSize: element ? nil(childText(element, 'decimal_size')) : '',
+    nocache: element ? bool(element, 'nocache') : false,
+    cycle: element ? bool(element, 'cycle') : false,
+    order: element ? bool(element, 'order') : false,
+    description: element ? nil(childText(element, 'description')) : '',
+    source: element ?? fallbackSource!,
   }
 }
 
@@ -309,6 +349,9 @@ export function projectDiagram(document: ErmDocument): DiagramModel {
         zerofill: bool(element, 'zerofill'),
         binary: bool(element, 'binary'),
         args: nil(childText(element, 'args')),
+        array: bool(element, 'array'),
+        arrayDimension: nil(childText(element, 'array_dimension')),
+        charSemantics: bool(element, 'char_semantics'),
         source: element,
       }
       context.words.set(word.id, word)
@@ -351,16 +394,16 @@ export function projectDiagram(document: ErmDocument): DiagramModel {
   const views = nodes.filter((node) => node.name === 'view').map((node) => projectView(node, context))
   const notes = nodes.filter((node) => node.name === 'note').map(projectNote)
 
-  const sequences = childrenOf(child(document.root, 'sequence_set') ?? document.root, 'sequence').map(projectSequence)
+  const sequences = childrenOf(child(document.root, 'sequence_set') ?? document.root, 'sequence').map((element) => projectSequence(element))
 
   // 第二遍：把关系中的节点/列 id 翻译成物理名，便于 UI 直接展示
   const tableById = new Map(tables.map((table) => [table.id, table]))
   for (const relation of relations.values()) {
-    // 连接线的 source 是子表（外键侧），target 是父表（被引用侧）
+    // 连接线的 source 是父表（被引用侧），target 是子表（外键侧）
     relation.sourceTable = tableById.get(relation.sourceTableId)?.physicalName ?? ''
     relation.targetTable = tableById.get(relation.targetTableId)?.physicalName ?? ''
-    const target = tableById.get(relation.targetTableId)
-    relation.referencedColumn = target?.columns.find((column) => column.id === relation.referencedColumnId)?.physicalName ?? ''
+    const source = tableById.get(relation.sourceTableId)
+    relation.referencedColumn = source?.columns.find((column) => column.id === relation.referencedColumnId)?.physicalName ?? ''
   }
 
   return {

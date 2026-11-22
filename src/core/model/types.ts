@@ -20,6 +20,9 @@ export interface WordModel {
   zerofill: boolean
   binary: boolean
   args: string
+  array: boolean
+  arrayDimension: string
+  charSemantics: boolean
   source: XmlElement
 }
 
@@ -33,12 +36,22 @@ export interface ColumnModel {
   logicalName: string
   /** 已渲染的完整类型，如 varchar(255) */
   type: string
+  /** ERMaster 标准类型 id，DDL 导出时按目标方言重新映射 */
+  typeId: string
   /** 原始长度与小数位，供编辑时回写 */
   length: string
   decimal: string
+  unsigned: boolean
+  zerofill: boolean
+  binary: boolean
+  args: string
+  array: boolean
+  arrayDimension: string
+  charSemantics: boolean
   description: string
   defaultValue: string
   constraint: string
+  uniqueKeyName: string
   notNull: boolean
   primaryKey: boolean
   uniqueKey: boolean
@@ -50,6 +63,8 @@ export interface ColumnModel {
   referencedColumnIds: string[]
   /** 产生该外键列的关系 id 列表 */
   relationIds: string[]
+  /** 自动增量的序列参数；普通列通常为空元素 */
+  autoIncrementSetting: SequenceModel
   source: XmlElement
 }
 
@@ -80,6 +95,24 @@ export interface NodeGeometry {
   color: { r: number; g: number; b: number }
 }
 
+/** 组合唯一键 */
+export interface ComplexUniqueKeyModel {
+  uniqueKeyName: string
+  columnIds: string[]
+  source: XmlElement
+}
+
+/** 方言相关的表属性；空字符串表示未设置 */
+export interface TablePropertiesModel {
+  schema: string
+  tablespaceId: string
+  storageEngine: string
+  characterSet: string
+  collation: string
+  primaryKeyLengthOfText: string
+  withoutOids: boolean
+}
+
 /** 表 */
 export interface TableModel extends NodeGeometry {
   kind: 'table'
@@ -93,6 +126,8 @@ export interface TableModel extends NodeGeometry {
   option: string
   columns: ColumnModel[]
   indexes: IndexModel[]
+  complexUniqueKeys: ComplexUniqueKeyModel[]
+  tableProperties: TablePropertiesModel
   source: XmlElement
 }
 
@@ -104,6 +139,7 @@ export interface ViewModel extends NodeGeometry {
   logicalName: string
   description: string
   sql: string
+  schema: string
   columns: ColumnModel[]
   source: XmlElement
 }
@@ -138,9 +174,9 @@ export interface RelationModel {
   onUpdateAction: string
   /** 原始连线折点，加载后用于还原手工调整过的连线 */
   bendpoints: BendpointModel[]
-  /** 子表（外键侧）物理名，投影第二遍解析 */
+  /** 父表（被引用侧）物理名，投影第二遍解析 */
   sourceTable: string
-  /** 父表（被引用侧）物理名 */
+  /** 子表（外键侧）物理名 */
   targetTable: string
   /** 被引用列物理名 */
   referencedColumn: string

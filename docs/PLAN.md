@@ -55,7 +55,7 @@ src/
 | M2 | 只读对象树 + 属性面板 | 任意表可定位并显示全部列/索引/外键属性 | 已完成 |
 | M3 | 画布（Vue Flow + ELK） | 打开即还原原图布局，位置回写 `.erm` | 已完成 |
 | M4 | 编辑 + 撤销重做 | 编辑保存后，ERMaster 原版可正常打开且内容一致 | 已完成 |
-| M5 | 导出（DDL/HTML/Excel/SVG/PNG） | DDL 与 Java 版基线逐字符一致 | 进行中（Java 基线已完成） |
+| M5 | 导出（DDL/HTML/Excel/SVG/PNG） | DDL 与 Java 版基线逐字符一致 | 进行中（DDL 核心已完成） |
 | M6 | 性能、i18n、主题、打包发布 | 通过 DBX 官方本地验收清单 | 未开始 |
 
 ## 一致性回归策略
@@ -63,7 +63,7 @@ src/
 1. `fixtures/` 保存三份真实样本：`core.erm`、`ai.erm`、`form.erm`。
 2. `scripts/dump-dialects.mjs` 调用 `DumpDialects.java`，用 Java 反射遍历 ERMaster 的 `DBManagerFactory`，把类型映射、保留字、方言语法开关导出为 JSON，**机器生成方言数据，不手抄**。
 3. `scripts/gen-golden.mjs` 调用 `GenerateGoldenDDL.java`，直接复用 `Persistent`、`ChangeSettingsCommand` 与 `DDLCreator`，对「样本 × 方言」生成 SQL 基线。
-4. Vitest 对 TS 生成器与基线做规范化 diff（统一换行与编码）。
+4. Vitest 对 TS 生成器与 UTF-8/LF 基线做逐字符比较，不修剪尾部空行，也不做换行归一化。
 
 ## 风险与对策
 
@@ -98,3 +98,7 @@ src/
   - 基线位于 `fixtures/golden/ddl/<样本>/<方言>.sql`，`index.json` 记录字节数和 SHA-256；全部使用 UTF-8、LF 且非空，保留各样本原有 DDL 导出开关。
   - 每个「样本 × 方言」组合重新加载模型，避免数据库设置与排序污染；连续两次生成的 36 文件聚合 SHA-256 均为 `dc3c54bb4ec7302126a5fc3b3edc4ce054a66cc8afaa83acc81c6576869e887d`。
   - 当前仅完成 Java 对照基线，TypeScript DDL 与 HTML、Excel、SVG、PNG 导出尚未实现。
+- 2026-11-22 M5 TypeScript DDL 核心：实现纯 TypeScript、UI 无关的 12 方言 DDL 生成器，并扩展领域投影以提供完整类型数据、组合唯一键、序列参数、表属性与正确的关系方向。
+  - 通用生成器对齐 Java 的 DDL 开关、表及关系排序、递归 Drop、索引、外键、视图、序列、注释和精确空行；MySQL、Oracle、SQLServer、SQLServer 2008、PostgreSQL、H2、SQLite 按原版覆盖方言行为。
+  - PostgreSQL 表属性转换保留原版语义：非 PostgreSQL 文档切换方言时使用 `PostgresTableProperties` 的 `WITHOUT OIDS` 默认值，PostgreSQL 原文档保留 XML 显式设置。
+  - `3 fixtures × 12 dialects = 36` 组 SQL 全部与 Java 基线逐字符一致；完整 75 项测试、类型检查、生产构建及 universal `.dbxp` 打包通过。下一步接入导出面板，再实现 HTML、Excel、SVG、PNG。
