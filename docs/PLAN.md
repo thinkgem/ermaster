@@ -101,4 +101,7 @@ src/
 - 2026-11-22 M5 TypeScript DDL 核心：实现纯 TypeScript、UI 无关的 12 方言 DDL 生成器，并扩展领域投影以提供完整类型数据、组合唯一键、序列参数、表属性与正确的关系方向。
   - 通用生成器对齐 Java 的 DDL 开关、表及关系排序、递归 Drop、索引、外键、视图、序列、注释和精确空行；MySQL、Oracle、SQLServer、SQLServer 2008、PostgreSQL、H2、SQLite 按原版覆盖方言行为。
   - PostgreSQL 表属性转换保留原版语义：非 PostgreSQL 文档切换方言时使用 `PostgresTableProperties` 的 `WITHOUT OIDS` 默认值，PostgreSQL 原文档保留 XML 显式设置。
-  - `3 fixtures × 12 dialects = 36` 组 SQL 全部与 Java 基线逐字符一致；完整 75 项测试、类型检查、生产构建及 universal `.dbxp` 打包通过。下一步接入导出面板，再实现 HTML、Excel、SVG、PNG。
+  - `3 fixtures × 12 dialects = 36` 组 SQL 全部与 Java 基线逐字符一致；完整 75 项测试、类型检查、生产构建及 universal `.dbxp` 打包通过。
+- 2026-11-22 M5 DDL 导出面板：工具栏新增导出对话框，可选择 12 种目标方言并沿用模型内的 DDL 开关，经 `fileTransfer.beginSave` 输出 UTF-8 SQL；导出另存文件不改变 `.erm` 的保存基线。
+  - 新增宿主分块写入与取消保存回归；完整 77 项测试、类型检查、生产构建及 universal `.dbxp` 打包通过。
+  - 本机 Chrome 验证对话框、PostgreSQL 切换和实际下载，控制台无错误；下载的 `core.sql` 与 Java PostgreSQL 基线逐字节一致，SHA-256 均为 `eda0737430988e6598d838e97e589327a1ab210e1b7071d43959d6748f333c74`。下一步实现 HTML、Excel、SVG、PNG 导出。

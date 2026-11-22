@@ -7,6 +7,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { ErmDocument } from '../core/parser/erm-document'
+import { generateDdl } from '../core/dialect/ddl'
 import { projectDiagram } from '../core/model/projector'
 import {
   writeElementField,
@@ -194,6 +195,22 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
   }
 
+  /** 按目标方言导出 DDL；导出另存文件，不改变 .erm 的保存基线 */
+  async function exportDdl(database: string): Promise<boolean> {
+    if (!document.value) return false
+    const name = `${fileName.value.replace(/\.erm$/i, '') || 'diagram'}.sql`
+    error.value = ''
+    try {
+      const sql = generateDdl(document.value, database)
+      const saved = await saveTextFile(name, sql, 'application/sql;charset=utf-8')
+      if (saved) status.value = zh.value ? `已导出 ${name}` : `Exported ${name}`
+      return saved
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      return false
+    }
+  }
+
   /** 初始化宿主与拖放监听 */
   async function initialize(): Promise<void> {
     const host = getHost()
@@ -258,6 +275,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     redo,
     openFiles,
     save,
+    exportDdl,
     initialize,
   }
 })

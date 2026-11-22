@@ -8,10 +8,13 @@ import { useDiagramStore } from './stores/diagram'
 import ObjectTree from './views/ObjectTree.vue'
 import DetailPanel from './views/DetailPanel.vue'
 import DiagramCanvas from './views/DiagramCanvas.vue'
+import ExportPanel from './views/ExportPanel.vue'
 
 const store = useDiagramStore()
 /** 右侧主视图：默认画布，详情视图用于编辑完整属性 */
 const viewMode = shallowRef<'canvas' | 'details'>('canvas')
+/** 是否显示导出对话框 */
+const showExport = shallowRef(false)
 
 onMounted(() => {
   window.addEventListener('keydown', handleHistoryShortcut)
@@ -53,6 +56,9 @@ function saveFile(): void {
       <button class="button" type="button" :disabled="!store.model" @click="saveFile">
         {{ store.zh ? '另存为' : 'Save as' }}
       </button>
+      <button class="button" type="button" :disabled="!store.model" @click="showExport = true">
+        {{ store.zh ? '导出 DDL' : 'Export DDL' }}
+      </button>
       <button class="button" type="button" :disabled="!store.canUndo" title="Cmd/Ctrl+Z" @click="store.undo">
         {{ store.zh ? '撤销' : 'Undo' }}
       </button>
@@ -86,6 +92,7 @@ function saveFile(): void {
     </header>
 
     <div v-if="store.error" class="banner">{{ store.error }}</div>
+    <ExportPanel v-if="showExport && store.model" @close="showExport = false" />
 
     <main v-if="store.model" class="workspace">
       <aside class="workspace__left"><ObjectTree /></aside>
@@ -107,7 +114,7 @@ function saveFile(): void {
           {{ store.zh ? '选择 .erm 文件' : 'Choose .erm file' }}
         </button>
         <p class="muted">
-          {{ store.zh ? '支持原图画布、完整属性编辑、撤销重做与另存为；导出将在后续里程碑提供。' : 'Canvas, property editing, undo/redo and save-as are available; export comes next.' }}
+          {{ store.zh ? '支持原图画布、完整属性编辑、撤销重做、另存为与多方言 DDL 导出。' : 'Canvas, property editing, undo/redo, save-as and multi-dialect DDL export are available.' }}
         </p>
       </div>
     </main>
