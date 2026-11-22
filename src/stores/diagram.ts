@@ -1,0 +1,274 @@
+/**
+ * 模型工作台状态：文档、选中对象、搜索与宿主交互。
+ *
+ * 文档以保真 XML 树为唯一数据源，投影模型由它派生；
+ * 后续编辑操作只修改 XML 树，再重新投影，未建模字段因此不会丢失。
+ */
+import { computed, ref, shallowRef } from 'vue'
+import { defineStore } from 'pinia'
+import { ErmDocument } from '../core/parser/erm-document'
+import { projectDiagram } from '../core/model/projector'
+import {
+  writeElementField,
+  writeNodePositions,
+  type ElementFieldOptions,
+  type NodePosition,
+} from '../core/model/editor'
+import type { DiagramModel } from '../core/model/types'
+import type { XmlElement } from '../core/xml/types'
+import { getHost, hostReady, isZhLocale } from '../bridge/host'
+import { onFilesDropped, pickTextFiles, saveTextFile } from '../bridge/files'
+
+/** 当前选中的对象类型 */
+export type SelectionKind = 'diagram' | 'table' | 'view' | 'note' | 'relation' | 'sequence' | 'word' | 'columnGroup'
+
+/** 一次完整文档命令的前后快照，恢复时重新解析，避免遗漏未建模字段 */
+interface HistoryEntry {
+  label: string
+  before: string
+  after: string
+}
+
+/** 统一的选中项描述 */
+export interface Selection {
+  kind: SelectionKind
+  /** 在对应集合中的下标 */
+  index: number
+}
+
+/** 模型工作台 store */
+export const useDiagramStore = defineStore('diagram', () => {
+  const document = ref<ErmDocument | null>(null)
+  const model = ref<DiagramModel | null>(null)
+  const fileName = ref('')
+  const loading = ref(false)
+  const error = ref('')
+  const keyword = ref('')
+  const selection = ref<Selection>({ kind: 'diagram', index: 0 })
+  const hostAvailable = ref(false)
+  const status = ref('')
+
+  const zh = computed(() => isZhLocale())
+  const database = computed(() => model.value?.database ?? '')
+  /** 当前与已保存文本分开记录，撤销回保存点时 dirty 会自动归零 */
+  const currentText = shallowRef('')
+  const savedText = shallowRef('')
+  const dirty = computed(() => currentText.value !== savedText.value)
+  const history = shallowRef<HistoryEntry[]>([])
+  const historyIndex = shallowRef(-1)
+  const canUndo = computed(() => historyIndex.value >= 0)
+  const canRedo = computed(() => historyIndex.value < history.value.length - 1)
+
+  /** 关键词过滤后的表 */
+  const filteredTables = computed(() => filterByKeyword(model.value?.tables ?? [], keyword.value))
+  /** 关键词过滤后的视图 */
+  const filteredViews = computed(() => filterByKeyword(model.value?.views ?? [], keyword.value))
+  /** 关键词过滤后的词典 */
+  const filteredWords = computed(() => filterByKeyword(model.value?.words ?? [], keyword.value))
+
+  /** 加载 .erm 文本 */
+  function loadText(name: string, text: string): void {
+    loading.value = true
+    error.value = ''
+    try {
+      document.value = ErmDocument.parse(text)
+      model.value = projectDiagram(document.value)
+      currentText.value = document.value.serialize()
+      savedText.value = currentText.value
+      history.value = []
+      historyIndex.value = -1
+      fileName.value = name
+      selection.value = { kind: 'diagram', index: 0 }
+      status.value = ''
+      getHost()?.setTitle?.(name)
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      document.value = null
+      model.value = null
+      currentText.value = ''
+      savedText.value = ''
+      history.value = []
+      historyIndex.value = -1
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /** 选择对象 */
+  function select(kind: SelectionKind, index: number): void {
+    selection.value = { kind, index }
+  }
+
+  /**
+   * 执行一个文档命令并记录前后 XML 快照。
+   * 若命令中途失败，立即恢复到命令前状态，不留下半次修改。
+   */
+  function commit(label: string, change: () => boolean): boolean {
+    if (!document.value || !model.value) return false
+    const before = currentText.value || document.value.serialize()
+    try {
+      if (!change()) return false
+      const after = document.value.serialize()
+      if (after === before) return false
+      const entries = history.value.slice(0, historyIndex.value + 1)
+      entries.push({ label, before, after })
+      // 限制大模型的快照内存占用；保存基线不受历史淘汰影响
+      if (entries.length > 50) entries.shift()
+      history.value = entries
+      historyIndex.value = entries.length - 1
+      currentText.value = after
+      model.value = projectDiagram(document.value)
+      error.value = ''
+      status.value = zh.value ? '有未保存的修改' : 'Unsaved changes'
+      return true
+    } catch (cause) {
+      document.value = ErmDocument.parse(before)
+      model.value = projectDiagram(document.value)
+      currentText.value = before
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      return false
+    }
+  }
+
+  /** 编辑任意领域对象的 source 字段；共享列分组会直接修改全局定义 */
+  function editElement(
+    element: XmlElement,
+    name: string,
+    value: string | boolean | number,
+    options?: ElementFieldOptions,
+  ): boolean {
+    return commit(name, () => writeElementField(element, name, value, options))
+  }
+
+  /** 批量移动画布节点；拖动结束只产生一条撤销记录 */
+  function moveNodes(positions: NodePosition[]): void {
+    if (!model.value) return
+    commit(zh.value ? '移动节点' : 'Move nodes', () => writeNodePositions(model.value!, positions) > 0)
+  }
+
+  /** 用历史快照替换整份文档，并重新建立领域投影 */
+  function restoreSnapshot(text: string): void {
+    document.value = ErmDocument.parse(text)
+    model.value = projectDiagram(document.value)
+    currentText.value = text
+  }
+
+  /** 撤销上一命令 */
+  function undo(): void {
+    if (!canUndo.value) return
+    const entry = history.value[historyIndex.value]
+    restoreSnapshot(entry.before)
+    historyIndex.value -= 1
+    status.value = zh.value ? `已撤销：${entry.label}` : `Undid: ${entry.label}`
+  }
+
+  /** 重做下一命令 */
+  function redo(): void {
+    if (!canRedo.value) return
+    const entry = history.value[historyIndex.value + 1]
+    restoreSnapshot(entry.after)
+    historyIndex.value += 1
+    status.value = zh.value ? `已重做：${entry.label}` : `Redid: ${entry.label}`
+  }
+
+  /** 通过宿主选择文件（无宿主时自动降级为浏览器文件选择框） */
+  async function openFiles(): Promise<void> {
+    try {
+      const files = await pickTextFiles()
+      const target = files.find((file) => file.name.toLowerCase().endsWith('.erm')) ?? files[0]
+      if (target) loadText(target.name, target.text)
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  }
+
+  /** 保存当前文档 */
+  async function save(): Promise<void> {
+    if (!document.value) return
+    const text = document.value.serialize()
+    const saved = await saveTextFile(fileName.value || 'diagram.erm', text, 'application/xml')
+    if (saved) {
+      currentText.value = text
+      savedText.value = text
+      status.value = zh.value ? '已保存' : 'Saved'
+    }
+  }
+
+  /** 初始化宿主与拖放监听 */
+  async function initialize(): Promise<void> {
+    const host = getHost()
+    hostAvailable.value = Boolean(host)
+    if (host) await hostReady()
+    onFilesDropped((files) => {
+      for (const file of files) loadText(file.name, file.text)
+    })
+    if (!host && typeof window !== 'undefined') {
+      // 开发辅助：?sample=core 直接加载 fixtures 下的样本，便于浏览器内调试
+      // 仅在 vite dev 下生效，构建产物不包含该逻辑
+      if (import.meta.env.DEV) {
+        const sample = new URLSearchParams(window.location.search).get('sample')
+        if (sample && /^[\w-]+$/.test(sample)) {
+          void fetch(`/fixtures/${sample}.erm`)
+            .then((response) => {
+              if (!response.ok) throw new Error(`样本不存在：${sample}`)
+              return response.text()
+            })
+            .then((text) => loadText(`${sample}.erm`, text))
+            .catch((cause) => {
+              error.value = cause instanceof Error ? cause.message : String(cause)
+            })
+        }
+      }
+      // 浏览器预览模式的 HTML5 拖放降级
+      window.addEventListener('dragover', (event) => event.preventDefault())
+      window.addEventListener('drop', (event) => {
+        event.preventDefault()
+        const file = event.dataTransfer?.files?.[0]
+        if (!file) return
+        void file.text().then((text) => loadText(file.name, text)).catch((cause) => {
+          error.value = cause instanceof Error ? cause.message : String(cause)
+        })
+      })
+    }
+  }
+
+  return {
+    document,
+    model,
+    fileName,
+    loading,
+    error,
+    keyword,
+    selection,
+    hostAvailable,
+    status,
+    dirty,
+    canUndo,
+    canRedo,
+    zh,
+    database,
+    filteredTables,
+    filteredViews,
+    filteredWords,
+    loadText,
+    select,
+    editElement,
+    moveNodes,
+    undo,
+    redo,
+    openFiles,
+    save,
+    initialize,
+  }
+})
+
+/** 按物理名/逻辑名过滤 */
+function filterByKeyword<T extends { physicalName: string; logicalName: string }>(items: T[], keyword: string): T[] {
+  const normalized = keyword.trim().toLowerCase()
+  if (!normalized) return items
+  return items.filter(
+    (item) =>
+      item.physicalName.toLowerCase().includes(normalized) ||
+      item.logicalName.toLowerCase().includes(normalized),
+  )
+}

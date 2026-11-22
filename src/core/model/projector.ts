@@ -1,0 +1,376 @@
+/**
+ * 只读投影：把保真 XML 树映射为领域模型。
+ *
+ * 关键语义与 XMLLoader 保持一致：
+ * - 列的名称/类型优先取词典（word_id），其次取列自身字段
+ * - 外键列（referenced_column 非空）的名称与类型继承被引用列，可多级递归
+ * - 文本 "null" 表示空值，索引标签名为历史拼写 inidex
+ */
+import type { ErmDocument } from '../parser/erm-document'
+import { child, childrenOf, childText, type XmlElement } from '../xml/types'
+import type {
+  ColumnGroupModel,
+  ColumnModel,
+  DiagramModel,
+  IndexModel,
+  NodeGeometry,
+  NoteModel,
+  RelationModel,
+  SequenceModel,
+  TableModel,
+  ViewModel,
+  WordModel,
+} from './types'
+
+/** 空值归一化：ERMaster 用字符串 null 表示空 */
+function nil(value: string): string {
+  return value === 'null' ? '' : value
+}
+
+function bool(element: XmlElement, name: string, fallback = false): boolean {
+  const target = child(element, name)
+  if (!target?.text) return fallback
+  return target.text === 'true'
+}
+
+function num(element: XmlElement, name: string, fallback = 0): number {
+  const value = Number(childText(element, name))
+  return Number.isFinite(value) ? value : fallback
+}
+
+/** 读取节点的画布几何信息 */
+function readGeometry(element: XmlElement): NodeGeometry {
+  const color = child(element, 'color')
+  return {
+    x: num(element, 'x'),
+    y: num(element, 'y'),
+    width: num(element, 'width'),
+    height: num(element, 'height'),
+    color: {
+      r: color ? num(color, 'r', 255) : 255,
+      g: color ? num(color, 'g', 255) : 255,
+      b: color ? num(color, 'b', 255) : 255,
+    },
+  }
+}
+
+/** 组装显示用类型，例如 varchar(n) + 255 → varchar(255) */
+export function renderType(type: string, length: string, decimal: string): string {
+  if (!type) return ''
+  if (!type.includes('(')) return type
+  const len = nil(length)
+  const dec = nil(decimal)
+  if (!len) return type.replace(/\s*\([^)]*\)/, '')
+  return type.replace(/\(([^)]*)\)/, (_whole, args: string) => {
+    const replaced = args.replace(/\bn\b/, len).replace(/\bm\b/, dec || '0')
+    return `(${replaced})`
+  })
+}
+
+/** 投影上下文：词典与列索引，用于名称继承 */
+interface ProjectContext {
+  words: Map<string, WordModel>
+  columnElements: Map<string, XmlElement>
+  /** 全局列分组：组 id → 展开后的列，表内的 <column_group>id</column_group> 由此展开 */
+  groups: Map<string, ColumnModel[]>
+}
+
+/** 解析列的显示名称、类型与描述，处理词典与外键继承 */
+function resolveColumn(element: XmlElement, context: ProjectContext, seen = new Set<string>()): {
+  physicalName: string
+  logicalName: string
+  type: string
+  length: string
+  decimal: string
+  description: string
+} {
+  const ownPhysical = nil(childText(element, 'physical_name'))
+  const ownLogical = nil(childText(element, 'logical_name'))
+  const ownDescription = nil(childText(element, 'description'))
+  const wordId = childText(element, 'word_id')
+  const word = wordId ? context.words.get(wordId) : undefined
+
+  if (ownPhysical || word) {
+    // 类型来源与名称一致：用了词典就连长度/小数位一起取词典
+    const type = word ? word.type : nil(childText(element, 'type'))
+    const length = word ? word.length : nil(childText(element, 'length'))
+    const decimal = word ? word.decimal : nil(childText(element, 'decimal'))
+    return {
+      physicalName: ownPhysical || word?.physicalName || '',
+      logicalName: ownLogical || word?.logicalName || '',
+      type: renderType(type, length, decimal),
+      length,
+      decimal,
+      description: ownDescription || word?.description || '',
+    }
+  }
+
+  // 外键列：继承被引用列，循环引用时中止
+  const referencedId = childText(element, 'referenced_column')
+  if (referencedId && referencedId !== 'null' && !seen.has(referencedId)) {
+    const referenced = context.columnElements.get(referencedId)
+    if (referenced) {
+      seen.add(referencedId)
+      const resolved = resolveColumn(referenced, context, seen)
+      return { ...resolved, description: ownDescription || resolved.description }
+    }
+  }
+
+  return {
+    physicalName: ownPhysical,
+    logicalName: ownLogical,
+    type: renderType(nil(childText(element, 'type')), nil(childText(element, 'length')), nil(childText(element, 'decimal'))),
+    length: nil(childText(element, 'length')),
+    decimal: nil(childText(element, 'decimal')),
+    description: ownDescription,
+  }
+}
+
+/** 投影单个列元素 */
+function projectColumn(element: XmlElement, context: ProjectContext): ColumnModel {
+  const resolved = resolveColumn(element, context)
+  const referenced = childText(element, 'referenced_column')
+  return {
+    id: childText(element, 'id'),
+    wordId: childText(element, 'word_id'),
+    columnGroupId: '',
+    ...resolved,
+    defaultValue: nil(childText(element, 'default_value')),
+    constraint: nil(childText(element, 'constraint')),
+    notNull: bool(element, 'not_null'),
+    primaryKey: bool(element, 'primary_key'),
+    uniqueKey: bool(element, 'unique_key'),
+    autoIncrement: bool(element, 'auto_increment'),
+    foreignKey: bool(element, 'foreign_key') || (referenced !== '' && referenced !== 'null'),
+    characterSet: nil(childText(element, 'character_set')),
+    collation: nil(childText(element, 'collation')),
+    referencedColumnIds: childrenOf(element, 'referenced_column').map((item) => item.text ?? '').filter((id) => id && id !== 'null'),
+    relationIds: childrenOf(element, 'relation').map((item) => item.text ?? '').filter((id) => id && id !== 'null'),
+    source: element,
+  }
+}
+
+/** 投影表内索引 */
+function projectIndexes(table: XmlElement, context: ProjectContext): IndexModel[] {
+  const container = child(table, 'indexes')
+  if (!container) return []
+  return container.children.map((element) => {
+    const columns = child(element, 'columns')?.children.map((columnElement) => {
+      const columnId = childText(columnElement, 'id')
+      const referenced = context.columnElements.get(columnId)
+      return {
+        columnId,
+        columnName: referenced ? resolveColumn(referenced, context).physicalName : columnId,
+        desc: bool(columnElement, 'desc', true),
+      }
+    })
+    return {
+      name: nil(childText(element, 'name')),
+      type: nil(childText(element, 'type')),
+      nonUnique: bool(element, 'non_unique', true),
+      fullText: bool(element, 'full_text'),
+      description: nil(childText(element, 'description')),
+      columns: columns ?? [],
+      source: element,
+    }
+  })
+}
+
+/**
+ * 投影 columns 容器：普通列直接投影，<column_group> 引用展开为全局分组的列。
+ * 展开列是分组列的浅拷贝，source 仍指向分组定义节点，编辑时需注意共享语义。
+ */
+function projectColumns(container: XmlElement | undefined, context: ProjectContext): ColumnModel[] {
+  const result: ColumnModel[] = []
+  for (const element of container?.children ?? []) {
+    if (element.name === 'normal_column') {
+      result.push(projectColumn(element, context))
+    } else if (element.name === 'column_group') {
+      const groupId = (element.text ?? '').trim()
+      for (const column of context.groups.get(groupId) ?? []) {
+        result.push({ ...column, columnGroupId: groupId })
+      }
+    }
+  }
+  return result
+}
+
+/** 投影表 */
+function projectTable(element: XmlElement, context: ProjectContext): TableModel {
+  const columns = child(element, 'columns')?.children ?? []
+  for (const column of columns) context.columnElements.set(childText(column, 'id'), column)
+  return {
+    kind: 'table',
+    id: childText(element, 'id'),
+    ...readGeometry(element),
+    physicalName: nil(childText(element, 'physical_name')),
+    logicalName: nil(childText(element, 'logical_name')),
+    description: nil(childText(element, 'description')),
+    schema: nil(childText(child(element, 'table_properties') ?? element, 'schema')),
+    constraint: nil(childText(element, 'constraint')),
+    primaryKeyName: nil(childText(element, 'primary_key_name')),
+    option: nil(childText(element, 'option')),
+    columns: projectColumns(child(element, 'columns'), context),
+    indexes: projectIndexes(element, context),
+    source: element,
+  }
+}
+
+/** 投影视图 */
+function projectView(element: XmlElement, context: ProjectContext): ViewModel {
+  return {
+    kind: 'view',
+    id: childText(element, 'id'),
+    ...readGeometry(element),
+    physicalName: nil(childText(element, 'physical_name')),
+    logicalName: nil(childText(element, 'logical_name')),
+    description: nil(childText(element, 'description')),
+    sql: childText(element, 'sql'),
+    columns: projectColumns(child(element, 'columns'), context),
+    source: element,
+  }
+}
+
+/** 投影备注 */
+function projectNote(element: XmlElement): NoteModel {
+  return {
+    kind: 'note',
+    id: childText(element, 'id'),
+    ...readGeometry(element),
+    text: childText(element, 'text'),
+    source: element,
+  }
+}
+
+/** 投影表间关系，按 id 去重（同一关系会在多张表的 connections 中重复出现） */
+function projectRelations(element: XmlElement, into: Map<string, RelationModel>): void {
+  for (const relation of childrenOf(child(element, 'connections') ?? element, 'relation')) {
+    const id = childText(relation, 'id')
+    if (!id || into.has(id)) continue
+    into.set(id, {
+      id,
+      name: nil(childText(relation, 'name')),
+      sourceTableId: childText(relation, 'source'),
+      targetTableId: childText(relation, 'target'),
+      referencedColumnId: nil(childText(relation, 'referenced_column')),
+      parentCardinality: nil(childText(relation, 'parent_cardinality')),
+      childCardinality: nil(childText(relation, 'child_cardinality')),
+      referenceForPk: bool(relation, 'reference_for_pk'),
+      onDeleteAction: nil(childText(relation, 'on_delete_action')),
+      onUpdateAction: nil(childText(relation, 'on_update_action')),
+      bendpoints: childrenOf(relation, 'bendpoint').map((bendpoint) => ({
+        x: num(bendpoint, 'x'),
+        y: num(bendpoint, 'y'),
+        relative: bool(bendpoint, 'relative'),
+      })),
+      sourceTable: '',
+      targetTable: '',
+      referencedColumn: '',
+      source: relation,
+    })
+  }
+}
+
+/** 投影序列 */
+function projectSequence(element: XmlElement): SequenceModel {
+  return {
+    name: nil(childText(element, 'name')),
+    schema: nil(childText(element, 'schema')),
+    increment: nil(childText(element, 'increment')),
+    minValue: nil(childText(element, 'min_value')),
+    maxValue: nil(childText(element, 'max_value')),
+    start: nil(childText(element, 'start')),
+    cache: nil(childText(element, 'cache')),
+    dataType: nil(childText(element, 'data_type')),
+    decimalSize: nil(childText(element, 'decimal_size')),
+    nocache: bool(element, 'nocache'),
+    cycle: bool(element, 'cycle'),
+    order: bool(element, 'order'),
+    description: nil(childText(element, 'description')),
+    source: element,
+  }
+}
+
+/** 把整个文档投影为领域模型 */
+export function projectDiagram(document: ErmDocument): DiagramModel {
+  const context: ProjectContext = { words: new Map(), columnElements: new Map(), groups: new Map() }
+
+  const words = childrenOf(document.root, 'dictionary').flatMap((dictionary) =>
+    childrenOf(dictionary, 'word').map((element) => {
+      const word: WordModel = {
+        id: childText(element, 'id'),
+        physicalName: nil(childText(element, 'physical_name')),
+        logicalName: nil(childText(element, 'logical_name')),
+        type: nil(childText(element, 'type')),
+        length: nil(childText(element, 'length')),
+        decimal: nil(childText(element, 'decimal')),
+        description: nil(childText(element, 'description')),
+        unsigned: bool(element, 'unsigned'),
+        zerofill: bool(element, 'zerofill'),
+        binary: bool(element, 'binary'),
+        args: nil(childText(element, 'args')),
+        source: element,
+      }
+      context.words.set(word.id, word)
+      return word
+    }),
+  )
+
+  const contents = document.contents
+  const nodes = contents?.children ?? []
+
+  // 先登记全部列，保证外键继承可以跨表解析
+  for (const node of nodes) {
+    for (const column of childrenOf(child(node, 'columns') ?? node, 'normal_column')) {
+      context.columnElements.set(childText(column, 'id'), column)
+    }
+  }
+
+  // 全局列分组必须先于表投影：表内的分组引用要在这里展开
+  const columnGroups: ColumnGroupModel[] = childrenOf(child(document.root, 'column_groups') ?? document.root, 'column_group').map(
+    (element) => {
+      const columns = childrenOf(child(element, 'columns') ?? element, 'normal_column').map((column) => {
+        context.columnElements.set(childText(column, 'id'), column)
+        return projectColumn(column, context)
+      })
+      const group: ColumnGroupModel = {
+        id: childText(element, 'id'),
+        groupName: nil(childText(element, 'group_name')),
+        columns,
+        source: element,
+      }
+      context.groups.set(group.id, columns)
+      return group
+    },
+  )
+
+  const relations = new Map<string, RelationModel>()
+  for (const node of nodes) projectRelations(node, relations)
+
+  const tables = nodes.filter((node) => node.name === 'table').map((node) => projectTable(node, context))
+  const views = nodes.filter((node) => node.name === 'view').map((node) => projectView(node, context))
+  const notes = nodes.filter((node) => node.name === 'note').map(projectNote)
+
+  const sequences = childrenOf(child(document.root, 'sequence_set') ?? document.root, 'sequence').map(projectSequence)
+
+  // 第二遍：把关系中的节点/列 id 翻译成物理名，便于 UI 直接展示
+  const tableById = new Map(tables.map((table) => [table.id, table]))
+  for (const relation of relations.values()) {
+    // 连接线的 source 是子表（外键侧），target 是父表（被引用侧）
+    relation.sourceTable = tableById.get(relation.sourceTableId)?.physicalName ?? ''
+    relation.targetTable = tableById.get(relation.targetTableId)?.physicalName ?? ''
+    const target = tableById.get(relation.targetTableId)
+    relation.referencedColumn = target?.columns.find((column) => column.id === relation.referencedColumnId)?.physicalName ?? ''
+  }
+
+  return {
+    database: document.database,
+    tables,
+    views,
+    notes,
+    words,
+    relations: [...relations.values()],
+    sequences,
+    columnGroups,
+  }
+}

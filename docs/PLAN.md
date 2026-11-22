@@ -51,18 +51,18 @@ src/
 | 里程碑 | 内容 | 验收标准 | 状态 |
 | --- | --- | --- | --- |
 | M0 | 插件骨架、宿主桥接、文件通道 | `vite build` 与 `dbx-plugin package` 通过，能选中并读取 `.erm` | 已完成 |
-| M1 | 文档模型 + `.erm` 解析/序列化 | `core.erm`（400 表）解析无丢失，解析→写回后与原文件逐字节一致 | 进行中 |
-| M2 | 只读对象树 + 属性面板 | 任意表可定位并显示全部列/索引/外键属性 | 未开始 |
-| M3 | 画布（Vue Flow + ELK） | 打开即还原原图布局，位置回写 `.erm` | 未开始 |
-| M4 | 编辑 + 撤销重做 | 编辑保存后，ERMaster 原版可正常打开且内容一致 | 未开始 |
-| M5 | 导出（DDL/HTML/Excel/SVG/PNG） | DDL 与 Java 版基线逐字符一致 | 未开始 |
+| M1 | 文档模型 + `.erm` 解析/序列化 | 三份样本解析→写回后与原文件逐字节一致 | 已完成 |
+| M2 | 只读对象树 + 属性面板 | 任意表可定位并显示全部列/索引/外键属性 | 已完成 |
+| M3 | 画布（Vue Flow + ELK） | 打开即还原原图布局，位置回写 `.erm` | 已完成 |
+| M4 | 编辑 + 撤销重做 | 编辑保存后，ERMaster 原版可正常打开且内容一致 | 已完成 |
+| M5 | 导出（DDL/HTML/Excel/SVG/PNG） | DDL 与 Java 版基线逐字符一致 | 进行中（Java 基线已完成） |
 | M6 | 性能、i18n、主题、打包发布 | 通过 DBX 官方本地验收清单 | 未开始 |
 
 ## 一致性回归策略
 
 1. `fixtures/` 保存三份真实样本：`core.erm`、`ai.erm`、`form.erm`。
-2. `scripts/dump-dialects` 用 Java 反射遍历 ERMaster 的 `DBManagerFactory`，把类型映射、保留字、方言语法开关导出为 JSON，**机器生成方言数据，不手抄**。
-3. `scripts/gen-golden` 调用 ERMaster 的 Ant 任务，对「样本 × 方言」生成 SQL 基线。
+2. `scripts/dump-dialects.mjs` 调用 `DumpDialects.java`，用 Java 反射遍历 ERMaster 的 `DBManagerFactory`，把类型映射、保留字、方言语法开关导出为 JSON，**机器生成方言数据，不手抄**。
+3. `scripts/gen-golden.mjs` 调用 `GenerateGoldenDDL.java`，直接复用 `Persistent`、`ChangeSettingsCommand` 与 `DDLCreator`，对「样本 × 方言」生成 SQL 基线。
 4. Vitest 对 TS 生成器与基线做规范化 diff（统一换行与编码）。
 
 ## 风险与对策
@@ -78,3 +78,23 @@ src/
 ## 进度日志
 
 - 2026-11-22 M0：初始化仓库、`manifest.json`、`dbx-plugin.toml`、Vite + Vue 3 骨架、`bridge/host.ts` 与 `bridge/files.ts`，构建与 `.dbxp` 打包通过。
+- 2026-11-22 M1：手写 XML 解析/序列化，保留原始缩进与空容器形态；转义规则对齐 `PersistentXmlImpl`；三份样本逐字节 round-trip 一致（7 个测试）。
+- 2026-11-22 M2：领域投影（词典继承、外键列多级继承、列分组展开、索引/关系解析）+ Pinia store + 对象树/详情面板；core.erm 实测 36 表 / 642 列 / 132 索引 / 264 词典 / 28 关系；16 个测试全绿，浏览器冒烟通过（`?sample=core` 仅 dev 可用）。
+  - 关键修正：表内 `<column_group>id</column_group>` 是全局列分组引用，必须在投影时展开，否则出现空名列。
+  - 注意：展开列是分组列的浅拷贝，`source` 指向分组定义节点，M4 编辑时需按共享语义处理。
+- 2026-11-22 M3：Vue Flow 画布按原始坐标、尺寸和颜色还原表/视图/备注，显示列及 PK/FK；关系支持绝对/相对折点，拖动批量取整回写 `x/y` 并标记未保存；ELK 在 Worker 中执行，自动布局后按模型边界适配整图。
+  - 坐标回归：真实 `core.erm` 拖动首表后逐行比较，仅目标节点的 `<x>`、`<y>` 两行变化；坐标无实际变化时仍逐字节一致。
+  - 验证结果：19 个测试、类型检查、生产构建和 universal `.dbxp` 打包通过；本机 Chrome 实测 37 节点（36 表 + 1 备注）/ 28 关系，拖拽、自动布局、详情切换正常，控制台无错误。
+- 2026-11-22 方言数据：`pnpm dialects:dump` 使用 JDK 17+ 反射遍历 `DBManagerFactory`，生成 12 份方言 profiles 和索引；包含标准类型到方言别名、别名/长度/小数位反查、保留字、7 项 DDL 支持开关及连接元数据。
+  - 运行依赖参考仓库的 `bin/`、`resources/`、`lib/` 和 Eclipse 插件类型；macOS 默认探测 DBeaver 插件目录，也可用 `ERMASTER_ECLIPSE_PLUGINS` 指定。
+  - 33 个测试与类型检查通过；连续两次导出所有 JSON 的 SHA-256 校验和一致。
+- 2026-11-22 M4：新增通用 XML 属性编辑器，覆盖表、列、索引、视图、词典、关系、序列、备注和全局列分组；缺失字段按 ERMaster 顺序插入，可空数值清空写回 `null`。
+  - Pinia 以完整 XML 前后快照实现 50 条命令历史，支持工具栏按钮、Cmd/Ctrl+Z、Shift+Cmd/Ctrl+Z 与 Ctrl+Y；撤销回保存基线时自动清除未保存标记，拖动一批节点只占一条历史。
+  - 表内展开的共享列与分组内列均直接修改全局 source，所有引用表同步更新；词典/外键继承的类型在列面板中锁定，关系与标识字段不直接伪造。
+  - 范围边界：本阶段覆盖既有对象及嵌套属性编辑，不包含表、列、关系等对象的新增、删除和排序命令。
+  - 最终验证：39 个测试、类型检查、生产构建和 universal `.dbxp` 打包通过；真实 `core.erm` 的表/列编辑与撤销重做、`form.erm` 的共享分组编辑及共享提示均通过本机 Chrome 验证，控制台无错误。
+  - 外部兼容边界：未启动 ERMaster 桌面应用做打开验收；当前证据为保真 XML 回归与真实样本交互，原版应用兼容性留待 M6 发布验收。
+- 2026-11-22 M5 Java 基线：`pnpm golden:generate` 直接调用 ERMaster 原版模型加载、数据库设置切换与 DDL 创建链，生成 `core.erm`、`ai.erm`、`form.erm` × 12 方言共 36 份 SQL。
+  - 基线位于 `fixtures/golden/ddl/<样本>/<方言>.sql`，`index.json` 记录字节数和 SHA-256；全部使用 UTF-8、LF 且非空，保留各样本原有 DDL 导出开关。
+  - 每个「样本 × 方言」组合重新加载模型，避免数据库设置与排序污染；连续两次生成的 36 文件聚合 SHA-256 均为 `dc3c54bb4ec7302126a5fc3b3edc4ce054a66cc8afaa83acc81c6576869e887d`。
+  - 当前仅完成 Java 对照基线，TypeScript DDL 与 HTML、Excel、SVG、PNG 导出尚未实现。

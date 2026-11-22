@@ -1,0 +1,53 @@
+{
+  "generator": "scripts/DumpDialects.java",
+  "dialects": [
+    {
+      "id": "MySQL",
+      "file": "mysql.json"
+    },
+    {
+      "id": "Oracle",
+      "file": "oracle.json"
+    },
+    {
+      "id": "SQLServer",
+      "file": "sqlserver.json"
+    },
+    {
+      "id": "PostgreSQL",
+      "file": "postgresql.json"
+    },
+    {
+      "id": "DB2",
+      "file": "db2.json"
+    },
+    {
+      "id": "H2",
+      "file": "h2.json"
+    },
+    {
+      "id": "MSAccess",
+      "file": "msaccess.json"
+    },
+    {
+      "id": "HSQLDB",
+      "file": "hsqldb.json"
+    },
+    {
+      "id": "SQLite",
+      "file": "sqlite.json"
+    },
+    {
+      "id": "Informix",
+      "file": "informix.json"
+    },
+    {
+      "id": "SQLServer 2008",
+      "file": "sqlserver-2008.json"
+    },
+    {
+      "id": "StandardSQL",
+      "file": "standardsql.json"
+    }
+  ]
+}

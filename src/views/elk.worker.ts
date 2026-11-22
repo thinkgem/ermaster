@@ -1,0 +1,23 @@
+/**
+ * ELK 布局 Worker。
+ * 使用无 eval 的 elk.bundled 构建，布局计算不阻塞画布交互，兼容插件 CSP。
+ */
+import ELK from 'elkjs/lib/elk.bundled.js'
+import type { ElkNode } from 'elkjs'
+
+interface WorkerScope {
+  onmessage: ((event: MessageEvent<ElkNode>) => void) | null
+  postMessage: (message: { result?: ElkNode; error?: string }) => void
+}
+
+const scope = self as unknown as WorkerScope
+const elk = new ELK()
+
+scope.onmessage = async (event) => {
+  try {
+    const result = await elk.layout(event.data)
+    scope.postMessage({ result })
+  } catch (cause) {
+    scope.postMessage({ error: cause instanceof Error ? cause.message : String(cause) })
+  }
+}

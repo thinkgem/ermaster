@@ -1,108 +1,215 @@
+<!--
+  插件主界面：顶部工具栏 + 左侧对象树 + 右侧详情。
+  沙箱内没有父页面 DOM 与文件系统，所有文件操作通过 src/bridge 的宿主桥接完成。
+-->
 <script setup lang="ts">
-/**
- * 工作台根组件（M0 骨架）。
- * 目标：验证宿主初始化、主题/语言读取，以及 .erm 文件的选择与读取通道。
- */
-import { onMounted, onUnmounted, ref } from 'vue'
-import { getHost, hostReady, isZhLocale } from './bridge/host'
-import { onFilesDropped, pickTextFiles } from './bridge/files'
+import { onMounted, onUnmounted, shallowRef } from 'vue'
+import { useDiagramStore } from './stores/diagram'
+import ObjectTree from './views/ObjectTree.vue'
+import DetailPanel from './views/DetailPanel.vue'
+import DiagramCanvas from './views/DiagramCanvas.vue'
 
-const zh = isZhLocale()
-const status = ref(zh ? '正在等待宿主初始化…' : 'Waiting for host…')
-const fileName = ref('')
-const fileInfo = ref('')
-const preview = ref('')
-const dragging = ref(false)
-let offDrop: (() => void) | undefined
+const store = useDiagramStore()
+/** 右侧主视图：默认画布，详情视图用于编辑完整属性 */
+const viewMode = shallowRef<'canvas' | 'details'>('canvas')
 
-onMounted(async () => {
-  await hostReady()
-  const host = getHost()
-  status.value = zh
-    ? `已就绪 · 语言 ${host?.locale ?? 'unknown'} · 主题 ${host?.theme?.appearance ?? 'unknown'}`
-    : `Ready · locale ${host?.locale ?? 'unknown'} · theme ${host?.theme?.appearance ?? 'unknown'}`
-  offDrop = onFilesDropped((files) => loadFile(files[0]))
+onMounted(() => {
+  window.addEventListener('keydown', handleHistoryShortcut)
+  void store.initialize()
 })
 
-onUnmounted(() => offDrop?.())
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleHistoryShortcut)
+})
 
-/** 读取并展示选中的 .erm 文件概要信息 */
-function loadFile(file?: { name: string; text: string }) {
-  if (!file) return
-  fileName.value = file.name
-  fileInfo.value = zh
-    ? `大小 ${(file.text.length / 1024).toFixed(1)} KB`
-    : `Size ${(file.text.length / 1024).toFixed(1)} KB`
-  preview.value = file.text.slice(0, 400)
+/** Cmd/Ctrl+Z 撤销，Shift+Cmd/Ctrl+Z 或 Ctrl+Y 重做 */
+function handleHistoryShortcut(event: KeyboardEvent): void {
+  if (!store.model || (!event.metaKey && !event.ctrlKey) || event.altKey) return
+  const key = event.key.toLowerCase()
+  if (key !== 'z' && key !== 'y') return
+  event.preventDefault()
+  if (key === 'y' || event.shiftKey) store.redo()
+  else store.undo()
 }
 
-async function openFile() {
-  const files = await pickTextFiles()
-  loadFile(files[0])
+/** 打开文件：宿主 fileTransfer 或浏览器降级，由 store 统一处理 */
+function openFile(): void {
+  void store.openFiles()
+}
+
+/** 保存文件 */
+function saveFile(): void {
+  void store.save()
 }
 </script>
 
 <template>
-  <main class="page" :class="{ dragging }">
-    <header class="header">
-      <h1>ERMaster</h1>
-      <p class="status">{{ status }}</p>
+  <div class="app">
+    <header class="toolbar">
+      <span class="toolbar__brand">ERMaster</span>
+      <button class="button" type="button" @click="openFile">
+        {{ store.zh ? '打开 .erm' : 'Open .erm' }}
+      </button>
+      <button class="button" type="button" :disabled="!store.model" @click="saveFile">
+        {{ store.zh ? '另存为' : 'Save as' }}
+      </button>
+      <button class="button" type="button" :disabled="!store.canUndo" title="Cmd/Ctrl+Z" @click="store.undo">
+        {{ store.zh ? '撤销' : 'Undo' }}
+      </button>
+      <button class="button" type="button" :disabled="!store.canRedo" title="Shift+Cmd/Ctrl+Z, Ctrl+Y" @click="store.redo">
+        {{ store.zh ? '重做' : 'Redo' }}
+      </button>
+      <span v-if="store.model" class="toolbar__file" :title="store.fileName">
+        {{ store.fileName }}<span v-if="store.dirty" class="toolbar__dirty"> *</span><span class="muted">（{{ store.database }}）</span>
+      </span>
+      <div v-if="store.model" class="toolbar__views" role="group" aria-label="视图切换">
+        <button
+          class="button"
+          :class="{ 'button--primary': viewMode === 'canvas' }"
+          type="button"
+          @click="viewMode = 'canvas'"
+        >
+          {{ store.zh ? '画布' : 'Canvas' }}
+        </button>
+        <button
+          class="button"
+          :class="{ 'button--primary': viewMode === 'details' }"
+          type="button"
+          @click="viewMode = 'details'"
+        >
+          {{ store.zh ? '详情' : 'Details' }}
+        </button>
+      </div>
+      <span class="toolbar__spacer"></span>
+      <span v-if="store.status" class="muted">{{ store.status }}</span>
+      <span class="muted">{{ store.hostAvailable ? 'DBX' : (store.zh ? '浏览器预览' : 'Browser preview') }}</span>
     </header>
 
-    <section class="card">
-      <button class="dbx-btn dbx-btn--primary" type="button" @click="openFile">
-        {{ zh ? '打开 .erm 文件' : 'Open .erm file' }}
-      </button>
-      <span class="hint">{{ zh ? '或将文件拖入此区域' : 'or drop a file here' }}</span>
-      <p v-if="fileName" class="file">{{ fileName }} · {{ fileInfo }}</p>
-      <pre v-if="preview" class="preview">{{ preview }}</pre>
-    </section>
-  </main>
+    <div v-if="store.error" class="banner">{{ store.error }}</div>
+
+    <main v-if="store.model" class="workspace">
+      <aside class="workspace__left"><ObjectTree /></aside>
+      <section class="workspace__right">
+        <DiagramCanvas v-if="viewMode === 'canvas'" />
+        <DetailPanel v-else />
+      </section>
+    </main>
+
+    <main v-else class="empty">
+      <div class="empty__card">
+        <h1>{{ store.zh ? '在 DBX 中查看 ERMaster 模型' : 'View ERMaster diagrams in DBX' }}</h1>
+        <p>
+          {{ store.zh
+            ? '点击“打开 .erm”，或把 .erm 文件拖入此窗口。解析在浏览器内完成，不会上传任何数据。'
+            : 'Open or drop an .erm file. Everything is parsed locally in this sandbox.' }}
+        </p>
+        <button class="button button--primary" type="button" @click="openFile">
+          {{ store.zh ? '选择 .erm 文件' : 'Choose .erm file' }}
+        </button>
+        <p class="muted">
+          {{ store.zh ? '支持原图画布、完整属性编辑、撤销重做与另存为；导出将在后续里程碑提供。' : 'Canvas, property editing, undo/redo and save-as are available; export comes next.' }}
+        </p>
+      </div>
+    </main>
+  </div>
 </template>
 
 <style scoped>
-.page {
-  padding: 24px;
-  display: grid;
-  gap: 16px;
-  align-content: start;
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
-.header h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  flex: 0 0 auto;
 }
-.status {
-  margin: 0;
-  opacity: 0.7;
+
+.toolbar__brand {
+  font-weight: 700;
+  margin-right: 8px;
 }
-.card {
-  display: grid;
-  gap: 12px;
-  justify-items: start;
-  padding: 20px;
-  border: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
-  border-radius: 12px;
+
+.toolbar__file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40%;
 }
-.hint {
-  opacity: 0.6;
+
+.toolbar__spacer {
+  flex: 1;
 }
-.file {
-  margin: 0;
-  font-weight: 600;
+
+.toolbar__views {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
 }
-.preview {
-  width: 100%;
-  max-height: 320px;
-  overflow: auto;
-  margin: 0;
-  padding: 12px;
-  border-radius: 8px;
-  background: color-mix(in srgb, CanvasText 6%, transparent);
+
+.toolbar__dirty {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.hidden-input {
+  display: none;
+}
+
+.banner {
+  padding: 8px 12px;
+  background: var(--danger-bg);
+  color: var(--danger);
   font-size: 12px;
-  white-space: pre-wrap;
-  word-break: break-all;
 }
-.dragging .card {
-  outline: 2px dashed #2f6fed;
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) 1fr;
+  flex: 1;
+  min-height: 0;
+}
+
+.workspace__left {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workspace__right {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.empty__card {
+  max-width: 460px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+}
+
+.empty__card h1 {
+  font-size: 20px;
+  margin: 0;
+}
+
+.empty__card p {
+  margin: 0;
+  line-height: 1.6;
 }
 </style>

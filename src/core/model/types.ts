@@ -1,0 +1,187 @@
+/**
+ * 领域模型（只读投影）。
+ *
+ * 这些类型是从 XML 树派生出来的视图，不直接持有可变状态；
+ * 每个模型都保留 source 指向原始 XmlElement，编辑时回写源节点，
+ * 从而保证未建模的字段在保存时不会丢失。
+ */
+import type { XmlElement } from '../xml/types'
+
+/** 词典词条：列的命名与类型模板 */
+export interface WordModel {
+  id: string
+  physicalName: string
+  logicalName: string
+  type: string
+  length: string
+  decimal: string
+  description: string
+  unsigned: boolean
+  zerofill: boolean
+  binary: boolean
+  args: string
+  source: XmlElement
+}
+
+/** 列：名称与类型优先取自身，其次取词典，外键列取被引用列 */
+export interface ColumnModel {
+  id: string
+  wordId: string
+  /** 来源列分组 id；普通列为空。分组列在表内只是引用，加载时展开 */
+  columnGroupId: string
+  physicalName: string
+  logicalName: string
+  /** 已渲染的完整类型，如 varchar(255) */
+  type: string
+  /** 原始长度与小数位，供编辑时回写 */
+  length: string
+  decimal: string
+  description: string
+  defaultValue: string
+  constraint: string
+  notNull: boolean
+  primaryKey: boolean
+  uniqueKey: boolean
+  autoIncrement: boolean
+  foreignKey: boolean
+  characterSet: string
+  collation: string
+  /** 被引用列 id 列表，外键列非空 */
+  referencedColumnIds: string[]
+  /** 产生该外键列的关系 id 列表 */
+  relationIds: string[]
+  source: XmlElement
+}
+
+/** 索引包含的列及排序方向 */
+export interface IndexColumnModel {
+  columnId: string
+  columnName: string
+  desc: boolean
+}
+
+/** 索引；注意 .erm 中标签名是历史拼写 inidex */
+export interface IndexModel {
+  name: string
+  type: string
+  nonUnique: boolean
+  fullText: boolean
+  description: string
+  columns: IndexColumnModel[]
+  source: XmlElement
+}
+
+/** 表或视图共有的画布几何信息 */
+export interface NodeGeometry {
+  x: number
+  y: number
+  width: number
+  height: number
+  color: { r: number; g: number; b: number }
+}
+
+/** 表 */
+export interface TableModel extends NodeGeometry {
+  kind: 'table'
+  id: string
+  physicalName: string
+  logicalName: string
+  description: string
+  schema: string
+  constraint: string
+  primaryKeyName: string
+  option: string
+  columns: ColumnModel[]
+  indexes: IndexModel[]
+  source: XmlElement
+}
+
+/** 视图 */
+export interface ViewModel extends NodeGeometry {
+  kind: 'view'
+  id: string
+  physicalName: string
+  logicalName: string
+  description: string
+  sql: string
+  columns: ColumnModel[]
+  source: XmlElement
+}
+
+/** 备注 */
+export interface NoteModel extends NodeGeometry {
+  kind: 'note'
+  id: string
+  text: string
+  source: XmlElement
+}
+
+/** 关系连线的折点；relative 为 true 时坐标表示相对源节点尺寸的比例 */
+export interface BendpointModel {
+  x: number
+  y: number
+  relative: boolean
+}
+
+/** 表间关系（外键） */
+export interface RelationModel {
+  id: string
+  name: string
+  sourceTableId: string
+  targetTableId: string
+  /** 被引用的列 id */
+  referencedColumnId: string
+  parentCardinality: string
+  childCardinality: string
+  referenceForPk: boolean
+  onDeleteAction: string
+  onUpdateAction: string
+  /** 原始连线折点，加载后用于还原手工调整过的连线 */
+  bendpoints: BendpointModel[]
+  /** 子表（外键侧）物理名，投影第二遍解析 */
+  sourceTable: string
+  /** 父表（被引用侧）物理名 */
+  targetTable: string
+  /** 被引用列物理名 */
+  referencedColumn: string
+  source: XmlElement
+}
+
+/** 序列 */
+export interface SequenceModel {
+  name: string
+  schema: string
+  increment: string
+  minValue: string
+  maxValue: string
+  start: string
+  cache: string
+  /** 序列数据类型（如 bigint） */
+  dataType: string
+  decimalSize: string
+  nocache: boolean
+  cycle: boolean
+  order: boolean
+  description: string
+  source: XmlElement
+}
+
+/** 列分组（可复用的列集合） */
+export interface ColumnGroupModel {
+  id: string
+  groupName: string
+  columns: ColumnModel[]
+  source: XmlElement
+}
+
+/** 整个图的只读投影 */
+export interface DiagramModel {
+  database: string
+  tables: TableModel[]
+  views: ViewModel[]
+  notes: NoteModel[]
+  words: WordModel[]
+  relations: RelationModel[]
+  sequences: SequenceModel[]
+  columnGroups: ColumnGroupModel[]
+}
