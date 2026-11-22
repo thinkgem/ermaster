@@ -24,7 +24,14 @@ function mockSaveHost(target: { handleId: string; chunkBytes: number } | null = 
       fileTransfer: { beginSave, write, finish, cancel },
     },
   })
-  return { beginSave, write, finish, cancel, content: () => Buffer.concat(chunks).toString('utf8') }
+  return {
+    beginSave,
+    write,
+    finish,
+    cancel,
+    content: () => Buffer.concat(chunks).toString('utf8'),
+    bytes: () => Buffer.concat(chunks),
+  }
 }
 
 describe('DDL 导出', () => {
@@ -51,6 +58,26 @@ describe('DDL 导出', () => {
     expect(host.content()).toBe(expected)
     expect(store.dirty).toBe(true)
     expect(store.status).toBe('已导出 core.sql')
+  })
+
+  it('按格式通过同一二进制分块通道导出 XLSX，并保持未保存修改状态', async () => {
+    const host = mockSaveHost()
+    const store = useDiagramStore()
+    store.loadText('form.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'form.erm'), 'utf8'))
+    store.editElement(store.model!.tables[0].source, 'description', '导出前修改')
+
+    await expect(store.exportFile('xlsx')).resolves.toBe(true)
+    expect(host.beginSave).toHaveBeenCalledWith({
+      name: 'form.xlsx',
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      size: host.bytes().length,
+    })
+    expect(host.write.mock.calls.length).toBeGreaterThan(1)
+    expect(host.finish).toHaveBeenCalledWith('save-1')
+    expect(host.cancel).not.toHaveBeenCalled()
+    expect(host.bytes().subarray(0, 4).toString('utf8')).toBe('PK\u0003\u0004')
+    expect(store.dirty).toBe(true)
+    expect(store.status).toBe('已导出 form.xlsx')
   })
 
   it('用户取消另存时不写入文件', async () => {

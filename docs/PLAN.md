@@ -55,7 +55,7 @@ src/
 | M2 | 只读对象树 + 属性面板 | 任意表可定位并显示全部列/索引/外键属性 | 已完成 |
 | M3 | 画布（Vue Flow + ELK） | 打开即还原原图布局，位置回写 `.erm` | 已完成 |
 | M4 | 编辑 + 撤销重做 | 编辑保存后，ERMaster 原版可正常打开且内容一致 | 已完成 |
-| M5 | 导出（DDL/HTML/Excel/SVG/PNG） | DDL 与 Java 版基线逐字符一致 | 进行中（DDL 核心已完成） |
+| M5 | 导出（DDL/HTML/Excel/SVG/PNG） | DDL 与 Java 版基线逐字符一致；其余格式可实际导出并打开 | 已完成 |
 | M6 | 性能、i18n、主题、打包发布 | 通过 DBX 官方本地验收清单 | 未开始 |
 
 ## 一致性回归策略
@@ -105,3 +105,7 @@ src/
 - 2026-11-22 M5 DDL 导出面板：工具栏新增导出对话框，可选择 12 种目标方言并沿用模型内的 DDL 开关，经 `fileTransfer.beginSave` 输出 UTF-8 SQL；导出另存文件不改变 `.erm` 的保存基线。
   - 新增宿主分块写入与取消保存回归；完整 77 项测试、类型检查、生产构建及 universal `.dbxp` 打包通过。
   - 本机 Chrome 验证对话框、PostgreSQL 切换和实际下载，控制台无错误；下载的 `core.sql` 与 Java PostgreSQL 基线逐字节一致，SHA-256 均为 `eda0737430988e6598d838e97e589327a1ab210e1b7071d43959d6748f333c74`。下一步实现 HTML、Excel、SVG、PNG 导出。
+- 2026-11-23 M5 其他导出：新增纯 TypeScript 导出器，HTML 为单文件自包含报告，覆盖表、列、索引、组合唯一键、关系、视图、序列、词典和共享列分组；Excel 用无第三方依赖的最小 OOXML + ZIP 生成真实 `.xlsx`；SVG 直接读取模型原始坐标、尺寸、颜色和关系折点渲染原生矢量元素；PNG 由 SVG 在本地经 Canvas 以 2 倍清晰度栅格化。
+  - `bridge/files.ts` 抽出 `saveBinaryFile`，文本与二进制导出共用 `fileTransfer.beginSave` 分块写入；导出面板统一支持 DDL、HTML、XLSX、SVG、PNG，导出文件不改变 `.erm` 保存基线。
+  - 回归覆盖 HTML 转义与内容完整性、XLSX ZIP/inlineStr/公式安全、CRC32 标准向量、SVG 几何与禁用 `foreignObject`、宿主二进制分块保存；完整 82 项测试、类型检查、生产构建及 universal `.dbxp` 打包通过。
+  - 本机 Chrome 通过真实 UI 完成五种格式导出，状态栏依次显示 `已导出 core.sql / core.html / core.xlsx / core.svg / core.png`，导出对话框每次成功后关闭，控制台无错误；本地生成的 `core.xlsx` 通过 `unzip -t` 校验，`core.html` 与 `core.svg` 文件类型识别正常。

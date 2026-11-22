@@ -8,6 +8,10 @@ import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { ErmDocument } from '../core/parser/erm-document'
 import { generateDdl } from '../core/dialect/ddl'
+import { generateExcel } from '../core/export/excel'
+import { generateHtml } from '../core/export/html'
+import { generatePng } from '../core/export/png'
+import { generateSvg } from '../core/export/svg'
 import { projectDiagram } from '../core/model/projector'
 import {
   writeElementField,
@@ -18,7 +22,10 @@ import {
 import type { DiagramModel } from '../core/model/types'
 import type { XmlElement } from '../core/xml/types'
 import { getHost, hostReady, isZhLocale } from '../bridge/host'
-import { onFilesDropped, pickTextFiles, saveTextFile } from '../bridge/files'
+import { onFilesDropped, pickTextFiles, saveBinaryFile, saveTextFile } from '../bridge/files'
+
+/** 支持的模型导出格式 */
+export type ExportFormat = 'ddl' | 'html' | 'xlsx' | 'svg' | 'png'
 
 /** 当前选中的对象类型 */
 export type SelectionKind = 'diagram' | 'table' | 'view' | 'note' | 'relation' | 'sequence' | 'word' | 'columnGroup'
@@ -195,20 +202,56 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
   }
 
-  /** 按目标方言导出 DDL；导出另存文件，不改变 .erm 的保存基线 */
-  async function exportDdl(database: string): Promise<boolean> {
-    if (!document.value) return false
-    const name = `${fileName.value.replace(/\.erm$/i, '') || 'diagram'}.sql`
+  /**
+   * 导出指定格式；所有格式都另存为新文件，不改变 .erm 的保存基线。
+   * HTML/SVG 使用 UTF-8 文本，XLSX/PNG 使用同一宿主二进制分块通道。
+   */
+  async function exportFile(format: ExportFormat, targetDatabase = ''): Promise<boolean> {
+    const currentDocument = document.value
+    const diagram = model.value
+    if (!currentDocument || !diagram) return false
+    const baseName = fileName.value.replace(/\.erm$/i, '') || 'diagram'
+    const locale = zh.value ? 'zh-CN' as const : 'en' as const
     error.value = ''
     try {
-      const sql = generateDdl(document.value, database)
-      const saved = await saveTextFile(name, sql, 'application/sql;charset=utf-8')
+      let name = ''
+      let contentType = ''
+      let content: string | Uint8Array = ''
+      if (format === 'ddl') {
+        name = `${baseName}.sql`
+        contentType = 'application/sql;charset=utf-8'
+        content = generateDdl(currentDocument, targetDatabase || diagram.database)
+      } else if (format === 'html') {
+        name = `${baseName}.html`
+        contentType = 'text/html;charset=utf-8'
+        content = generateHtml(diagram, { title: baseName, locale })
+      } else if (format === 'xlsx') {
+        name = `${baseName}.xlsx`
+        contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        content = generateExcel(diagram, { title: baseName, locale })
+      } else if (format === 'svg') {
+        name = `${baseName}.svg`
+        contentType = 'image/svg+xml;charset=utf-8'
+        content = generateSvg(diagram)
+      } else {
+        name = `${baseName}.png`
+        contentType = 'image/png'
+        content = await generatePng(diagram)
+      }
+      const saved = typeof content === 'string'
+        ? await saveTextFile(name, content, contentType)
+        : await saveBinaryFile(name, content, contentType)
       if (saved) status.value = zh.value ? `已导出 ${name}` : `Exported ${name}`
       return saved
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
       return false
     }
+  }
+
+  /** 保留 DDL 专用入口，供已有调用方和回归测试使用 */
+  async function exportDdl(targetDatabase: string): Promise<boolean> {
+    return exportFile('ddl', targetDatabase)
   }
 
   /** 初始化宿主与拖放监听 */
@@ -275,6 +318,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     redo,
     openFiles,
     save,
+    exportFile,
     exportDdl,
     initialize,
   }

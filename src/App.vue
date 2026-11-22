@@ -57,7 +57,7 @@ function saveFile(): void {
         {{ store.zh ? '另存为' : 'Save as' }}
       </button>
       <button class="button" type="button" :disabled="!store.model" @click="showExport = true">
-        {{ store.zh ? '导出 DDL' : 'Export DDL' }}
+        {{ store.zh ? '导出' : 'Export' }}
       </button>
       <button class="button" type="button" :disabled="!store.canUndo" title="Cmd/Ctrl+Z" @click="store.undo">
         {{ store.zh ? '撤销' : 'Undo' }}
@@ -114,7 +114,7 @@ function saveFile(): void {
           {{ store.zh ? '选择 .erm 文件' : 'Choose .erm file' }}
         </button>
         <p class="muted">
-          {{ store.zh ? '支持原图画布、完整属性编辑、撤销重做、另存为与多方言 DDL 导出。' : 'Canvas, property editing, undo/redo, save-as and multi-dialect DDL export are available.' }}
+          {{ store.zh ? '支持原图画布、完整属性编辑、撤销重做、另存为，以及 DDL、HTML、Excel、SVG、PNG 导出。' : 'Canvas, property editing, undo/redo, save-as, and DDL/HTML/Excel/SVG/PNG export are available.' }}
         </p>
       </div>
     </main>

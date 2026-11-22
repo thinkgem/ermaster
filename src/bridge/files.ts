@@ -91,7 +91,14 @@ function pickWithInput(multiple: boolean): Promise<{ name: string; text: string 
 
 /** 保存文本文件；用户取消时返回 false */
 export async function saveTextFile(name: string, text: string, contentType = 'application/xml'): Promise<boolean> {
-  const bytes = new TextEncoder().encode(text)
+  return saveBinaryFile(name, new TextEncoder().encode(text), contentType)
+}
+
+/**
+ * 保存任意二进制文件。
+ * 文本与 XLSX/PNG 共用 beginSave 分块通道，桌面端和 Web 端行为一致。
+ */
+export async function saveBinaryFile(name: string, bytes: Uint8Array, contentType: string): Promise<boolean> {
   const host = getHost()
   if (host?.fileTransfer) {
     const target = await host.fileTransfer.beginSave({ name, contentType, size: bytes.length })
@@ -110,7 +117,9 @@ export async function saveTextFile(name: string, text: string, contentType = 'ap
       throw error
     }
   }
-  const url = URL.createObjectURL(new Blob([bytes], { type: contentType }))
+  // 复制一份精确字节视图，避免 ArrayBufferLike 与共享缓冲的类型差异，并防止宿主传入子视图时包含越界数据
+  const copy = new Uint8Array(bytes)
+  const url = URL.createObjectURL(new Blob([copy.buffer as ArrayBuffer], { type: contentType }))
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = name
