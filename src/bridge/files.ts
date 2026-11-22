@@ -1,0 +1,136 @@
+/**
+ * 文件读写桥接。
+ *
+ * 桌面端走原生对话框与流式分块；Web 端宿主会把 pick 回退为浏览器文件选择器、
+ * beginSave 回退为内存缓冲 + 浏览器下载，因此这里统一用同一套 API，
+ * 只在宿主完全缺失 fileTransfer 时才自行降级为 <input type=file> / <a download>。
+ */
+import { getHost, type PickedFile } from './host'
+
+const CHUNK_SIZE = 256 * 1024
+
+/** 把 base64 分块解码为字节数组 */
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
+/** 把字节数组编码为 base64，分片处理避免大文件栈溢出 */
+export function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const slice = 0x8000
+  for (let i = 0; i < bytes.length; i += slice) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + slice))
+  }
+  return btoa(binary)
+}
+
+/** 用户主动选择一个或多个文件，返回文件名与 UTF-8 文本内容 */
+export async function pickTextFiles(options?: { multiple?: boolean }): Promise<{ name: string; text: string }[]> {
+  const host = getHost()
+  if (host?.fileTransfer) {
+    const { files } = await host.fileTransfer.pick({ multiple: options?.multiple ?? false })
+    const result: { name: string; text: string }[] = []
+    for (const file of files) {
+      try {
+        const bytes = await readWholeFile(file)
+        result.push({ name: file.name, text: new TextDecoder('utf-8').decode(bytes) })
+      } finally {
+        await host.fileTransfer.cancel(file.handleId)
+      }
+    }
+    return result
+  }
+  return pickWithInput(options?.multiple ?? false)
+}
+
+/** 通过读句柄分块读取完整文件，避免一次性载入大文件 */
+async function readWholeFile(file: PickedFile): Promise<Uint8Array> {
+  const transfer = getHost()!.fileTransfer!
+  const parts: Uint8Array[] = []
+  let offset = 0
+  for (;;) {
+    const chunk = await transfer.read(file.handleId, offset, CHUNK_SIZE)
+    parts.push(base64ToBytes(chunk.dataBase64))
+    if (chunk.eof) break
+    offset += chunk.length
+  }
+  const total = parts.reduce((sum, part) => sum + part.length, 0)
+  const merged = new Uint8Array(total)
+  let cursor = 0
+  for (const part of parts) {
+    merged.set(part, cursor)
+    cursor += part.length
+  }
+  return merged
+}
+
+/** 无 fileTransfer 时的浏览器降级实现 */
+function pickWithInput(multiple: boolean): Promise<{ name: string; text: string }[]> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = '.erm'
+    input.multiple = multiple
+    input.onchange = async () => {
+      try {
+        const files = Array.from(input.files ?? [])
+        const result = []
+        for (const file of files) result.push({ name: file.name, text: await file.text() })
+        resolve(result)
+      } catch (error) {
+        reject(error)
+      }
+    }
+    input.oncancel = () => resolve([])
+    input.click()
+  })
+}
+
+/** 保存文本文件；用户取消时返回 false */
+export async function saveTextFile(name: string, text: string, contentType = 'application/xml'): Promise<boolean> {
+  const bytes = new TextEncoder().encode(text)
+  const host = getHost()
+  if (host?.fileTransfer) {
+    const target = await host.fileTransfer.beginSave({ name, contentType, size: bytes.length })
+    if (!target) return false
+    try {
+      let offset = 0
+      while (offset < bytes.length) {
+        const end = Math.min(offset + (target.chunkBytes || CHUNK_SIZE), bytes.length)
+        const { nextOffset } = await host.fileTransfer.write(target.handleId, offset, bytesToBase64(bytes.subarray(offset, end)))
+        offset = nextOffset
+      }
+      await host.fileTransfer.finish(target.handleId)
+      return true
+    } catch (error) {
+      await host.fileTransfer.cancel(target.handleId)
+      throw error
+    }
+  }
+  const url = URL.createObjectURL(new Blob([bytes], { type: contentType }))
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = name
+  anchor.click()
+  URL.revokeObjectURL(url)
+  return true
+}
+
+/** 监听系统拖放（仅桌面端宿主会触发），返回取消订阅函数 */
+export function onFilesDropped(listener: (files: { name: string; text: string }[]) => void): () => void {
+  const host = getHost()
+  if (!host?.fileTransfer?.onDrop) return () => {}
+  return host.fileTransfer.onDrop(async (files) => {
+    const result: { name: string; text: string }[] = []
+    for (const file of files) {
+      if (!file.name.toLowerCase().endsWith('.erm')) continue
+      const bytes = await readWholeFile(file)
+      result.push({ name: file.name, text: new TextDecoder('utf-8').decode(bytes) })
+      await host.fileTransfer!.cancel(file.handleId)
+    }
+    if (result.length) listener(result)
+  })
+}

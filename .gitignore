@@ -1,0 +1,7 @@
+/dist/
+/ui/
+/.dbx-dev/
+/node_modules/
+.dbx-repository-signing-key.env
+.DS_Store
+*.log

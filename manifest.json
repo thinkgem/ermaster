@@ -1,0 +1,36 @@
+{
+  "$schema": "https://raw.githubusercontent.com/t8y2/dbx/main/plugins/manifest.schema.json",
+  "manifest_version": 1,
+  "id": "com.jeesite.erm",
+  "name": "ERMaster",
+  "version": "0.1.0",
+  "publisher": "jeesite",
+  "description": "View and edit ERMaster .erm diagrams inside DBX, and export multi-dialect DDL, HTML, Excel and images.",
+  "icon": "assets/plugin.svg",
+  "engines": { "host_api": "1" },
+  "permissions": ["host.workbench", "host.storage"],
+  "entrypoints": {
+    "ui": { "root": "ui", "entry": "ui/index.html" }
+  },
+  "contributions": [
+    {
+      "type": "workbench",
+      "id": "com.jeesite.erm.main",
+      "label": "ER Diagram",
+      "icon": "assets/plugin.svg",
+      "description": "Open an .erm file, edit the model on a canvas and export database artifacts."
+    }
+  ],
+  "localizations": {
+    "zh-CN": {
+      "name": "ERMaster 建模",
+      "description": "在 DBX 中查看与编辑 ERMaster 的 .erm 模型文件，并导出多方言 DDL、HTML、Excel 与图片。",
+      "contributions": {
+        "com.jeesite.erm.main": {
+          "label": "ER 模型",
+          "description": "打开 .erm 文件，在画布上编辑模型并导出数据库产物。"
+        }
+      }
+    }
+  }
+}
