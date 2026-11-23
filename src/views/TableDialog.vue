@@ -678,10 +678,10 @@ function save(): void {
 }
 
 .table-dialog__card {
-  margin: 0 0 12px;
-  padding: 12px;
+  margin: 0 0 8px;
+  padding: 6px 10px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: 6px;
 }
 
 .table-dialog__index-header {
@@ -689,13 +689,14 @@ function save(): void {
   flex-wrap: wrap;
   align-items: center;
   gap: 7px;
-  margin-bottom: 8px;
+  min-height: 28px;
 }
 
 .table-dialog__index-toggle {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  min-height: 28px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -704,10 +705,26 @@ function save(): void {
   cursor: pointer;
 }
 
+/* 折叠箭头：固定盒子保证与文字垂直居中对齐 */
 .table-dialog__caret {
-  width: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* 标题行与展开内容之间留白；折叠时不占高度 */
+.table-dialog__index-header + .table-dialog__form {
+  margin-top: 10px;
+}
+
+.table-dialog__index-header .table-dialog__delete {
+  padding: 3px 9px;
+  font-size: 12px;
 }
 
 .table-dialog__members {
