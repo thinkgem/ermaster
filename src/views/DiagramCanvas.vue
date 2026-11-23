@@ -9,7 +9,7 @@
   自动布局是显式操作，在独立 Worker 中运行 ELK，不会在打开文件时重排原图。
 -->
 <script setup lang="ts">
-import { computed, nextTick, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import {
   MarkerType,
   Panel,
@@ -31,6 +31,9 @@ import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
 
+/** 可新建的节点类型 */
+export type PlacementKind = 'table' | 'view' | 'note'
+
 const emit = defineEmits<{
   editTable: [tableId: string]
   editNote: [noteId: string]
@@ -38,7 +41,18 @@ const emit = defineEmits<{
   editGroup: [groupId: string]
   editRelation: [relationId: string]
   openSettings: []
+  placementEnd: []
 }>()
+
+/** 放置模式状态；null 表示未激活 */
+const placementKind = shallowRef<PlacementKind | null>(null)
+/** 虚线框跟随的屏幕坐标（相对 canvas 容器） */
+const placementPointer = shallowRef({ x: 0, y: 0 })
+/** 放置模式的默认尺寸 */
+const placementSize = computed(() => {
+  if (placementKind.value === 'note') return { width: 180, height: 80 }
+  return { width: 320, height: 62 }
+})
 
 const store = useDiagramStore()
 const nodes = shallowRef<Node<CanvasNodeData>[]>([])
@@ -138,6 +152,7 @@ const edges = computed<Edge<RelationEdgeData>[]>(() => {
 const {
   fitBounds,
   setViewport,
+  viewport,
   onNodeDragStop,
   onNodeClick,
   onEdgeClick,
@@ -278,10 +293,78 @@ async function autoLayout(): Promise<void> {
     layoutBusy.value = false
   }
 }
+
+/** 画布 DOM 引用，用于计算相对坐标 */
+const canvasEl = shallowRef<HTMLDivElement | null>(null)
+
+/**
+ * 把屏幕相对 overlay 的坐标转换为 ERMaster 画布坐标。
+ * VueFlow viewport 包含 transform x/y 和 zoom，公式：canvas = (screen - vp.x) / vp.zoom
+ */
+function screenToCanvas(screenX: number, screenY: number): { x: number; y: number } {
+  const vp = viewport.value
+  return {
+    x: (screenX - vp.x) / vp.zoom,
+    y: (screenY - vp.y) / vp.zoom,
+  }
+}
+
+/** 启动放置模式，调用方传入要新建的节点类型 */
+function startPlacement(kind: PlacementKind): void {
+  placementKind.value = kind
+}
+
+/** 取消放置模式 */
+function cancelPlacement(): void {
+  if (!placementKind.value) return
+  placementKind.value = null
+  emit('placementEnd')
+}
+
+/** ESC 键取消放置 */
+function handlePlacementKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && placementKind.value) {
+    cancelPlacement()
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handlePlacementKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handlePlacementKeydown)
+})
+
+/** 放置 overlay 的 pointerdown：在画布上确认放置位置 */
+function handlePlacementPointerdown(event: PointerEvent): void {
+  if (!placementKind.value) return
+  event.stopPropagation()
+  const rect = canvasEl.value?.getBoundingClientRect()
+  if (!rect) return
+  const screenX = event.clientX - rect.left
+  const screenY = event.clientY - rect.top
+  const { x, y } = screenToCanvas(screenX, screenY)
+  store.createNode(placementKind.value, x, y)
+  cancelPlacement()
+}
+
+/** 放置 overlay 的 pointermove：更新虚线框位置 */
+function handlePlacementPointermove(event: PointerEvent): void {
+  if (!placementKind.value) return
+  const rect = canvasEl.value?.getBoundingClientRect()
+  if (!rect) return
+  placementPointer.value = {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+  }
+}
+
+defineExpose({ startPlacement, cancelPlacement })
 </script>
 
 <template>
-  <div class="diagram-canvas" @dblclick.capture="handleCanvasDoubleClick">
+  <div ref="canvasEl" class="diagram-canvas" @dblclick.capture="handleCanvasDoubleClick">
     <VueFlow
       v-model:nodes="nodes"
       :edges="edges"
@@ -328,6 +411,30 @@ async function autoLayout(): Promise<void> {
         <RelationEdge v-bind="edgeProps" />
       </template>
     </VueFlow>
+    <!-- 放置模式覆盖层：虚线框跟随指针，点击确认位置，ESC 取消 -->
+    <div
+      v-if="placementKind"
+      class="diagram-canvas__placement"
+      @pointerdown="handlePlacementPointerdown"
+      @pointermove="handlePlacementPointermove"
+    >
+      <div
+        class="diagram-canvas__placement-box"
+        :style="{
+          left: `${placementPointer.x - placementSize.width / 2}px`,
+          top: `${placementPointer.y - placementSize.height / 2}px`,
+          width: `${placementSize.width}px`,
+          height: `${placementSize.height}px`,
+        }"
+      >
+        <span class="diagram-canvas__placement-label">
+          {{ placementKind === 'table' ? (store.zh ? '新建表' : 'New table') : placementKind === 'view' ? (store.zh ? '新建视图' : 'New view') : (store.zh ? '插入备注' : 'Insert note') }}
+        </span>
+      </div>
+      <div class="diagram-canvas__placement-hint muted">
+        {{ store.zh ? '点击放置，ESC 取消' : 'Click to place, ESC to cancel' }}
+      </div>
+    </div>
     <div v-if="layoutError" class="diagram-canvas__error">{{ layoutError }}</div>
   </div>
 </template>
@@ -392,5 +499,43 @@ async function autoLayout(): Promise<void> {
   background: var(--panel);
   color: var(--text);
   fill: currentcolor;
+}
+
+/** 放置模式覆盖层：拦截所有鼠标事件，显示虚线框预览 */
+.diagram-canvas__placement {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  cursor: crosshair;
+  background: rgb(var(--bg-rgb, 255 255 255) / 20%);
+}
+
+.diagram-canvas__placement-box {
+  position: absolute;
+  border: 2px dashed var(--accent);
+  border-radius: 4px;
+  background: rgb(var(--accent-rgb, 64 128 255) / 10%);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.diagram-canvas__placement-label {
+  font-size: 12px;
+  color: var(--accent);
+  user-select: none;
+}
+
+.diagram-canvas__placement-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: var(--panel);
+  font-size: 10px;
+  pointer-events: none;
 }
 </style>

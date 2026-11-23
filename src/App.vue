@@ -9,7 +9,7 @@
   沙箱内没有父页面 DOM 与文件系统，所有文件操作通过 src/bridge 的宿主桥接完成。
 -->
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useDiagramStore, type Selection } from './stores/diagram'
 import {
   toColumnDraft,
@@ -26,6 +26,7 @@ import { getHost } from './bridge/host'
 import ObjectTree from './views/ObjectTree.vue'
 import DetailPanel from './views/DetailPanel.vue'
 import DiagramCanvas from './views/DiagramCanvas.vue'
+import type { PlacementKind } from './views/DiagramCanvas.vue'
 import ExportPanel from './views/ExportPanel.vue'
 import AppDialog from './views/AppDialog.vue'
 import TableDialog from './views/TableDialog.vue'
@@ -34,6 +35,53 @@ import RelationDialog from './views/RelationDialog.vue'
 import GroupDialog from './views/GroupDialog.vue'
 import NoteDialog from './views/NoteDialog.vue'
 import SettingsDialog from './views/SettingsDialog.vue'
+
+/** 画布组件引用，用于调用 startPlacement / cancelPlacement */
+const diagramCanvasRef = ref<InstanceType<typeof DiagramCanvas> | null>(null)
+
+/** 工具栏"新建"下拉菜单状态 */
+const newDropdownOpen = shallowRef(false)
+
+/** 当前放置模式激活的节点类型 */
+const placementActive = shallowRef<PlacementKind | null>(null)
+
+/** 工具栏"新建"下拉选项定义 */
+const newMenuItems = computed(() => {
+  const zh = store.zh
+  return [
+    { kind: 'table' as const, label: zh ? '新建表' : 'New table', icon: '▢' },
+    { kind: 'view' as const, label: zh ? '新建视图' : 'New view', icon: '◈' },
+    { kind: 'note' as const, label: '插入备注', enLabel: 'Insert note', icon: '❝' },
+    { kind: 'relation' as const, label: zh ? '新建关系' : 'New relation', icon: '⇄' },
+  ]
+})
+
+/** 点击工具栏"新建"按钮时切换下拉 */
+function toggleNewDropdown(): void {
+  newDropdownOpen.value = !newDropdownOpen.value
+}
+
+/** 选择新建类型后关闭下拉并执行对应操作 */
+function handleNewItem(kind: PlacementKind | 'relation'): void {
+  newDropdownOpen.value = false
+  if (kind === 'relation') {
+    openRelation()
+    return
+  }
+  placementActive.value = kind
+  diagramCanvasRef.value?.startPlacement(kind)
+}
+
+/** 取消放置模式 */
+function cancelPlacement(): void {
+  placementActive.value = null
+  diagramCanvasRef.value?.cancelPlacement()
+}
+
+/** 点击其他区域关闭新建下拉 */
+function closeNewDropdown(): void {
+  newDropdownOpen.value = false
+}
 
 /** 根组件只协调弹窗种类和稳定 id，具体草稿由对应弹窗持有 */
 type ActiveDialog =
@@ -265,8 +313,29 @@ function saveNote(draft: NoteDraft): void {
       <button class="button" type="button" :disabled="!store.model" @click="showExport = true">
         {{ store.zh ? '导出' : 'Export' }}
       </button>
-      <button class="button" type="button" :disabled="!store.model" @click="openRelation()">
-        {{ store.zh ? '新增关系' : 'New relation' }}
+      <!-- 新建下拉菜单：新建表、新建视图、插入备注、新建关系 -->
+      <div class="toolbar__new" @click.outside="closeNewDropdown">
+        <button
+          class="button button--dropdown"
+          type="button"
+          :disabled="!store.model"
+          :class="{ 'button--dropdown-open': newDropdownOpen }"
+          @click="toggleNewDropdown"
+        >
+          {{ store.zh ? '新建' : 'New' }} ▾
+        </button>
+        <ul v-if="newDropdownOpen" class="toolbar__new-menu">
+          <li v-for="item in newMenuItems" :key="item.kind">
+            <button class="toolbar__new-item" type="button" @click="handleNewItem(item.kind)">
+              <span class="toolbar__new-icon">{{ item.icon }}</span>
+              <span>{{ item.label }}</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <!-- 放置模式激活时显示取消按钮 -->
+      <button v-if="placementActive" class="button button--warning" type="button" @click="cancelPlacement">
+        {{ store.zh ? '取消放置 (ESC)' : 'Cancel (ESC)' }}
       </button>
       <button class="button" type="button" :disabled="!store.model" @click="activeDialog = { kind: 'tree' }">
         {{ store.zh ? '对象树' : 'Objects' }}
@@ -313,12 +382,14 @@ function saveNote(draft: NoteDraft): void {
 
     <main v-if="store.model" class="workspace">
       <DiagramCanvas
+        ref="diagramCanvasRef"
         @edit-table="openTable"
         @edit-note="openNote"
         @edit-column="openColumn"
         @edit-group="openGroup"
         @edit-relation="openRelation"
         @open-settings="activeDialog = { kind: 'settings' }"
+        @placement-end="placementActive = null"
       />
     </main>
 
@@ -476,6 +547,65 @@ function saveNote(draft: NoteDraft): void {
 .toolbar__theme svg {
   width: 16px;
   height: 16px;
+}
+
+/** 新建下拉菜单容器 */
+.toolbar__new {
+  position: relative;
+}
+
+.button--dropdown {
+  min-width: 72px;
+}
+
+.button--dropdown-open {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.toolbar__new-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 100;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  min-width: 140px;
+}
+
+.toolbar__new-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 12px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toolbar__new-item:hover {
+  background: var(--hover, rgb(0 0 0 / 5%));
+  color: var(--accent);
+}
+
+.toolbar__new-icon {
+  width: 16px;
+  text-align: center;
+  opacity: 0.7;
+}
+
+.button--warning {
+  border-color: var(--danger, #d32f2f);
+  color: var(--danger, #d32f2f);
 }
 
 .banner {
