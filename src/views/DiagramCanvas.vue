@@ -70,40 +70,36 @@ function canvasItems(model: DiagramModel): { item: CanvasItem; kind: 'table' | '
   ]
 }
 
-/** 估算单张表所需的最小宽度（不让物理名变省略号）。
- *  flags 区约 48px，" / " 分隔符 24px，type 区约 72px，padding 16px。
- *  物理名 9px mono 字体按 6px/字符估算，逻辑名留 48px。 */
+/** 估算表节点的最小宽度（按最长物理名算）。
+ *  flags 区约 48px，逻辑名 48px，" / " 24px，type 区约 72px，padding 16px。
+ *  物理名 9px mono 字体按 6px/字符估算。 */
 function tableMinWidth(item: CanvasItem): number {
   const cols = (item as { columns?: { physicalName?: string }[] }).columns ?? []
   let maxPhysical = 6 // 保底 6 字符
   for (const col of cols) {
     if ((col.physicalName ?? '').length > maxPhysical) maxPhysical = col.physicalName!.length
   }
-  return 48 + 48 + 24 + maxPhysical * 6 + 72 + 16 // ≈ 204 + 6*N，最长 30 字符时 ≈ 384
+  return 48 + 48 + 24 + maxPhysical * 6 + 72 + 16
 }
 
-/** 保留原图位置；表宽适度收紧，高度按单行字段和完整组块计算 */
+/**
+ * 节点尺寸估算：
+ *  - table：忽略模型里的 width/height，完全由内容决定（字段数 + group + 最长物理名）
+ *  - note：保留模型 width/height，允许手动 resize
+ */
 function dimensionsOf(item: CanvasItem): { width: number; height: number } {
+  if (item.kind === 'note') {
+    const w = item.width > 0 ? item.width : 180
+    const h = item.height > 0 ? item.height : 80
+    return { width: w, height: h }
+  }
+  // table / view：宽高完全由内容自适应，不读取/不设置模型里的 width/height
   const groupHeaders = item.kind === 'table'
     ? tableEntryRefs(item).filter((entry) => entry.kind === 'group').length
     : 0
-  // 表节点高度 = 表头(29) + columns 容器 padding(4) + 所有字段行 × 22 + 每个 group 块 22px（header 20 + 上下边框 2）
-  // 之前只算了 groupHeaders * 20，漏了 group 的 border-top/bottom 共 2px，导致有 group 时最后一行被裁 2px/每个 group
-  const contentHeight = item.kind === 'note'
-    ? 80
-    : Math.max(62, 33 + item.columns.length * 22 + groupHeaders * 22)
-  const originalWidth = item.width > 0 ? item.width : item.kind === 'note' ? 180 : 240
-  const minWidth = item.kind === 'table' ? tableMinWidth(item) : 0
-  // 未 resize 时：宽度不小于内容所需最小值（防止物理名省略），保留原图宽度
-  const width = item.kind === 'table' && !resizedIds.value.has(item.id)
-    ? Math.max(originalWidth, minWidth)
-    : Math.max(originalWidth, minWidth)
-  return {
-    width,
-    height: item.kind === 'note'
-      ? (item.height > 0 ? item.height : contentHeight)
-      : Math.max(item.height, contentHeight),
-  }
+  const contentHeight = Math.max(62, 33 + item.columns.length * 22 + groupHeaders * 22)
+  const width = tableMinWidth(item)
+  return { width, height: contentHeight }
 }
 
 /** 将领域模型转换为 Vue Flow 节点，position 直接对应 .erm 的 x/y；

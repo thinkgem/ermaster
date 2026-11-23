@@ -220,9 +220,10 @@ function editNode(): void {
 
 /**
  * 右下角拖拽调整节点大小。
- * 指针位移按当前缩放折算为画布坐标，拖动过程只更新显示，抬起后才写入 XML。
+ * 目前仅允许 note 手动 resize（table 宽高由内容自适应，resize 手柄已隐藏）。
  */
 function startResize(event: PointerEvent): void {
+  if (item.value.kind !== 'note') return
   const node = findNode(item.value.id)
   const startWidth = Number(node?.dimensions?.width) || 240
   const startHeight = Number(node?.dimensions?.height) || 80
@@ -360,10 +361,11 @@ onBeforeUnmount(cleanupDragListeners)
         <div v-if="blocks.length === 0" class="diagram-node__empty">无列</div>
       </div>
     </template>
-    <!-- 右下角缩放柄：拖动只预览，抬起后由画布统一提交尺寸 -->
+    <!-- 右下角缩放柄：目前仅允许 note 手动调整，table 宽高由内容自适应 -->
     <div
+      v-if="item.kind === 'note'"
       class="diagram-node__resize nodrag"
-      :title="store.zh ? '拖动调整大小' : 'Drag to resize'"
+      :title="store.zh ? '拖动调整备注大小' : 'Drag to resize note'"
       @pointerdown.stop.prevent="startResize"
       @dblclick.stop
     ></div>

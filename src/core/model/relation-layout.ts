@@ -43,47 +43,34 @@ type NodeWithColumns = { columns: unknown[] }
 
 /**
  * 纯函数版本的节点尺寸估算。
- * 与 DiagramCanvas.dimensionsOf 使用完全相同的公式，保证算法输入和渲染一致。
  *
- * 公式：
- * - 表 width：用户未 resize 过 → min(width, 320)；否则用模型原始 width
- * - 表 height：max(model.height, 33 + columns.length*22 + groupHeaders*22)
- * - 备注 width：默认 180
- * - 备注 height：模型值或 80
+ * 策略：
+ *  - table / view：忽略模型 width/height，完全按内容自适应
+ *    （字段数 × 22 + groupHeaders × 22 + header 33 + padding，
+ *      宽度 = flags 48 + 逻辑名 48 + " / " 24 + 最长物理名*6 + type 72 + padding 16）
+ *  - note：保留模型 width/height（允许手动 resize）
  */
 export function nodeGeomOf(
   id: string,
   kind: 'table' | 'view' | 'note',
   model: TableModel | ViewModel | NoteModel,
-  options: NodeGeomOptions = {},
+  _options: NodeGeomOptions = {},
 ): NodeGeom {
-  const resizedIds = options.resizedIds
-  const originalWidth = model.width > 0 ? model.width : (kind === 'note' ? 180 : 240)
-  const groupHeaders = kind === 'table'
-    ? tableEntryRefs(model as TableModel).filter((e) => e.kind === 'group').length
-    : 0
-  const colCount = kind === 'note' ? 0 : (model as NodeWithColumns).columns.length
-  const contentHeight = kind === 'note'
-    ? 80
-    : Math.max(62, 33 + colCount * 22 + groupHeaders * 22)
-
-  // width：表节点宽度不小于内容所需最小值（防止物理名省略），保留原图宽度
-  // 估算：flags 48 + 逻辑名 48 + " / " 24 + 物理名*6 + type 72 + padding 16 ≈ 204 + 6*N
-  let minWidth = 0
-  if (kind === 'table') {
-    let maxPhysical = 6
-    for (const col of (model as NodeWithColumns).columns) {
-      const pn = (col as { physicalName?: string }).physicalName ?? ''
-      if (pn.length > maxPhysical) maxPhysical = pn.length
-    }
-    minWidth = 48 + 48 + 24 + maxPhysical * 6 + 72 + 16
+  if (kind === 'note') {
+    const width = model.width > 0 ? model.width : 180
+    const height = model.height > 0 ? model.height : 80
+    return { id, x: model.x, y: model.y, width, height }
   }
-  const width = Math.max(originalWidth, minWidth)
-
-  const height = kind === 'note'
-    ? (model.height > 0 ? model.height : contentHeight)
-    : Math.max(model.height, contentHeight)
-
+  // table / view：纯内容驱动
+  const colCount = (model as NodeWithColumns).columns.length
+  const groupHeaders = tableEntryRefs(model as TableModel).filter((e) => e.kind === 'group').length
+  const height = Math.max(62, 33 + colCount * 22 + groupHeaders * 22)
+  let maxPhysical = 6
+  for (const col of (model as NodeWithColumns).columns) {
+    const pn = (col as { physicalName?: string }).physicalName ?? ''
+    if (pn.length > maxPhysical) maxPhysical = pn.length
+  }
+  const width = 48 + 48 + 24 + maxPhysical * 6 + 72 + 16
   return { id, x: model.x, y: model.y, width, height }
 }
 
