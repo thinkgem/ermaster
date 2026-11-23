@@ -127,41 +127,113 @@ function sideBetween(source: CanvasItem, target: CanvasItem): { source: Side; ta
   return dy >= 0 ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
 }
 
-/** 关系从父表（被引用侧）指向子表（外键侧）；折点数据由自定义边读取。
- *  每条边按 (nodeId, side) 分组索引，分配不同 handle 让多条线散开。 */
+/** 关系从父表指向子表。连接点从中心向两边对称扩散（N 条线 → 50 + (k-(N-1)/2)*step），
+ *  source 端按 target 节点位置排序，target 端按 source 节点位置排序，保证线条不交叉。 */
 const edges = computed<Edge<RelationEdgeData>[]>(() => {
   const model = store.model
   if (!model) return []
   const items = new Map(canvasItems(model).map(({ item }) => [item.id, item]))
-  // 先收集所有边的 sides，然后按 (nodeId, side) 统计索引
-  const raw: { source: string; target: string; sideSource: Side; sideTarget: Side; relation: typeof model.relations[number] }[] = []
+  // 1. 收集所有边，计算每条边的 source/target side
+  type RawEdge = {
+    sourceId: string; targetId: string;
+    sideSource: Side; sideTarget: Side;
+    relation: typeof model.relations[number];
+    sourceX: number; sourceY: number; targetX: number; targetY: number
+  }
+  const raw: RawEdge[] = []
   for (const relation of model.relations) {
     const source = items.get(relation.sourceTableId)
     const target = items.get(relation.targetTableId)
     if (!source || !target) continue
     const sides = source.id === target.id ? { source: 'right' as Side, target: 'bottom' as Side } : sideBetween(source, target)
-    raw.push({ source: source.id, target: target.id, sideSource: sides.source, sideTarget: sides.target, relation })
+    raw.push({
+      sourceId: source.id, targetId: target.id,
+      sideSource: sides.source, sideTarget: sides.target,
+      relation,
+      sourceX: source.x + (dimensionsOf(source).width / 2),
+      sourceY: source.y + (dimensionsOf(source).height / 2),
+      targetX: target.x + (dimensionsOf(target).width / 2),
+      targetY: target.y + (dimensionsOf(target).height / 2),
+    })
   }
-  // 统计每个 (nodeId, side) 出现的次数
-  const sourceCounts = new Map<string, number>()  // key: nodeId|side, value: count
-  const targetCounts = new Map<string, number>()
+
+  // 2. 按 (nodeId, side) 分组，每组按节点在该方向上的坐标排序
+  function groupAndSort(
+    edges: RawEdge[],
+    kind: 'source' | 'target',
+  ): Map<string, { edge: RawEdge; key: string }[]> {
+    const groups = new Map<string, { edge: RawEdge; key: string }[]>()
+    for (const edge of edges) {
+      const nodeId = kind === 'source' ? edge.sourceId : edge.targetId
+      const side = kind === 'source' ? edge.sideSource : edge.sideTarget
+      const oppNodeId = kind === 'source' ? edge.targetId : edge.sourceId
+      const key = `${nodeId}|${side}`
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key)!.push({ edge, key: oppNodeId })
+    }
+    // 排序：水平方向（top/bottom）按对方 Y 坐标，垂直方向（left/right）按对方 X 坐标
+    for (const list of groups.values()) {
+      list.sort((a, b) => {
+        const side = kind === 'source' ? a.edge.sideSource : a.edge.sideTarget
+        const aPos = kind === 'source'
+          ? (side === 'top' || side === 'bottom' ? a.edge.targetY : a.edge.targetX)
+          : (side === 'top' || side === 'bottom' ? a.edge.sourceY : a.edge.sourceX)
+        const bPos = kind === 'source'
+          ? (side === 'top' || side === 'bottom' ? b.edge.targetY : b.edge.targetX)
+          : (side === 'top' || side === 'bottom' ? b.edge.sourceY : b.edge.sourceX)
+        return aPos - bPos
+      })
+    }
+    return groups
+  }
+
+  const sourceGroups = groupAndSort(raw, 'source')
+  const targetGroups = groupAndSort(raw, 'target')
+
+  // 3. 为每条边计算 sourceOffsetPct 和 targetOffsetPct（中心对称扩散）
+  function centeredPct(k: number, N: number): number {
+    if (N <= 1) return 50
+    const step = 100 / (N + 1)
+    return 50 + (k - (N - 1) / 2) * step
+  }
+
+  // 先建索引 Map：edgeKey → { sIdx, sN, tIdx, tN }
+  const sIndex = new Map<string, { idx: number; N: number }>()
+  for (const [key, list] of sourceGroups) {
+    const N = list.length
+    list.forEach((item, i) => {
+      sIndex.set(`${item.edge.relation.id}|source`, { idx: i, N })
+    })
+  }
+  const tIndex = new Map<string, { idx: number; N: number }>()
+  for (const [key, list] of targetGroups) {
+    const N = list.length
+    list.forEach((item, i) => {
+      tIndex.set(`${item.edge.relation.id}|target`, { idx: i, N })
+    })
+  }
+
   const result: Edge<RelationEdgeData>[] = []
-  const HANDLE_PER_SIDE = 7
-  for (const { source, target, sideSource, sideTarget, relation } of raw) {
-    const sKey = `${source}|${sideSource}`
-    const tKey = `${target}|${sideTarget}`
-    const sIdx = (sourceCounts.get(sKey) ?? 0) % HANDLE_PER_SIDE
-    const tIdx = (targetCounts.get(tKey) ?? 0) % HANDLE_PER_SIDE
-    sourceCounts.set(sKey, (sourceCounts.get(sKey) ?? 0) + 1)
-    targetCounts.set(tKey, (targetCounts.get(tKey) ?? 0) + 1)
+  for (const edge of raw) {
+    const sInfo = sIndex.get(`${edge.relation.id}|source`)!
+    const tInfo = tIndex.get(`${edge.relation.id}|target`)!
+    const sourceOffsetPct = centeredPct(sInfo.idx, sInfo.N)
+    const targetOffsetPct = centeredPct(tInfo.idx, tInfo.N)
     result.push({
-      id: relation.id,
+      id: edge.relation.id,
       type: 'relation',
-      source,
-      target,
-      sourceHandle: `source-${sideSource}-${sIdx}`,
-      targetHandle: `target-${sideTarget}-${tIdx}`,
-      data: { relation },
+      source: edge.sourceId,
+      target: edge.targetId,
+      // Handle id 对应 DiagramNode 的 4 个固定方向占位（RelationEdge 自己算坐标）
+      sourceHandle: `source-${edge.sideSource}`,
+      targetHandle: `target-${edge.sideTarget}`,
+      data: {
+        relation: edge.relation,
+        sourceSide: edge.sideSource,
+        targetSide: edge.sideTarget,
+        sourceOffsetPct,
+        targetOffsetPct,
+      },
       markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
       updatable: false,
       deletable: false,

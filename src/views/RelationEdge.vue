@@ -4,7 +4,7 @@
  * @author ThinkGem
 -->
 
-<!-- 关系连线：绝对折点原样还原，相对折点按源节点尺寸展开 -->
+<!-- 关系连线：连接点从中心对称扩散，自己算坐标不依赖 VueFlow Handle -->
 <script setup lang="ts">
 import { computed } from 'vue'
 import { BaseEdge, type EdgeProps } from '@vue-flow/core'
@@ -17,9 +17,33 @@ interface Point {
 
 const props = defineProps<EdgeProps<RelationEdgeData>>()
 
+/** 根据节点 + side + 百分比 offset 计算边缘上的连接点坐标 */
+function edgePoint(
+  node: { computedPosition: { x: number; y: number }; dimensions: { width: number; height: number } },
+  side: 'top' | 'right' | 'bottom' | 'left',
+  offsetPct: number,
+): Point {
+  const x = node.computedPosition.x
+  const y = node.computedPosition.y
+  const w = node.dimensions.width
+  const h = node.dimensions.height
+  switch (side) {
+    case 'top':    return { x: x + w * offsetPct / 100, y }
+    case 'bottom': return { x: x + w * offsetPct / 100, y: y + h }
+    case 'left':   return { x,                           y: y + h * offsetPct / 100 }
+    case 'right':  return { x: x + w,                    y: y + h * offsetPct / 100 }
+  }
+}
+
+/** 自己算 source 和 target 连接点，覆盖 VueFlow 给的默认值 */
+const sourcePoint = computed<Point>(() => edgePoint(props.sourceNode, props.data.sourceSide, props.data.sourceOffsetPct))
+const targetPoint = computed<Point>(() => edgePoint(props.targetNode, props.data.targetSide, props.data.targetOffsetPct))
+
 /** 生成连线经过的全部点，自引用关系的相对折点会展开成三个直角点 */
 const points = computed<Point[]>(() => {
-  const result: Point[] = [{ x: props.sourceX, y: props.sourceY }]
+  const sp = sourcePoint.value
+  const tp = targetPoint.value
+  const result: Point[] = [{ x: sp.x, y: sp.y }]
   for (const bendpoint of props.data.relation.bendpoints) {
     if (!bendpoint.relative) {
       result.push({ x: bendpoint.x, y: bendpoint.y })
@@ -28,9 +52,9 @@ const points = computed<Point[]>(() => {
     const source = props.sourceNode
     const x = source.computedPosition.x + source.dimensions.width * (1 + bendpoint.x / 100)
     const y = source.computedPosition.y + source.dimensions.height * (1 + bendpoint.y / 100)
-    result.push({ x, y: props.sourceY }, { x, y }, { x: props.targetX, y })
+    result.push({ x, y: sp.y }, { x, y }, { x: tp.x, y })
   }
-  result.push({ x: props.targetX, y: props.targetY })
+  result.push({ x: tp.x, y: tp.y })
   return result
 })
 
@@ -38,57 +62,47 @@ const path = computed(() => points.value.map((point, index) => `${index === 0 ? 
 
 /** 连线方向向量（source → target），用于沿连线推文字远离节点边缘 */
 const dir = computed(() => {
-  const dx = props.targetX - props.sourceX
-  const dy = props.targetY - props.sourceY
+  const dx = targetPoint.value.x - sourcePoint.value.x
+  const dy = targetPoint.value.y - sourcePoint.value.y
   const len = Math.hypot(dx, dy) || 1
   return { dx: dx / len, dy: dy / len }
 })
 
-/** 关系名显示在 target 端圆圈旁，沿连线退 48px + 法线偏移，避免被圆圈/基数/节点遮挡 */
+/** 关系名显示在 target 端圆圈旁，沿连线退 48px + 法线偏移 */
 const labelPoint = computed<Point>(() => {
-  // 沿连线方向从 target 往 source 退 48px
-  const x = props.targetX - dir.value.dx * 48
-  const y = props.targetY - dir.value.dy * 48
-  // 再沿法线方向偏移 8px，避开节点边框（避免 label 被圆角圆圈部分覆盖）
-  // 法线：(-dy, dx)，判断哪个方向离节点远
-  const sourceNode = props.sourceNode
-  const targetNode = props.targetNode
-  const nodeCenterX = (sourceNode.computedPosition.x + targetNode.computedPosition.x) / 2
-  const nodeCenterY = (sourceNode.computedPosition.y + targetNode.computedPosition.y) / 2
+  const tp = targetPoint.value
+  const sp = sourcePoint.value
+  const x = tp.x - dir.value.dx * 48
+  const y = tp.y - dir.value.dy * 48
+  const nodeCenterX = (props.sourceNode.computedPosition.x + props.targetNode.computedPosition.x) / 2
+  const nodeCenterY = (props.sourceNode.computedPosition.y + props.targetNode.computedPosition.y) / 2
   const nx = -dir.value.dy
   const ny = dir.value.dx
-  // 两个候选法线方向，选远离两节点中心的那个
-  const cand1X = x + nx * 8
-  const cand1Y = y + ny * 8
-  const cand2X = x - nx * 8
-  const cand2Y = y - ny * 8
+  const cand1X = x + nx * 8, cand1Y = y + ny * 8
+  const cand2X = x - nx * 8, cand2Y = y - ny * 8
   const d1 = Math.hypot(cand1X - nodeCenterX, cand1Y - nodeCenterY)
   const d2 = Math.hypot(cand2X - nodeCenterX, cand2Y - nodeCenterY)
   return d1 >= d2 ? { x: cand1X, y: cand1Y } : { x: cand2X, y: cand2Y }
 })
 
-/** source 端基数：沿连线方向推 14px 远离节点，再沿法线推 6px 避开表头 */
+/** source 端基数：沿连线方向推 14px，法线方向偏移避开节点边框 */
 const sourceCardinalityPoint = computed<Point>(() => {
-  const x = props.sourceX + dir.value.dx * 14
-  const y = props.sourceY + dir.value.dy * 14
-  // 法线方向：优先上偏（y 负），避开表头
+  const sp = sourcePoint.value
+  const x = sp.x + dir.value.dx * 14
+  const y = sp.y + dir.value.dy * 14
   const nx = -dir.value.dy
   const ny = dir.value.dx
-  // 检查 (nx, ny) 和 (-nx, -ny) 哪个让 y 更小（更靠上，避开表头）
-  return ny <= 0
-    ? { x: x + nx * 6, y: y + ny * 6 }
-    : { x: x - nx * 6, y: y - ny * 6 }
+  return ny <= 0 ? { x: x + nx * 6, y: y + ny * 6 } : { x: x - nx * 6, y: y - ny * 6 }
 })
 
-/** target 端基数：沿连线反方向推 14px 远离节点，再沿法线推 6px 避开表头 */
+/** target 端基数：沿连线反方向推 14px */
 const targetCardinalityPoint = computed<Point>(() => {
-  const x = props.targetX - dir.value.dx * 14
-  const y = props.targetY - dir.value.dy * 14
+  const tp = targetPoint.value
+  const x = tp.x - dir.value.dx * 14
+  const y = tp.y - dir.value.dy * 14
   const nx = -dir.value.dy
   const ny = dir.value.dx
-  return ny <= 0
-    ? { x: x + nx * 6, y: y + ny * 6 }
-    : { x: x - nx * 6, y: y - ny * 6 }
+  return ny <= 0 ? { x: x + nx * 6, y: y + ny * 6 } : { x: x - nx * 6, y: y - ny * 6 }
 })
 
 const edgeStyle = computed(() => ({
