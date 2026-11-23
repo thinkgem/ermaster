@@ -390,7 +390,8 @@ function save(): void {
 
     <section v-else-if="tab === 'unique'">
       <div v-if="draft.complexUniqueKeys.length === 0" class="table-dialog__empty">{{ store.zh ? '当前表没有组合唯一键。' : 'No complex unique keys.' }}</div>
-      <fieldset v-for="(key, keyPosition) in draft.complexUniqueKeys" :key="`${key.uniqueKeyName}-${keyPosition}`" class="table-dialog__card">
+      <!-- key 只使用稳定 id：名称可编辑，放进 key 会让输入框在每次按键后重新挂载而失焦 -->
+      <fieldset v-for="(key, keyPosition) in draft.complexUniqueKeys" :key="key.id || `key-${keyPosition}`" class="table-dialog__card">
         <label class="table-dialog__field"><span>{{ store.zh ? '唯一键名' : 'Unique key name' }}</span><input v-model="key.uniqueKeyName" class="input" /></label>
         <div class="table-dialog__members">
           <label v-for="column in allColumns" :key="`${column.columnGroupId}:${column.id}`">
@@ -413,7 +414,8 @@ function save(): void {
         <button class="button" type="button" @click="addIndexDraft">{{ store.zh ? '新增索引' : 'Add index' }}</button>
       </div>
       <div v-if="draft.indexes.length === 0" class="table-dialog__empty">{{ store.zh ? '当前表没有索引，可点击“新增索引”创建。' : 'No indexes. Use "Add index" to create one.' }}</div>
-      <fieldset v-for="(index, indexPosition) in draft.indexes" :key="`${index.name}-${indexPosition}`" class="table-dialog__card">
+      <!-- 已有索引用固定 origin，新增索引用位置，避免编辑名称时重建输入框导致失焦 -->
+      <fieldset v-for="(index, indexPosition) in draft.indexes" :key="index.origin >= 0 ? `idx-${index.origin}` : `new-${indexPosition}`" class="table-dialog__card">
         <div class="table-dialog__index-header">
           <strong class="mono">{{ index.name || (store.zh ? '（未命名索引）' : '(unnamed index)') }}</strong>
           <span class="table-dialog__spacer"></span>
