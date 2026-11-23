@@ -157,6 +157,7 @@ const edges = computed<Edge<RelationEdgeData>[]>(() => {
 const {
   fitBounds,
   setViewport,
+  findNode,
   viewport,
   onNodeDragStop,
   onNodeClick,
@@ -164,6 +165,48 @@ const {
   onEdgeDoubleClick,
   onPaneClick,
 } = useVueFlow()
+
+/** 防抖标记：程序主动 setViewport 时，忽略后续 selection 变化触发的再次聚焦 */
+let skipSelectionCenterUntil = 0
+
+/** 选中变化时，若节点不在可视区域则平移画布让它居中。
+ * 画布自己点选节点也会触发 selection，此时如果已经在可视区域就不动。
+ * 程序主动 setViewport 后 400ms 内跳过，避免刚适配完又被拉走。 */
+watch(
+  () => store.selection,
+  async (sel) => {
+    if (Date.now() < skipSelectionCenterUntil) return
+    if (!store.model) return
+    if (!sel || !('id' in sel)) return
+    if (sel.kind === 'columnGroup' || sel.kind === 'relation') return
+    if (sel.kind === 'word' || sel.kind === 'sequence') return  // 词典、序列不在画布上
+    const node = findNode(sel.id)
+    if (!node) return
+    await nextTick()
+    const vp = viewport.value
+    if (!vp) return
+    // 把节点中心换算到屏幕坐标
+    const vx = (node.computedPosition.x + node.dimensions.width / 2) * vp.zoom + vp.x
+    const vy = (node.computedPosition.y + node.dimensions.height / 2) * vp.zoom + vp.y
+    const padding = 80
+    const canvasEl = document.querySelector('.vue-flow') as HTMLElement | null
+    if (!canvasEl) return
+    const canvasW = canvasEl.clientWidth
+    const canvasH = canvasEl.clientHeight
+    const centerX = canvasW / 2
+    const centerY = canvasH / 2
+    // 如果节点中心已经在视口内且离中心不远（30% 视口），不动
+    if (vx > padding && vx < canvasW - padding && vy > padding && vy < canvasH - padding
+      && Math.abs(vx - centerX) < canvasW * 0.3 && Math.abs(vy - centerY) < canvasH * 0.3) {
+      return
+    }
+    // 目标：把节点中心移到视口中心
+    const newVpX = centerX - (node.computedPosition.x + node.dimensions.width / 2) * vp.zoom
+    const newVpY = centerY - (node.computedPosition.y + node.dimensions.height / 2) * vp.zoom
+    skipSelectionCenterUntil = Date.now() + 400
+    setViewport({ x: newVpX, y: newVpY, zoom: vp.zoom }, { duration: 220 })
+  },
+)
 
 watch(
   () => store.model,
