@@ -10,6 +10,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   createColumnDraft,
+  createComplexUniqueKeyDraft,
   defaultIndexName,
   toColumnDraft,
   toTableDraft,
@@ -187,6 +188,51 @@ describe('表与字段草稿编辑', () => {
     expect(xml).toContain('<inidex>')
     expect(xml).not.toContain('<index>')
     expect(() => ErmDocument.parse(xml)).not.toThrow()
+  })
+
+  it('新增与删除组合唯一键在保存时一次生效，并写入 ERMaster 的 complex_unique_key 节点', () => {
+    const { document, model } = loadFixture()
+    const table = model.tables.find((item) => item.columns.filter((column) => !column.columnGroupId).length >= 2)!
+    const [first, second] = table.columns.filter((column) => !column.columnGroupId)
+    const draft = toTableDraft(table)
+    const key = createComplexUniqueKeyDraft()
+    key.uniqueKeyName = 'uk_added_test'
+    key.columnIds = [first.id, second.id]
+    draft.complexUniqueKeys.push(key)
+
+    expect(writeTableDraft(model, table.id, draft)).toBe(true)
+    const html = document.serialize()
+    expect(html).toContain('<complex_unique_key>')
+    expect(html).toContain('<name>uk_added_test</name>')
+    const next = projectDiagram(document).tables.find((item) => item.id === table.id)!
+    const added = next.complexUniqueKeys.find((item) => item.uniqueKeyName === 'uk_added_test')!
+    expect(added.id).toBeTruthy()
+    expect(added.columnIds).toEqual([first.id, second.id])
+
+    // 删除草稿中的新增键后，XML 节点同步移除并恢复为空列表
+    const removeDraft = toTableDraft(next)
+    removeDraft.complexUniqueKeys = removeDraft.complexUniqueKeys.filter((item) => item.uniqueKeyName !== 'uk_added_test')
+    expect(writeTableDraft(projectDiagram(document), table.id, removeDraft)).toBe(true)
+    expect(projectDiagram(document).tables.find((item) => item.id === table.id)!.complexUniqueKeys).toEqual([])
+  })
+
+  it('被关系引用的组合唯一键不能删除', () => {
+    const { document, model } = loadFixture()
+    const table = model.tables.find((item) => item.columns.filter((column) => !column.columnGroupId).length >= 2)!
+    const draft = toTableDraft(table)
+    const key = createComplexUniqueKeyDraft()
+    key.uniqueKeyName = 'uk_referenced'
+    key.columnIds = [table.columns[0].id]
+    draft.complexUniqueKeys.push(key)
+    writeTableDraft(model, table.id, draft)
+
+    const projected = projectDiagram(document)
+    const nextTable = projected.tables.find((item) => item.id === table.id)!
+    const added = nextTable.complexUniqueKeys[0]
+    projected.relations.push({ referencedComplexUniqueKeyId: added.id } as typeof projected.relations[number])
+    const removeDraft = toTableDraft(nextTable)
+    removeDraft.complexUniqueKeys = []
+    expect(() => writeTableDraft(projected, table.id, removeDraft)).toThrow(/组合唯一键/)
   })
 
   it('保留词典时更新原词典，取消词典时仅当前列换绑新词典', () => {

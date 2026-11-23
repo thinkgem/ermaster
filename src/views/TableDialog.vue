@@ -9,6 +9,7 @@
 import { computed, reactive, ref, shallowRef, onBeforeUnmount } from 'vue'
 import {
   createColumnDraft,
+  createComplexUniqueKeyDraft,
   defaultIndexName,
   tableDraftColumns,
   toColumnGroupDraft,
@@ -321,6 +322,36 @@ function toggleUniqueColumn(keyPosition: number, columnId: string, checked: bool
   if (!checked) key.columnIds = key.columnIds.filter((id) => id !== columnId)
 }
 
+/** 新增组合唯一键草稿，名称与成员列在保存前由用户在卡片内填写 */
+function addUniqueKeyDraft(): void {
+  draft.complexUniqueKeys.push(createComplexUniqueKeyDraft())
+}
+
+/** 删除组合唯一键草稿；被关系引用的已有键会在保存时由核心命令阻止 */
+function removeUniqueKeyDraft(keyPosition: number): void {
+  draft.complexUniqueKeys.splice(keyPosition, 1)
+}
+
+/** 校验组合唯一键：至少选择一列，且不允许两组成员列完全相同的键 */
+function validateUniqueKeys(): boolean {
+  const signatures = new Set<string>()
+  for (const key of draft.complexUniqueKeys) {
+    if (key.columnIds.length === 0) {
+      validationError.value = store.zh ? '组合唯一键至少要选择一个字段' : 'A complex unique key needs at least one column'
+      tab.value = 'unique'
+      return false
+    }
+    const signature = [...key.columnIds].sort().join(',')
+    if (signatures.has(signature)) {
+      validationError.value = store.zh ? '存在字段组合相同的组合唯一键' : 'Two complex unique keys use the same columns'
+      tab.value = 'unique'
+      return false
+    }
+    signatures.add(signature)
+  }
+  return true
+}
+
 /** 提交整张表草稿，关系依赖冲突由核心命令校验并保持弹窗打开 */
 function save(): void {
   if (!draft.physicalName.trim()) {
@@ -333,6 +364,7 @@ function save(): void {
     tab.value = 'properties'
     return
   }
+  if (!validateUniqueKeys()) return
   validationError.value = ''
   emit('save', draft)
 }
@@ -447,9 +479,20 @@ function save(): void {
     </section>
 
     <section v-else-if="tab === 'unique'">
-      <div v-if="draft.complexUniqueKeys.length === 0" class="table-dialog__empty">{{ store.zh ? '当前表没有组合唯一键。' : 'No complex unique keys.' }}</div>
+      <div class="table-dialog__columns-toolbar">
+        <strong>{{ store.zh ? '组合唯一键' : 'Complex unique keys' }}（{{ draft.complexUniqueKeys.length }}）</strong>
+        <span class="table-dialog__spacer"></span>
+        <button class="button" type="button" @click="addUniqueKeyDraft">{{ store.zh ? '新增组合唯一键' : 'Add unique key' }}</button>
+      </div>
+      <div v-if="draft.complexUniqueKeys.length === 0" class="table-dialog__empty">{{ store.zh ? '当前表没有组合唯一键，可点击“新增组合唯一键”创建。' : 'No complex unique keys. Use "Add unique key" to create one.' }}</div>
       <!-- key 只使用稳定 id：名称可编辑，放进 key 会让输入框在每次按键后重新挂载而失焦 -->
       <fieldset v-for="(key, keyPosition) in draft.complexUniqueKeys" :key="key.id || `key-${keyPosition}`" class="table-dialog__card">
+        <div class="table-dialog__index-header">
+          <strong class="mono">{{ key.uniqueKeyName || (store.zh ? '（未命名唯一键）' : '(unnamed unique key)') }}</strong>
+          <span class="muted">{{ key.columnIds.length }} {{ store.zh ? '列' : 'cols' }}</span>
+          <span class="table-dialog__spacer"></span>
+          <button class="button table-dialog__delete" type="button" @click="removeUniqueKeyDraft(keyPosition)">{{ store.zh ? '删除唯一键' : 'Delete unique key' }}</button>
+        </div>
         <label class="table-dialog__field"><span>{{ store.zh ? '唯一键名' : 'Unique key name' }}</span><input v-model="key.uniqueKeyName" class="input" /></label>
         <div class="table-dialog__members">
           <label v-for="column in allColumns" :key="`${column.columnGroupId}:${column.id}`">
@@ -774,6 +817,11 @@ function save(): void {
 .table-dialog__index-header .table-dialog__delete {
   padding: 3px 9px;
   font-size: 12px;
+}
+
+/* 组合唯一键卡片标题与名称输入框之间留白 */
+.table-dialog__index-header + .table-dialog__field {
+  margin-top: 10px;
 }
 
 .table-dialog__members {

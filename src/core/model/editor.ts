@@ -374,6 +374,20 @@ export function createColumnDraft(): ColumnDraft {
   }
 }
 
+/** 新建组合唯一键的本地草稿，保存时才挂到 complex_unique_key_list 并分配 id */
+export function createComplexUniqueKeyDraft(): ComplexUniqueKeyModel {
+  return {
+    id: '',
+    uniqueKeyName: '',
+    columnIds: [],
+    source: createElement('complex_unique_key', [
+      createLeaf('id', ''),
+      createLeaf('name', ''),
+      createElement('columns', []),
+    ]),
+  }
+}
+
 /** 把全局组投影复制为独立草稿 */
 export function toColumnGroupDraft(group: ColumnGroupModel): ColumnGroupDraft {
   return {
@@ -756,6 +770,16 @@ export function writeTableDraft(model: DiagramModel, tableId: string, draft: Tab
     if (!model.columnGroups.some((group) => group.id === groupId)) throw new Error(`列分组不存在：${groupId}`)
   }
 
+  // 被关系引用的组合唯一键不能删除，否则 relation 会留下失效的 referenced_complex_unique_key
+  const retainedUniqueSources = new Set(draft.complexUniqueKeys.map((key) => key.source))
+  const removedUniqueKeys = table.complexUniqueKeys.filter((key) => !retainedUniqueSources.has(key.source))
+  for (const key of removedUniqueKeys) {
+    const referencing = model.relations.filter((relation) => relation.referencedComplexUniqueKeyId === key.id)
+    if (referencing.length > 0) {
+      throw new Error(`组合唯一键“${key.uniqueKeyName || key.id}”仍被关系使用，请先删除对应关系`)
+    }
+  }
+
   const tableFields: Array<[string, string]> = [
     ['physical_name', draft.physicalName], ['logical_name', draft.logicalName],
     ['description', draft.description], ['constraint', draft.constraint],
@@ -835,11 +859,24 @@ export function writeTableDraft(model: DiagramModel, tableId: string, draft: Tab
     writeIndexColumns(element, indexDraft.columns, deletedIds)
   }
 
+  // 组合唯一键：先移除草稿中已删除的节点，再原位更新已有键并为新增键创建节点
+  const uniqueKeyContainer = ensureChild(table.source, 'complex_unique_key_list')
+  for (const key of removedUniqueKeys) {
+    const position = uniqueKeyContainer.children.indexOf(key.source)
+    if (position >= 0) uniqueKeyContainer.children.splice(position, 1)
+  }
   for (const keyDraft of draft.complexUniqueKeys) {
     const current = table.complexUniqueKeys.find((key) => key.source === keyDraft.source)
-    if (!current) continue
-    writeElementField(current.source, 'name', keyDraft.uniqueKeyName)
-    writeUniqueKeyColumns(current.source, keyDraft.columnIds, deletedIds)
+    const element = current?.source ?? keyDraft.source
+    if (!current) {
+      keyDraft.id = nextObjectId(model)
+      element.parent = uniqueKeyContainer
+      uniqueKeyContainer.children.push(element)
+      uniqueKeyContainer.text = null
+    }
+    writeElementField(element, 'id', keyDraft.id)
+    writeElementField(element, 'name', keyDraft.uniqueKeyName)
+    writeUniqueKeyColumns(element, keyDraft.columnIds, deletedIds)
   }
   return true
 }
