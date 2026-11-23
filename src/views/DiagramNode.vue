@@ -299,7 +299,11 @@ onBeforeUnmount(cleanupDragListeners)
       />
     </template>
 
-    <div v-if="item.kind === 'note'" class="diagram-node__note">{{ item.text }}</div>
+    <div
+      v-if="item.kind === 'note'"
+      class="diagram-node__note"
+      :style="{ fontFamily: item.fontName, fontSize: `${item.fontSize}px` }"
+    >{{ item.text }}</div>
     <template v-else>
       <header class="diagram-node__header" :title="title">
         <span class="diagram-node__title">{{ title }}</span>

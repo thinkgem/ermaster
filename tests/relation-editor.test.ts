@@ -209,6 +209,25 @@ describe('关系编辑', () => {
   })
 })
 
+describe('父表基数与外键必填', () => {
+  it('父表基数为 1 时外键必填，改为 0..1 后外键变为可空', () => {
+    const { document, model } = loadModel()
+    const draft = primaryDraft(model)
+    writeRelationDraft(model, draft)
+    const fkId = projectDiagram(document).tables.find((t) => t.id === '2')!
+      .columns.find((c) => c.relationIds.includes(draft.id))!.id
+    const notNullOf = (): boolean => projectDiagram(document).tables.find((t) => t.id === '2')!
+      .columns.find((c) => c.id === fkId)!.notNull
+    expect(notNullOf()).toBe(true)
+    // 仅修改父表基数为 0..1，外键应同步变为可空
+    const projected = projectDiagram(document)
+    const edit = toRelationDraft(projected.relations.find((r) => r.id === draft.id)!)
+    edit.parentCardinality = '0..1'
+    writeRelationDraft(projected, edit)
+    expect(notNullOf()).toBe(false)
+  })
+})
+
 describe('删除关系', () => {
   it('删除外键字段：独占外键随关系一起删除', () => {
     const { document, model } = loadModel()

@@ -201,6 +201,7 @@ function createForeignKeyColumn(
   target: TableModel,
   referenced: ColumnModel,
   relationId: string,
+  notNull: boolean,
 ): void {
   const container = ensureChild(target.source, 'columns')
   const column = createNormalColumn(nextObjectId(model))
@@ -225,7 +226,7 @@ function createForeignKeyColumn(
     ['default_value', referenced.defaultValue],
     ['constraint', referenced.constraint],
     ['unique_key_name', referenced.uniqueKeyName],
-    ['not_null', referenced.notNull],
+    ['not_null', notNull],
     ['primary_key', false],
     ['unique_key', referenced.uniqueKey],
     ['auto_increment', false],
@@ -305,6 +306,7 @@ function rebindForeignKeys(
   oldTarget: TableModel,
   newTarget: TableModel,
   references: ColumnModel[],
+  notNull: boolean,
 ): void {
   const existing = oldTarget.columns.filter((column) =>
     !column.columnGroupId && column.relationIds.includes(relation.id),
@@ -323,7 +325,22 @@ function rebindForeignKeys(
   for (const column of existing) {
     if (!reused.has(column.id)) detachRelation(column, relation.id)
   }
-  for (const referenced of missing) createForeignKeyColumn(model, newTarget, referenced, relation.id)
+  for (const referenced of missing) createForeignKeyColumn(model, newTarget, referenced, relation.id, notNull)
+}
+
+/**
+ * 按父表基数同步该关系所有已存在外键列的必填（复刻 ERMaster ChangeRelationPropertyCommand）：
+ * 父表基数为 1 表示每个子记录必须关联父记录 → 外键必填；0..1 表示可选 → 外键可空。
+ * 仅处理投影中已存在的列，新建列由 createForeignKeyColumn 直接设定。
+ */
+function syncForeignKeyNotNull(target: TableModel, relationId: string, parentCardinality: string): boolean {
+  const notNull = parentCardinality === '1'
+  let changed = false
+  for (const column of target.columns) {
+    if (column.columnGroupId || !column.relationIds.includes(relationId)) continue
+    changed = writeElementField(column.source, 'not_null', notNull) || changed
+  }
+  return changed
 }
 
 /**
@@ -343,7 +360,7 @@ export function writeRelationDraft(model: DiagramModel, draft: RelationDraft): b
   if (!relation) {
     const element = createRelationElement(model, target, draft)
     writeSimpleFields(element, draft)
-    for (const referenced of references) createForeignKeyColumn(model, target, referenced, draft.id)
+    for (const referenced of references) createForeignKeyColumn(model, target, referenced, draft.id, draft.parentCardinality === '1')
     return true
   }
 
@@ -352,12 +369,18 @@ export function writeRelationDraft(model: DiagramModel, draft: RelationDraft): b
     || current.targetTableId !== draft.targetTableId
     || current.referenceKind !== draft.referenceKind
     || current.referenceId !== draft.referenceId
-  if (!structureChanged) return writeSimpleFields(relation.source, draft)
+  if (!structureChanged) {
+    const fieldsChanged = writeSimpleFields(relation.source, draft)
+    // 父表基数变化时同步已存在外键的必填，与 ERMaster 行为一致
+    const synced = syncForeignKeyNotNull(target, relation.id, draft.parentCardinality)
+    return fieldsChanged || synced
+  }
 
   const oldTarget = model.tables.find((table) => table.id === relation.targetTableId)
   if (!oldTarget) throw new Error(`原子表不存在：${relation.targetTableId}`)
   writeSimpleFields(relation.source, draft)
   moveRelation(relation, target)
-  rebindForeignKeys(model, relation, oldTarget, target, references)
+  rebindForeignKeys(model, relation, oldTarget, target, references, draft.parentCardinality === '1')
+  syncForeignKeyNotNull(target, relation.id, draft.parentCardinality)
   return true
 }
