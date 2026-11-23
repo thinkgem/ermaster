@@ -1,4 +1,10 @@
 <!--
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+-->
+
+<!--
   右侧详情与属性编辑面板。
   所有输入都回写领域对象的 source XML；列分组列直接编辑全局共享定义。
 -->

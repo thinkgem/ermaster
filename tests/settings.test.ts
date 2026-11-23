@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'

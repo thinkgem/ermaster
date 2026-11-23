@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * .erm 解析与写回的保真回归。
  *
  * 验收标准：对三份真实样本，解析后重新序列化必须与原文逐字节一致，

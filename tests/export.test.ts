@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
 /** DDL 导出与宿主文件通道回归：内容逐字符一致，且不改变文档保存状态 */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

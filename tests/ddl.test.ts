@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * DDL 逐字符基线回归：3 份真实 .erm × 12 个方言。
  * 不修剪尾部空行，也不做大小写或换行归一化。
  */

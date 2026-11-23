@@ -1,3 +1,9 @@
+<!--
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+-->
+
 <!-- ERM 设置：页面、数据库和导出选项在本地编辑，最外层一次提交 -->
 <script setup lang="ts">
 import { computed, reactive, shallowRef } from 'vue'

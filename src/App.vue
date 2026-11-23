@@ -1,4 +1,10 @@
 <!--
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+-->
+
+<!--
   插件主界面：顶部工具栏 + 纯画布；对象树、详情及专用编辑器均使用弹窗。
   沙箱内没有父页面 DOM 与文件系统，所有文件操作通过 src/bridge 的宿主桥接完成。
 -->

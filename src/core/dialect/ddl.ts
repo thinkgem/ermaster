@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * 纯 TypeScript DDL 生成器。
  *
  * 方法顺序和字符串拼接规则对齐 ERMaster 的 DDLCreator / MySQLDDLCreator，

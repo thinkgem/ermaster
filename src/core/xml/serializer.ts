@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * XML 序列化器，输出风格与 ERMaster 的 PersistentXmlImpl 完全一致：
  * - 每个元素独占一行，缩进为深度个制表符
  * - 叶子写作 <tag>text</tag>，空叶子写作 <tag></tag>

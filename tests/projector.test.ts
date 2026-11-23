@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * 领域投影回归：验证表、列、外键继承与类型渲染是否符合 ERMaster 语义。
  */
 import { readFileSync } from 'node:fs'

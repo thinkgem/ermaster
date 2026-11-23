@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
 /** 将 DiagramModel 的原始坐标、尺寸、颜色和关系折点渲染为自包含 SVG。 */
 import type { DiagramModel, NoteModel, RelationModel, TableModel, ViewModel } from '../model/types'
 import { escapeXml } from '../xml/escape'

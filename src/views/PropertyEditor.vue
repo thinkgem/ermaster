@@ -1,4 +1,10 @@
 <!--
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+-->
+
+<!--
   通用 XML 属性编辑器：字段配置由详情面板提供，修改通过事件交给 store。
   使用 change 而非 input 提交，确保一次字段提交只生成一条撤销记录。
 -->

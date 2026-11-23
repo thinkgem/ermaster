@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * .erm 文档封装。
  *
  * 采用「保真 XML 树 + 按需领域投影」策略：解析时保留全部标签与顺序，

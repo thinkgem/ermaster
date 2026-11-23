@@ -1,4 +1,10 @@
 <!--
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+-->
+
+<!--
   ERM 画布：默认使用 .erm 原始坐标，节点拖动结束时批量回写 XML。
   自动布局是显式操作，在独立 Worker 中运行 ELK，不会在打开文件时重排原图。
 -->

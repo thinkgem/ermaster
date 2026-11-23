@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * 轻量 XML 解析器。
  *
  * .erm 是无属性、无命名空间、文本单行的规整 XML，但这里仍按通用子集实现，

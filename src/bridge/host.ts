@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * DBX 宿主桥接层。
  *
  * 插件 UI 运行在 sandbox iframe 中，没有 Node、文件系统与父 DOM 访问能力，

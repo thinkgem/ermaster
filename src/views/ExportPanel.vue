@@ -1,4 +1,10 @@
 <!--
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+-->
+
+<!--
   导出面板：统一输出 DDL、HTML、XLSX、SVG、PNG。
   文件保存统一交给 store，经宿主 fileTransfer.beginSave 完成。
 -->

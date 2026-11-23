@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * ERM 全局设置的只读草稿与原子回写。
  * 已存在的 XML 节点保持原位置，缺失容器仅在保存时补齐。
  */

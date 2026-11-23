@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * 领域模型（只读投影）。
  *
  * 这些类型是从 XML 树派生出来的视图，不直接持有可变状态；

@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
 /** 自包含 HTML 模型报告：不依赖外部 CSS、脚本、图片或多文件目录。 */
 import type { ColumnModel, DiagramModel, TableModel } from '../model/types'
 

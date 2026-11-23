@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
 /** 画布编辑回归：节点移动只能改变对应 XML 的 x/y 两行 */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

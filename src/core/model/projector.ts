@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * 只读投影：把保真 XML 树映射为领域模型。
  *
  * 关键语义与 XMLLoader 保持一致：

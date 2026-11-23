@@ -1,3 +1,9 @@
+<!--
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+-->
+
 <!-- ERM 节点：逻辑名主导，完整显示字段及主键、被引用键和外键 -->
 <script setup lang="ts">
 import { computed, type CSSProperties } from 'vue'

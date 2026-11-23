@@ -1,3 +1,9 @@
+<!--
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+-->
+
 <!-- 通用模态对话框：统一遮罩、标题、关闭按钮和底部操作区 -->
 <script setup lang="ts">
 import { onMounted, useTemplateRef } from 'vue'

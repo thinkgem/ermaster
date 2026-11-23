@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
 /** 文档命令历史：真实样本的属性编辑、撤销、重做与共享列分组回归 */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
 /** HTML、XLSX、SVG 导出回归：内容完整、文本转义、ZIP 结构和原生 SVG 安全约束 */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

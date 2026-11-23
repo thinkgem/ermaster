@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * 模型工作台状态：文档、选中对象、搜索与宿主交互。
  *
  * 文档以保真 XML 树为唯一数据源，投影模型由它派生；

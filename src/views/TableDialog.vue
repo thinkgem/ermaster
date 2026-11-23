@@ -1,3 +1,9 @@
+<!--
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+-->
+
 <!-- 表编辑对话框：按 Java 版顺序提供属性、描述、组合唯一键、约束、索引和高级页签 -->
 <script setup lang="ts">
 import { computed, reactive, shallowRef } from 'vue'

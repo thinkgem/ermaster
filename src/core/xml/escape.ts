@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * XML 文本转义，规则与 ERMaster 的 PersistentXmlImpl.escape 完全一致。
  *
  * 除五个预定义实体外，还转义 \r \n \t，避免反序列化时空白被规范化，

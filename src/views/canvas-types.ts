@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
 /** 画布组件之间传递的强类型数据，不包含可变的编辑器状态 */
 import type { NoteModel, RelationModel, TableModel, ViewModel } from '../core/model/types'
 

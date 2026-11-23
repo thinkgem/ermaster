@@ -1,3 +1,9 @@
+<!--
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+-->
+
 <!-- 字段编辑对话框：参照 Java Basic / Detail 布局，所有输入只修改本地草稿 -->
 <script setup lang="ts">
 import { computed, reactive, shallowRef } from 'vue'

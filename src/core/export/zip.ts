@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * 无第三方依赖的 ZIP 写入器。
  * XLSX 条目使用 STORED（不压缩）方式保存，避免把 Node  zlib 带入浏览器沙箱。
  */

@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * 领域模型编辑操作。
  *
  * 所有修改都直接回写模型对象的 source XML 节点，调用方随后重新投影，

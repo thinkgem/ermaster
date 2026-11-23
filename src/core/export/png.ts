@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
 /** 浏览器端 PNG 导出：把原生 SVG 加载为图片，再通过 Canvas 栅格化。 */
 import type { DiagramModel } from '../model/types'
 import { generateSvg, type SvgExportOptions } from './svg'

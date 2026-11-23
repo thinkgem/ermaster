@@ -1,3 +1,9 @@
+<!--
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+-->
+
 <!-- 关系连线：绝对折点原样还原，相对折点按源节点尺寸展开 -->
 <script setup lang="ts">
 import { computed } from 'vue'

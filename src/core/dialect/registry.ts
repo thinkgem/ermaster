@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * 方言注册表。
  *
  * profiles 由 ERMaster 原版 Java 类机器生成，DDL 生成器只读取这些稳定数据，

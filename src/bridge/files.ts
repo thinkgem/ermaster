@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * 文件读写桥接。
  *
  * 桌面端走原生对话框与流式分块；Web 端宿主会把 pick 回退为浏览器文件选择器、

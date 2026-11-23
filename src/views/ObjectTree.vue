@@ -1,4 +1,10 @@
 <!--
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+-->
+
+<!--
   左侧对象树：表、视图、词典、序列、注释、关系。
   支持按物理名/逻辑名搜索，单击选中，双击在弹窗中编辑。
 -->

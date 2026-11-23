@@ -1,4 +1,10 @@
 /**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
  * 通用 XML 文档树。
  *
  * 只保留元素结构，不保留属性（.erm 不使用属性），但解析器会保留属性以便

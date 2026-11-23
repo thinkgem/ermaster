@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
 /** 真实 XLSX 导出：使用最小 OOXML 工作簿与 ZIP 包，不依赖 Excel 模板或第三方库。 */
 import type { ColumnModel, DiagramModel } from '../model/types'
 import { createZip, type ZipEntry } from './zip'
