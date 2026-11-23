@@ -36,29 +36,17 @@ const points = computed<Point[]>(() => {
 
 const path = computed(() => points.value.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' '))
 
-/** 沿折线法线方向把 label 推离折线约一个网格（16px），避免被节点/基数遮挡 */
+/** 关系名显示在 target 端圆圈旁（FK 子表侧），偏移避免盖住基数 */
 const labelPoint = computed<Point>(() => {
-  const values = points.value
-  const lengths = values.slice(1).map((point, index) => Math.hypot(point.x - values[index].x, point.y - values[index].y))
-  const half = lengths.reduce((sum, length) => sum + length, 0) / 2
-  let traversed = 0
-  for (let index = 0; index < lengths.length; index += 1) {
-    const next = traversed + lengths[index]
-    if (next >= half && lengths[index] > 0) {
-      const rate = (half - traversed) / lengths[index]
-      const midX = values[index].x + (values[index + 1].x - values[index].x) * rate
-      const midY = values[index].y + (values[index + 1].y - values[index].y) * rate
-      // 取相邻两点连线的法线方向，推出去 14px 让文字远离折线
-      const dx = values[index + 1].x - values[index].x
-      const dy = values[index + 1].y - values[index].y
-      const len = Math.hypot(dx, dy) || 1
-      const nx = -dy / len
-      const ny = dx / len
-      return { x: midX + nx * 14, y: midY + ny * 14 }
-    }
-    traversed = next
+  // target 端：从 targetX/targetY 往 source 方向退 30px，避开圆圈和基数
+  const dx = props.sourceX - props.targetX
+  const dy = props.sourceY - props.targetY
+  const len = Math.hypot(dx, dy) || 1
+  // 沿连线反方向退 32px（一个圆圈 + 基数 + 标签）
+  return {
+    x: props.targetX + (dx / len) * 32,
+    y: props.targetY + (dy / len) * 32 - 4,  // 稍微往上偏一点，更贴近基数 1..n
   }
-  return { x: (props.sourceX + props.targetX) / 2, y: (props.sourceY + props.targetY) / 2 }
 })
 
 const edgeStyle = computed(() => ({
