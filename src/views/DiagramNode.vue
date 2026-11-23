@@ -415,6 +415,11 @@ function endDrag(): void {
   border-top-color: transparent;
 }
 
+/* group 是最后一个 block（后面没字段了），去掉下边框，视觉干净 */
+.diagram-node__columns > .diagram-node__block--group:last-child {
+  border-bottom-color: transparent;
+}
+
 /* 拖拽插入提示：只在上面显示蓝色横线 */
 .diagram-node__block--over {
   border-top: 2px solid var(--accent) !important;
