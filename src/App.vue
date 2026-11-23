@@ -298,31 +298,30 @@ function handleDeleteKey(event: KeyboardEvent): void {
 }
 
 /** 从画布快捷键或关系编辑弹窗发起删除，统一复用外键处理确认框 */
+/** 关系编辑中的删除：同样只叠加确认框，取消后继续编辑原草稿 */
 function requestDeleteRelation(relationId: string): void {
-  activeDialog.value = null
   pendingDeleteNode.value = null
   pendingDeleteRelationId.value = relationId
 }
 
-/** 确认删除关系：removeColumns 决定是否同时删除外键字段，否则保留字段 */
+/** 确认删除关系：removeColumns 决定是否同时删除外键字段；成功后关闭关系编辑器 */
 function confirmDeleteRelation(removeColumns: boolean): void {
   const id = pendingDeleteRelationId.value
   pendingDeleteRelationId.value = null
-  if (id) store.deleteRelation(id, removeColumns)
+  if (id && store.deleteRelation(id, removeColumns)) activeDialog.value = null
 }
 
-/** 从画布快捷键或节点编辑器发起删除，先显示统一的节点确认框 */
+/** 从编辑器或画布快捷键发起删除，只叠加确认框，不关闭正在编辑的对话框 */
 function requestDeleteNode(kind: DeletableNodeKind, id: string): void {
-  activeDialog.value = null
   pendingDeleteRelationId.value = null
   pendingDeleteNode.value = { kind, id }
 }
 
-/** 确认删除节点；级联关系、外键和分类引用由 store 在一次命令中处理 */
+/** 确认删除节点；成功后才关闭底层编辑对话框，取消则保留编辑内容 */
 function confirmDeleteNode(): void {
   const pending = pendingDeleteNode.value
   pendingDeleteNode.value = null
-  if (pending) store.deleteNode(pending.kind, pending.id)
+  if (pending && store.deleteNode(pending.kind, pending.id)) activeDialog.value = null
 }
 
 /** 打开文件：宿主 fileTransfer 或浏览器降级，由 store 统一处理 */
