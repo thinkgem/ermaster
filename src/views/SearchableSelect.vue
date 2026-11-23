@@ -58,7 +58,7 @@ function openList(): void {
   activeIndex.value = Math.max(0, filteredOptions.value.findIndex((option) => option.value === model.value))
 }
 
-/** 选中选项并关闭列表 */
+/** 选中选项后立即收起列表并移出焦点，避免焦点事件再次展开 */
 function choose(value: string): void {
   const option = props.options.find((item) => item.value === value)
   if (!option || option.disabled) return
@@ -66,6 +66,7 @@ function choose(value: string): void {
   open.value = false
   query.value = ''
   emit('change', value)
+  input.value?.blur()
 }
 
 /** 支持上下方向键、Enter、Esc 和快速定位 */

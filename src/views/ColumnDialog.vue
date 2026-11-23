@@ -121,6 +121,14 @@ function save(): void {
     <p v-if="form.foreignKey" class="column-dialog__notice">{{ store.zh ? '外键类型和 TypeData 由被引用字段继承，此处只读。' : 'Foreign-key type and TypeData are inherited and read-only.' }}</p>
 
     <div v-if="tab === 'basic'" class="column-dialog__form">
+      <!-- 约束标记优先展示，便于创建字段时先确定主键、非空、唯一和自增 -->
+      <div class="column-dialog__checks column-dialog__field--wide column-dialog__checks--top">
+        <label><input v-model="form.primaryKey" type="checkbox" /> {{ store.zh ? '主键(PK)' : 'Primary key (PK)' }}</label>
+        <label><input v-model="form.notNull" type="checkbox" /> {{ store.zh ? '非空(NOT NULL)' : 'Not null (NOT NULL)' }}</label>
+        <label><input v-model="form.uniqueKey" type="checkbox" /> {{ store.zh ? '唯一(UNIQUE)' : 'Unique (UNIQUE)' }}</label>
+        <label><input v-model="form.autoIncrement" type="checkbox" /> {{ store.zh ? '自增(AUTO INCREMENT)' : 'Auto increment' }}</label>
+        <label v-if="form.foreignKey"><input v-model="form.foreignKey" type="checkbox" disabled /> {{ store.zh ? '外键(FK)' : 'Foreign key (FK)' }}</label>
+      </div>
       <label class="column-dialog__field column-dialog__field--wide">
         <span>{{ store.zh ? '词典（可输入搜索）' : 'Word (searchable)' }}</span>
         <SearchableSelect
@@ -164,13 +172,6 @@ function save(): void {
         <span>{{ store.zh ? '描述' : 'Description' }}</span>
         <textarea v-model="form.description" class="input" rows="3"></textarea>
       </label>
-      <div class="column-dialog__checks column-dialog__field--wide">
-        <label><input v-model="form.primaryKey" type="checkbox" /> PK</label>
-        <label><input v-model="form.notNull" type="checkbox" /> NOT NULL</label>
-        <label><input v-model="form.uniqueKey" type="checkbox" /> UNIQUE</label>
-        <label><input v-model="form.autoIncrement" type="checkbox" /> AUTO INCREMENT</label>
-        <label v-if="form.foreignKey"><input v-model="form.foreignKey" type="checkbox" disabled /> FK</label>
-      </div>
     </div>
 
     <div v-else class="column-dialog__form">
@@ -284,6 +285,14 @@ function save(): void {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 18px;
+}
+
+/* 约束标记固定在 Basic 顶部，避免长表单中反复滚动查找 */
+.column-dialog__checks--top {
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel);
 }
 
 .column-dialog__checks label {
