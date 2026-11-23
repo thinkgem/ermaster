@@ -661,8 +661,8 @@ function save(): void {
 
 .table-dialog__members {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 4px 16px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 4px 20px;
   align-items: center;
   max-height: 220px;
   overflow: auto;
@@ -688,19 +688,20 @@ function save(): void {
 .table-dialog__member-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   min-height: 26px;
 }
 
+/* 名称不占满整格，降序选项紧跟在本字段名称后，避免看起来属于下一列 */
 .table-dialog__member-label {
-  flex: 1;
   min-width: 0;
+  max-width: 100%;
 }
 
 .table-dialog__member-name {
-  flex: 1;
   min-width: 0;
+  max-width: 176px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
