@@ -41,30 +41,48 @@ const item = computed(() => props.data.item)
 const draggingIndex = shallowRef(-1)
 const dragOverIndex = shallowRef(-1)
 const columnsRef = ref<HTMLElement | null>(null)
+const dragStartPos = ref<{ x: number; y: number } | null>(null)
+const dragActive = shallowRef(false)  // 是否已经真的进入拖拽（移动超过阈值）
 const title = computed(() => item.value.kind === 'note' ? '' : displayNames(item.value))
 const nodeSelected = computed(() => props.selected || (
   store.selection.kind === item.value.kind && store.selection.id === item.value.id
 ))
 
-/** 全局 pointermove 监听器：根据鼠标 Y 实时计算拖放目标 index。
- *  比 HTML5 dragenter/dragover 稳定得多，不受跨元素边界影响。
- *  返回 draggingIndex 表示在无效区域（header 或 node 外）。 */
+/** pointerdown 在 block 上按下：记录起始位置，等 pointermove 超过阈值才真的进入拖拽 */
+function onBlockPointerDown(index: number, event: PointerEvent): void {
+  if (item.value.kind !== 'table') return
+  event.preventDefault()  // 防止选中文字和触发 VueFlow 节点拖拽
+  draggingIndex.value = index
+  dragOverIndex.value = index
+  dragStartPos.value = { x: event.clientX, y: event.clientY }
+  dragActive.value = false
+  document.addEventListener('pointermove', onGlobalPointerMove)
+  document.addEventListener('pointerup', onGlobalPointerUp)
+}
+
+/** 全局 pointermove：计算移动距离，超过 5px 才激活拖拽，然后持续更新 dragOverIndex */
 function onGlobalPointerMove(event: PointerEvent): void {
+  if (draggingIndex.value < 0) return
+  // 判断是否真的进入拖拽（移动超过 5px 阈值）
+  if (!dragActive.value && dragStartPos.value) {
+    const dx = event.clientX - dragStartPos.value.x
+    const dy = event.clientY - dragStartPos.value.y
+    if (Math.hypot(dx, dy) < 5) return  // 还在阈值内，不算拖拽
+    dragActive.value = true
+  }
+  // 激活后才更新高亮位置
   const columns = columnsRef.value
-  if (!columns || draggingIndex.value < 0) return
+  if (!columns) return
   const rect = columns.getBoundingClientRect()
   const y = event.clientY - rect.top
-  // 鼠标在 header 上或 node 外（clientY < columns rect.top）
   if (y < 0) {
-    dragOverIndex.value = draggingIndex.value  // 无效区域，取消提示
+    dragOverIndex.value = draggingIndex.value  // header/node 外 → 取消
     return
   }
-  // 鼠标在 columns 底部或更远 → 末尾
   if (y >= rect.height - 4) {
-    dragOverIndex.value = blocks.value.length
+    dragOverIndex.value = blocks.value.length  // 末尾
     return
   }
-  // 在 columns 内，根据鼠标在各 block 内的相对位置决定插入点
   const blockEls = columns.children as unknown as HTMLElement[]
   let accumulated = 0
   for (let i = 0; i < blockEls.length; i += 1) {
@@ -78,29 +96,29 @@ function onGlobalPointerMove(event: PointerEvent): void {
   dragOverIndex.value = blocks.value.length
 }
 
-/** 全局 pointerup：无论在哪里松手都清理状态；在 columns 内且 targetIndex 有效时执行 drop */
+/** 全局 pointerup：无论在哪里松手都清理；激活拖拽 + 在 columns 内才执行 drop */
 function onGlobalPointerUp(event: PointerEvent): void {
-  const columns = columnsRef.value
   const sourceIndex = draggingIndex.value
   const targetIndex = dragOverIndex.value
-  // 校验：必须在 columns 内且 targetIndex 有效才 drop
-  let shouldDrop = sourceIndex >= 0
-  if (sourceIndex === targetIndex) shouldDrop = false
-  if (columns) {
-    const rect = columns.getBoundingClientRect()
-    const y = event.clientY - rect.top
-    if (y < 0 || y > rect.height) shouldDrop = false
-  }
-  // 无论如何都清理监听器和状态
+  const wasActive = dragActive.value
+  // 无论如何都清理
   cleanupDragListeners()
   draggingIndex.value = -1
   dragOverIndex.value = -1
-  if (shouldDrop) {
-    dropEntryWithSource(sourceIndex, targetIndex, event)
+  dragStartPos.value = null
+  dragActive.value = false
+  // 只有真的拖了 + 在 columns 内且有效才 drop
+  if (!wasActive || sourceIndex < 0 || sourceIndex === targetIndex) return
+  const columns = columnsRef.value
+  if (columns) {
+    const rect = columns.getBoundingClientRect()
+    const y = event.clientY - rect.top
+    if (y < 0 || y > rect.height) return
   }
+  dropEntryWithSource(sourceIndex, targetIndex, event)
 }
 
-/** dropEntry 的带 sourceIndex 参数版本，避免全局重置后读不到 */
+/** dropEntry 的带 sourceIndex 参数版本 */
 function dropEntryWithSource(sourceIndex: number, targetIndex: number, _event: PointerEvent): void {
   if (item.value.kind !== 'table' || sourceIndex < 0 || sourceIndex === targetIndex) return
   const entries = blocks.value.map((block) => block.entry)
@@ -249,21 +267,6 @@ function editColumn(column: ColumnModel): void {
   })
 }
 
-/** 开始拖动普通字段或完整组块：注册全局 pointermove/pointerup 跟踪鼠标 */
-function startDrag(index: number, event: DragEvent): void {
-  if (item.value.kind !== 'table') return
-  draggingIndex.value = index
-  dragOverIndex.value = index
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', String(index))
-  }
-  requestAnimationFrame(() => {
-    document.addEventListener('pointermove', onGlobalPointerMove)
-    document.addEventListener('pointerup', onGlobalPointerUp)
-  })
-}
-
 /** unmount 时兜底清理监听器 */
 onBeforeUnmount(cleanupDragListeners)
 </script>
@@ -302,7 +305,7 @@ onBeforeUnmount(cleanupDragListeners)
       <div
         ref="columnsRef"
         class="diagram-node__columns nodrag"
-        :class="{ 'diagram-node__columns--over-end': dragOverIndex === blocks.length && draggingIndex >= 0 && draggingIndex !== blocks.length }"
+        :class="{ 'diagram-node__columns--over-end': dragActive && dragOverIndex === blocks.length && draggingIndex >= 0 && draggingIndex !== blocks.length }"
       >
         <div
           v-for="(block, blockIndex) in blocks"
@@ -310,10 +313,9 @@ onBeforeUnmount(cleanupDragListeners)
           class="diagram-node__block"
           :class="{
             'diagram-node__block--group': block.entry.kind === 'group',
-            'diagram-node__block--over': dragOverIndex === blockIndex && draggingIndex >= 0 && draggingIndex !== blockIndex,
+            'diagram-node__block--over': dragOverIndex === blockIndex && dragActive && draggingIndex >= 0 && draggingIndex !== blockIndex,
           }"
-          :draggable="item.kind === 'table'"
-          @dragstart.stop="startDrag(blockIndex, $event)"
+          @pointerdown.stop.prevent="onBlockPointerDown(blockIndex, $event)"
         >
           <div
             v-if="block.entry.kind === 'group'"
@@ -460,6 +462,9 @@ onBeforeUnmount(cleanupDragListeners)
 
 .diagram-node__block {
   cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
 }
 
 .diagram-node__block--group {
