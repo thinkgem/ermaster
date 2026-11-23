@@ -381,7 +381,7 @@ function save(): void {
       </div>
       <div ref="tableWrapRef" class="table-dialog__table-wrap">
         <table class="table-dialog__grid">
-          <thead><tr><th></th><th>#</th><th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th><th>{{ store.zh ? '操作' : 'Actions' }}</th></tr></thead>
+          <thead><tr><th></th><th>#</th><th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th><th class="table-dialog__actions">{{ store.zh ? '操作' : 'Actions' }}</th></tr></thead>
           <tbody
             v-for="(entry, entryIndex) in draft.entries"
             :key="entry.kind === 'column' ? `column:${entry.column.id}` : `group:${entry.groupId}:${entryIndex}`"
@@ -647,6 +647,12 @@ function save(): void {
 
 /* 行内操作列：文字按钮，避免每行放大按钮挤占空间 */
 .table-dialog__actions {
+  text-align: right;
+}
+
+/* 表头与行内按钮右对齐位置保持一致 */
+.table-dialog__grid th.table-dialog__actions {
+  padding-right: 15px;
   text-align: right;
 }
 

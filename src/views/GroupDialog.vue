@@ -140,7 +140,7 @@ function save(): void {
 
     <div class="group-dialog__table-wrap">
       <table class="group-dialog__grid">
-        <thead><tr><th></th><th>#</th><th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th><th>{{ store.zh ? '操作' : 'Actions' }}</th></tr></thead>
+        <thead><tr><th></th><th>#</th><th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th><th class="group-dialog__actions">{{ store.zh ? '操作' : 'Actions' }}</th></tr></thead>
         <tbody>
           <tr
             v-for="(column, index) in draft.columns"
@@ -254,6 +254,12 @@ function save(): void {
 
 /* 行内操作列：文字按钮，不影响拖拽排序 */
 .group-dialog__actions {
+  text-align: right;
+}
+
+/* 表头与行内按钮右对齐位置保持一致 */
+.group-dialog__grid th.group-dialog__actions {
+  padding-right: 15px;
   text-align: right;
 }
 
