@@ -63,6 +63,8 @@ describe('画布节点尺寸与备注', () => {
     draft.color = { r: 10, g: 20, b: 30 }
     draft.width = 320
     draft.height = 140
+    draft.fontName = 'Times New Roman'
+    draft.fontSize = 22
 
     expect(writeNoteDraft(model, '2', draft)).toBe(true)
     const projected = projectDiagram(document)
@@ -71,6 +73,8 @@ describe('画布节点尺寸与备注', () => {
       color: { r: 10, g: 20, b: 30 },
       width: 320,
       height: 140,
+      fontName: 'Times New Roman',
+      fontSize: 22,
     })
     const unknown = projected.notes[0].source.children.find((element) => element.name === 'unknown_note')
     expect(unknown?.children[0].text).toBe('yes')

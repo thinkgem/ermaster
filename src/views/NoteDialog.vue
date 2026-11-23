@@ -19,6 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   save: [draft: NoteDraft]
+  delete: []
 }>()
 
 const store = useDiagramStore()
@@ -109,6 +110,8 @@ function save(): void {
     </div>
 
     <template #footer>
+      <button class="button note-dialog__delete" type="button" @click="emit('delete')">{{ store.zh ? '删除' : 'Delete' }}</button>
+      <span class="note-dialog__footer-spacer"></span>
       <button class="button" type="button" @click="emit('close')">{{ store.zh ? '取消' : 'Cancel' }}</button>
       <button class="button button--primary" type="button" @click="save">{{ store.zh ? '确定' : 'OK' }}</button>
     </template>
@@ -138,6 +141,14 @@ function save(): void {
   font-family: var(--mono);
   line-height: 1.6;
   resize: vertical;
+}
+
+.note-dialog__delete {
+  color: var(--danger);
+}
+
+.note-dialog__footer-spacer {
+  flex: 1;
 }
 
 .note-dialog__row {

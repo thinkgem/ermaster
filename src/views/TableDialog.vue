@@ -31,6 +31,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   save: [draft: TableDraft]
+  delete: []
 }>()
 
 const store = useDiagramStore()
@@ -445,6 +446,8 @@ function save(): void {
     />
 
     <template #footer>
+      <button class="button table-dialog__delete" type="button" @click="emit('delete')">{{ store.zh ? '删除' : 'Delete' }}</button>
+      <span class="table-dialog__footer-spacer"></span>
       <button class="button" type="button" @click="emit('close')">{{ store.zh ? '取消' : 'Cancel' }}</button>
       <button class="button button--primary" type="button" @click="save">{{ store.zh ? '确定' : 'OK' }}</button>
     </template>
@@ -623,6 +626,14 @@ function save(): void {
   padding: 40px;
   color: var(--muted);
   text-align: center;
+}
+
+.table-dialog__delete {
+  color: var(--danger);
+}
+
+.table-dialog__footer-spacer {
+  flex: 1;
 }
 
 .table-dialog__error {

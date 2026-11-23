@@ -217,7 +217,7 @@ onUnmounted(() => {
  * 输入框内拦截 A/C/V/Z/Y 防止浏览器原生行为冲突 */
 function handleHistoryShortcut(event: KeyboardEvent): void {
   if (!store.model) return
-  // Delete/Backspace 删除选中的关系线（无需 Cmd/Ctrl）
+  // Delete/Backspace 删除选中的节点或关系线（无需 Cmd/Ctrl）
   if (event.key === 'Delete' || event.key === 'Backspace') {
     handleDeleteKey(event)
     return
@@ -249,20 +249,57 @@ function handleHistoryShortcut(event: KeyboardEvent): void {
 /** 待确认删除的关系 id；非空时显示"是否同时删除外键字段"确认框 */
 const pendingDeleteRelationId = shallowRef<string | null>(null)
 
-/** Delete/Backspace 删除选中的关系线；输入框或有弹窗时不拦截 */
+type DeletableNodeKind = 'table' | 'view' | 'note'
+interface PendingDeleteNode { kind: DeletableNodeKind; id: string }
+
+/** 待确认删除的画布节点；表删除确认会额外说明关系和外键级联 */
+const pendingDeleteNode = shallowRef<PendingDeleteNode | null>(null)
+
+/** 通用详情弹窗仅对表、视图和备注显示节点删除按钮 */
+const deletableDetailSelection = computed<PendingDeleteNode | null>(() => {
+  const selected = store.selection
+  return selected.kind === 'table' || selected.kind === 'view' || selected.kind === 'note'
+    ? { kind: selected.kind, id: selected.id }
+    : null
+})
+
+/** 删除确认中的对象类型名称 */
+const pendingDeleteNodeLabel = computed(() => {
+  const labels = store.zh
+    ? { table: '表', view: '视图', note: '备注' }
+    : { table: 'table', view: 'view', note: 'note' }
+  return pendingDeleteNode.value ? labels[pendingDeleteNode.value.kind] : ''
+})
+
+/** 删除确认中的对象名称，空名称回退到稳定 id */
+const pendingDeleteNodeName = computed(() => {
+  const pending = pendingDeleteNode.value
+  if (!pending || !store.model) return ''
+  const node = [...store.model.tables, ...store.model.views, ...store.model.notes]
+    .find((item) => item.kind === pending.kind && item.id === pending.id)
+  if (!node) return pending.id
+  return ('text' in node ? node.text : node.logicalName || node.physicalName) || pending.id
+})
+
+/** Delete/Backspace 删除选中的节点或关系线；输入框或有弹窗时不拦截 */
 function handleDeleteKey(event: KeyboardEvent): void {
   const tag = (event.target as HTMLElement)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-  if (activeDialog.value || pendingDeleteRelationId.value) return
-  const sel = store.selection
-  if (sel.kind !== 'relation') return
-  event.preventDefault()
-  requestDeleteRelation(sel.id)
+  if (activeDialog.value || pendingDeleteRelationId.value || pendingDeleteNode.value) return
+  const selected = store.selection
+  if (selected.kind === 'relation') {
+    event.preventDefault()
+    requestDeleteRelation(selected.id)
+  } else if (selected.kind === 'table' || selected.kind === 'view' || selected.kind === 'note') {
+    event.preventDefault()
+    requestDeleteNode(selected.kind, selected.id)
+  }
 }
 
 /** 从画布快捷键或关系编辑弹窗发起删除，统一复用外键处理确认框 */
 function requestDeleteRelation(relationId: string): void {
   activeDialog.value = null
+  pendingDeleteNode.value = null
   pendingDeleteRelationId.value = relationId
 }
 
@@ -271,6 +308,20 @@ function confirmDeleteRelation(removeColumns: boolean): void {
   const id = pendingDeleteRelationId.value
   pendingDeleteRelationId.value = null
   if (id) store.deleteRelation(id, removeColumns)
+}
+
+/** 从画布快捷键或节点编辑器发起删除，先显示统一的节点确认框 */
+function requestDeleteNode(kind: DeletableNodeKind, id: string): void {
+  activeDialog.value = null
+  pendingDeleteRelationId.value = null
+  pendingDeleteNode.value = { kind, id }
+}
+
+/** 确认删除节点；级联关系、外键和分类引用由 store 在一次命令中处理 */
+function confirmDeleteNode(): void {
+  const pending = pendingDeleteNode.value
+  pendingDeleteNode.value = null
+  if (pending) store.deleteNode(pending.kind, pending.id)
 }
 
 /** 打开文件：宿主 fileTransfer 或浏览器降级，由 store 统一处理 */
@@ -568,6 +619,13 @@ function saveNote(draft: NoteDraft): void {
     >
       <DetailPanel />
       <template #footer>
+        <button
+          v-if="deletableDetailSelection"
+          class="button app__delete"
+          type="button"
+          @click="requestDeleteNode(deletableDetailSelection.kind, deletableDetailSelection.id)"
+        >{{ store.zh ? '删除' : 'Delete' }}</button>
+        <span class="app__footer-spacer"></span>
         <button class="button" type="button" @click="activeDialog = null">{{ store.zh ? '关闭' : 'Close' }}</button>
       </template>
     </AppDialog>
@@ -601,6 +659,7 @@ function saveNote(draft: NoteDraft): void {
           <li><kbd>{{ isMac ? '⌘C' : 'Ctrl+C' }}</kbd> <span>{{ store.zh ? '复制选中节点到内存剪贴板' : 'Copy selected node to clipboard' }}</span></li>
           <li><kbd>{{ isMac ? '⌘V' : 'Ctrl+V' }}</kbd> <span>{{ store.zh ? '粘贴节点（偏移位置 + 名称加 _copy）' : 'Paste node (offset + rename _copy)' }}</span></li>
           <li><kbd>{{ isMac ? '⌘D' : 'Ctrl+D' }}</kbd> <span>{{ store.zh ? '快速复制（原地偏移）' : 'Quick duplicate' }}</span></li>
+          <li><kbd>Delete / Backspace</kbd> <span>{{ store.zh ? '删除选中的表、视图、备注或关系' : 'Delete selected table, view, note, or relation' }}</span></li>
           <li><kbd>Esc</kbd> <span>{{ store.zh ? '取消放置模式 / 关闭下拉' : 'Cancel placement / close dropdown' }}</span></li>
         </ul>
         <h3 class="help__section">{{ store.zh ? '关于' : 'About' }}</h3>
@@ -621,6 +680,7 @@ function saveNote(draft: NoteDraft): void {
       :database="store.database"
       @close="activeDialog = null"
       @save="saveTable"
+      @delete="requestDeleteNode('table', activeDialog.tableId)"
     />
 
     <RelationDialog
@@ -657,6 +717,7 @@ function saveNote(draft: NoteDraft): void {
       :note="editingNote"
       @close="activeDialog = null"
       @save="saveNote"
+      @delete="requestDeleteNode('note', activeDialog.noteId)"
     />
 
     <!-- 删除关系确认：两个选项都删除关系，区别在是否同时删除外键字段；关闭则中止 -->
@@ -675,6 +736,29 @@ function saveNote(draft: NoteDraft): void {
       <template #footer>
         <button class="button" type="button" @click="confirmDeleteRelation(false)">{{ store.zh ? '保留外键字段' : 'Keep FK columns' }}</button>
         <button class="button button--primary" type="button" @click="confirmDeleteRelation(true)">{{ store.zh ? '删除外键字段' : 'Delete FK columns' }}</button>
+      </template>
+    </AppDialog>
+
+    <!-- 删除节点确认：表会同时级联删除相关关系和独占外键字段 -->
+    <AppDialog
+      v-if="pendingDeleteNode"
+      :title="`${store.zh ? '删除' : 'Delete '}${pendingDeleteNodeLabel}`"
+      width="440px"
+      @close="pendingDeleteNode = null"
+    >
+      <p>
+        {{ store.zh
+          ? `确定删除${pendingDeleteNodeLabel}“${pendingDeleteNodeName}”吗？`
+          : `Delete ${pendingDeleteNodeLabel} "${pendingDeleteNodeName}"?` }}
+      </p>
+      <p v-if="pendingDeleteNode.kind === 'table'" class="muted">
+        {{ store.zh
+          ? '将同时删除与该表相关的所有关系及其独占外键字段；共享外键仅解除相关引用，仍被其他关系使用的字段会保留。'
+          : 'All related relations and their exclusive foreign key columns will also be deleted. Shared columns remain when other relations still use them.' }}
+      </p>
+      <template #footer>
+        <button class="button" type="button" @click="pendingDeleteNode = null">{{ store.zh ? '取消' : 'Cancel' }}</button>
+        <button class="button button--primary" type="button" @click="confirmDeleteNode">{{ store.zh ? '删除' : 'Delete' }}</button>
       </template>
     </AppDialog>
   </div>
@@ -777,6 +861,14 @@ function saveNote(draft: NoteDraft): void {
 .toolbar__host {
   font-size: 11px;
   padding: 0 4px;
+}
+
+.app__delete {
+  color: var(--danger);
+}
+
+.app__footer-spacer {
+  flex: 1;
 }
 
 .banner {

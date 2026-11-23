@@ -140,6 +140,18 @@ function normalizeSelection(model: DiagramModel | null, selection: Selection): S
   return { kind: 'diagram' }
 }
 
+/** 删除分类等位置对指定画布节点的引用，避免保存后留下失效成员 */
+function removeNodeReferences(root: XmlElement, nodeId: string): void {
+  for (let index = root.children.length - 1; index >= 0; index -= 1) {
+    const element = root.children[index]
+    if (element.name === 'node_element' && element.text?.trim() === nodeId) {
+      root.children.splice(index, 1)
+      continue
+    }
+    removeNodeReferences(element, nodeId)
+  }
+}
+
 /** 模型工作台 store */
 export const useDiagramStore = defineStore('diagram', () => {
   const document = ref<ErmDocument | null>(null)
@@ -464,6 +476,38 @@ export const useDiagramStore = defineStore('diagram', () => {
     })
   }
 
+  /**
+   * 删除表、视图或备注；表按 ERMaster 顺序先删除传入、传出和自引用关系及独占外键。
+   * 每条关系删除后重新投影，确保共享外键的剩余引用数量始终基于最新 XML。
+   */
+  function deleteNode(kind: 'table' | 'view' | 'note', id: string): boolean {
+    const current = model.value
+    if (!current) return false
+    const nodes = kind === 'table' ? current.tables : kind === 'view' ? current.views : current.notes
+    const target = nodes.find((item) => item.id === id)
+    if (!target) return false
+    const relationIds = [...new Set(current.relations
+      .filter((relation) => relation.sourceTableId === id || relation.targetTableId === id)
+      .map((relation) => relation.id))]
+    const labels = zh.value
+      ? { table: '删除表', view: '删除视图', note: '删除备注' }
+      : { table: 'Delete table', view: 'Delete view', note: 'Delete note' }
+    return commit(labels[kind], () => {
+      for (const relationId of relationIds) {
+        if (!applyDeleteRelation(model.value!, relationId, true)) {
+          throw new Error(`关系不存在：${relationId}`)
+        }
+        model.value = projectDiagram(document.value!)
+      }
+      const parent = target.source.parent
+      const index = parent?.children.indexOf(target.source) ?? -1
+      if (!parent || index < 0) throw new Error(`画布节点不存在：${id}`)
+      parent.children.splice(index, 1)
+      removeNodeReferences(document.value!.root, id)
+      return true
+    })
+  }
+
   /** 为画布上的关系线重新分配连接点百分比（散开多条线，避免交叉） */
   function assignRelationOffsetsAction(): boolean {
     if (!document.value || !model.value) return false
@@ -782,6 +826,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     reorderTableEntries,
     saveRelation,
     deleteRelation,
+    deleteNode,
     assignRelationOffsetsAction,
     createSettingsDraft,
     saveSettings,

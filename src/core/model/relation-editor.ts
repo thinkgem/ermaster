@@ -257,6 +257,7 @@ function createRelationElement(model: DiagramModel, target: TableModel, draft: R
   color.parent = relation
   relation.children.push(color)
   relation.parent.children.push(relation)
+  relation.parent.text = null
   draft.id = child(relation, 'id')?.text ?? ''
   return relation
 }
@@ -303,6 +304,7 @@ function createForeignKeyColumn(
   for (const [name, value] of fields) writeElementField(column, name, value)
   column.parent = container
   container.children.push(column)
+  container.text = null
 }
 
 /** 从共享外键移除当前关系；仅删除完全由当前关系独占的外键字段。
@@ -363,6 +365,7 @@ function moveRelation(relation: RelationModel, target: TableModel): void {
   if (oldConnections && index >= 0) oldConnections.children.splice(index, 1)
   element.parent = newConnections
   newConnections.children.push(element)
+  newConnections.text = null
 }
 
 /** 在字段上追加一组引用；同名字段已存在时保持引用链的顺序追加 */
