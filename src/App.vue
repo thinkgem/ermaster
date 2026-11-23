@@ -39,35 +39,11 @@ import SettingsDialog from './views/SettingsDialog.vue'
 /** 画布组件引用，用于调用 startPlacement / cancelPlacement */
 const diagramCanvasRef = ref<InstanceType<typeof DiagramCanvas> | null>(null)
 
-/** 工具栏"新建"下拉菜单状态 */
-const newDropdownOpen = shallowRef(false)
-
 /** 当前放置模式激活的节点类型 */
 const placementActive = shallowRef<PlacementKind | null>(null)
 
-/** 工具栏"新建"下拉选项定义 */
-const newMenuItems = computed(() => {
-  const zh = store.zh
-  return [
-    { kind: 'table' as const, label: zh ? '新建表' : 'New table', icon: '▢' },
-    { kind: 'view' as const, label: zh ? '新建视图' : 'New view', icon: '◈' },
-    { kind: 'note' as const, label: '插入备注', enLabel: 'Insert note', icon: '❝' },
-    { kind: 'relation' as const, label: zh ? '新建关系' : 'New relation', icon: '⇄' },
-  ]
-})
-
-/** 点击工具栏"新建"按钮时切换下拉 */
-function toggleNewDropdown(): void {
-  newDropdownOpen.value = !newDropdownOpen.value
-}
-
-/** 选择新建类型后关闭下拉并执行对应操作 */
-function handleNewItem(kind: PlacementKind | 'relation'): void {
-  newDropdownOpen.value = false
-  if (kind === 'relation') {
-    openRelation()
-    return
-  }
+/** 启动放置模式（新建表/视图/备注） */
+function startPlacement(kind: PlacementKind): void {
   placementActive.value = kind
   diagramCanvasRef.value?.startPlacement(kind)
 }
@@ -76,11 +52,6 @@ function handleNewItem(kind: PlacementKind | 'relation'): void {
 function cancelPlacement(): void {
   placementActive.value = null
   diagramCanvasRef.value?.cancelPlacement()
-}
-
-/** 点击其他区域关闭新建下拉 */
-function closeNewDropdown(): void {
-  newDropdownOpen.value = false
 }
 
 /** 根组件只协调弹窗种类和稳定 id，具体草稿由对应弹窗持有 */
@@ -304,62 +275,143 @@ function saveNote(draft: NoteDraft): void {
   <div class="app">
     <header class="toolbar">
       <span class="toolbar__brand">ERMaster</span>
-      <button class="button" type="button" @click="openFile">
-        {{ store.zh ? '打开 .erm' : 'Open .erm' }}
+      <span class="toolbar__sep"></span>
+      <!-- 文件操作组 -->
+      <button
+        class="toolbar__icon"
+        type="button"
+        :title="store.zh ? '打开 .erm 文件' : 'Open .erm file'"
+        @click="openFile"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 2v6h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       </button>
-      <button class="button" type="button" :disabled="!store.model" @click="saveFile">
-        {{ store.zh ? '另存为' : 'Save as' }}
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.model"
+        :title="store.zh ? '另存为' : 'Save as'"
+        @click="saveFile"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M17 21v-8H7v8M7 3v5h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       </button>
-      <button class="button" type="button" :disabled="!store.model" @click="showExport = true">
-        {{ store.zh ? '导出' : 'Export' }}
+      <!-- 新建组 -->
+      <span class="toolbar__sep"></span>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.model"
+        :title="store.zh ? '新建表（在画布点击放置）' : 'New table (click canvas to place)'"
+        @click="startPlacement('table')"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 9h18" stroke="currentColor" stroke-width="1.8"/><path d="M8 9v11M14 9v11" stroke="currentColor" stroke-width="1.2" opacity="0.6"/></svg>
       </button>
-      <!-- 新建下拉菜单：新建表、新建视图、插入备注、新建关系 -->
-      <div class="toolbar__new" @click.outside="closeNewDropdown">
-        <button
-          class="button button--dropdown"
-          type="button"
-          :disabled="!store.model"
-          :class="{ 'button--dropdown-open': newDropdownOpen }"
-          @click="toggleNewDropdown"
-        >
-          {{ store.zh ? '新建' : 'New' }} ▾
-        </button>
-        <ul v-if="newDropdownOpen" class="toolbar__new-menu">
-          <li v-for="item in newMenuItems" :key="item.kind">
-            <button class="toolbar__new-item" type="button" @click="handleNewItem(item.kind)">
-              <span class="toolbar__new-icon">{{ item.icon }}</span>
-              <span>{{ item.label }}</span>
-            </button>
-          </li>
-        </ul>
-      </div>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.model"
+        :title="store.zh ? '新建视图' : 'New view'"
+        @click="startPlacement('view')"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      </button>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.model"
+        :title="store.zh ? '插入备注（在画布点击放置）' : 'Insert note (click canvas to place)'"
+        @click="startPlacement('note')"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h12l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 3v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 13h10M7 17h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.model"
+        :title="store.zh ? '新建关系' : 'New relation'"
+        @click="openRelation()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6M4 17h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19 7l3 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <!-- 视图/导出组 -->
+      <span class="toolbar__sep"></span>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.model"
+        :title="store.zh ? '导出' : 'Export'"
+        @click="showExport = true"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7 10l5 5 5-5M12 15V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.model"
+        :title="store.zh ? '对象树' : 'Objects'"
+        @click="activeDialog = { kind: 'tree' }"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6M15 5h6M3 12h6M15 12h6M3 19h6M15 19h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="11" cy="5" r="1.5" fill="currentColor"/><circle cx="11" cy="12" r="1.5" fill="currentColor"/><circle cx="11" cy="19" r="1.5" fill="currentColor"/></svg>
+      </button>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.model"
+        :title="store.zh ? '详情' : 'Details'"
+        @click="openSelection(store.selection)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v4l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <!-- 历史组 -->
+      <span class="toolbar__sep"></span>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.canUndo"
+        title="Cmd/Ctrl+Z"
+        @click="store.undo"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v6h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.canRedo"
+        title="Shift+Cmd/Ctrl+Z, Ctrl+Y"
+        @click="store.redo"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 7v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <!-- 设置 -->
+      <span class="toolbar__sep"></span>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.model"
+        :title="store.zh ? 'ERM 设置' : 'ERM settings'"
+        @click="activeDialog = { kind: 'settings' }"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+      </button>
       <!-- 放置模式激活时显示取消按钮 -->
-      <button v-if="placementActive" class="button button--warning" type="button" @click="cancelPlacement">
-        {{ store.zh ? '取消放置 (ESC)' : 'Cancel (ESC)' }}
+      <button
+        v-if="placementActive"
+        class="toolbar__icon toolbar__icon--warn"
+        type="button"
+        :title="store.zh ? '取消放置（ESC）' : 'Cancel placement (ESC)'"
+        @click="cancelPlacement"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15 9l-6 6M9 9l6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
-      <button class="button" type="button" :disabled="!store.model" @click="activeDialog = { kind: 'tree' }">
-        {{ store.zh ? '对象树' : 'Objects' }}
-      </button>
-      <button class="button" type="button" :disabled="!store.model" @click="openSelection(store.selection)">
-        {{ store.zh ? '详情' : 'Details' }}
-      </button>
-      <button class="button" type="button" :disabled="!store.model" @click="activeDialog = { kind: 'settings' }">
-        {{ store.zh ? 'ERM 设置' : 'ERM settings' }}
-      </button>
-      <button class="button" type="button" :disabled="!store.canUndo" title="Cmd/Ctrl+Z" @click="store.undo">
-        {{ store.zh ? '撤销' : 'Undo' }}
-      </button>
-      <button class="button" type="button" :disabled="!store.canRedo" title="Shift+Cmd/Ctrl+Z, Ctrl+Y" @click="store.redo">
-        {{ store.zh ? '重做' : 'Redo' }}
-      </button>
+      <!-- 右侧信息区 -->
+      <span class="toolbar__spacer"></span>
       <span v-if="store.model" class="toolbar__file" :title="store.fileName">
         {{ store.fileName }}<span v-if="store.dirty" class="toolbar__dirty"> *</span><span class="muted">（{{ store.database }}）</span>
       </span>
-      <span class="toolbar__spacer"></span>
       <span v-if="store.status" class="muted">{{ store.status }}</span>
-      <span class="muted">{{ store.hostAvailable ? 'DBX' : (store.zh ? '浏览器预览' : 'Browser preview') }}</span>
+      <span class="toolbar__sep"></span>
+      <span class="muted toolbar__host">{{ store.hostAvailable ? 'DBX' : (store.zh ? '浏览器' : 'Browser') }}</span>
       <button
-        class="toolbar__theme"
+        class="toolbar__icon"
         type="button"
         :title="theme === 'dark' ? (store.zh ? '切换到浅色主题' : 'Switch to light theme') : (store.zh ? '切换到深色主题' : 'Switch to dark theme')"
         :aria-label="theme === 'dark' ? '浅色主题' : '深色主题'"
@@ -524,88 +576,65 @@ function saveNote(draft: NoteDraft): void {
   font-weight: 700;
 }
 
-.toolbar__theme {
-  display: inline-flex;
+/** 工具栏分割线 */
+.toolbar__sep {
   flex: 0 0 auto;
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--border);
+}
+
+/** 图标按钮统一风格 */
+.toolbar__icon {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 30px;
   height: 30px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--bg);
-  color: var(--text);
-  cursor: pointer;
-}
-
-.toolbar__theme:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.toolbar__theme svg {
-  width: 16px;
-  height: 16px;
-}
-
-/** 新建下拉菜单容器 */
-.toolbar__new {
-  position: relative;
-}
-
-.button--dropdown {
-  min-width: 72px;
-}
-
-.button--dropdown-open {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.toolbar__new-menu {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 100;
-  margin: 4px 0 0;
-  padding: 4px 0;
-  list-style: none;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: 5px;
-  background: var(--panel);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
-  min-width: 140px;
-}
-
-.toolbar__new-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 12px;
-  border: none;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
-  text-align: left;
   cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
-.toolbar__new-item:hover {
-  background: var(--hover, rgb(0 0 0 / 5%));
+.toolbar__icon:hover:not(:disabled) {
+  background: var(--hover, rgb(128 128 128 / 10%));
   color: var(--accent);
 }
 
-.toolbar__new-icon {
-  width: 16px;
-  text-align: center;
-  opacity: 0.7;
+.toolbar__icon:active:not(:disabled) {
+  background: var(--hover, rgb(128 128 128 / 18%));
 }
 
-.button--warning {
-  border-color: var(--danger, #d32f2f);
+.toolbar__icon:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.toolbar__icon svg {
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+/** 警告色：取消放置按钮 */
+.toolbar__icon--warn {
   color: var(--danger, #d32f2f);
+  border-color: var(--danger, #d32f2f);
+}
+
+.toolbar__icon--warn:hover:not(:disabled) {
+  background: rgb(211 47 47 / 10%);
+}
+
+/** 宿主标识 */
+.toolbar__host {
+  font-size: 11px;
+  padding: 0 4px;
 }
 
 .banner {
