@@ -26,7 +26,7 @@ const form = reactive<ErSettingsDraft>({
   page: { ...initial.page },
   ddlTarget: { ...initial.ddlTarget },
 })
-const tab = shallowRef<'page' | 'database' | 'export'>('page')
+const tab = shallowRef<'canvas' | 'page' | 'database' | 'export'>('canvas')
 const validationError = shallowRef('')
 
 const paperOptions: SearchableOption[] = PAPER_SIZES.map((value) => ({ value, label: value }))
@@ -36,6 +36,25 @@ const direction = computed({
   set: (value: string) => { form.page.directionHorizontal = value === 'horizontal' },
 })
 
+/** 画布详情统计信息，只读展示 */
+const canvasStats = computed(() => {
+  const model = store.model
+  if (!model) return null
+  const columnCount = [...model.tables, ...model.views].reduce((sum, item) => sum + item.columns.length, 0)
+  return {
+    fileName: store.fileName || (store.zh ? '(未命名)' : '(Untitled)'),
+    database: store.database,
+    tables: model.tables.length,
+    views: model.views.length,
+    relations: model.relations.length,
+    notes: model.notes.length,
+    columnGroups: model.columnGroups.length,
+    sequences: model.sequences.length,
+    words: model.words.length,
+    columns: columnCount,
+    dirty: store.dirty,
+  }
+})
 type BooleanDdlKey = Exclude<keyof DdlTarget, 'commentReplaceString'>
 interface DdlOption { key: BooleanDdlKey; zh: string; en: string }
 
@@ -67,8 +86,12 @@ const commentOptions: DdlOption[] = [
   { key: 'commentReplaceLineFeed', zh: '替换注释换行', en: 'Replace comment line feeds' },
 ]
 
-/** 校验 Java 页面设置允许的缩放和四边距范围 */
+/** 校验页面设置和数据库；画布详情是只读展示，不需要校验 */
 function validate(): boolean {
+  if (tab.value === 'canvas') {
+    validationError.value = ''
+    return true
+  }
   const scale = Number(form.page.scale)
   if (!Number.isInteger(scale) || scale < 10 || scale > 400) {
     validationError.value = store.zh ? '缩放必须是 10–400 的整数' : 'Scale must be an integer from 10 to 400'
@@ -105,12 +128,64 @@ function save(): void {
 <template>
   <AppDialog :title="store.zh ? 'ERM 设置' : 'ERM settings'" width="860px" @close="emit('close')">
     <div class="settings-dialog__tabs" role="tablist">
+      <button class="button" :class="{ 'button--primary': tab === 'canvas' }" type="button" @click="tab = 'canvas'">{{ store.zh ? '画布详情' : 'Canvas' }}</button>
       <button class="button" :class="{ 'button--primary': tab === 'page' }" type="button" @click="tab = 'page'">{{ store.zh ? '页面设置' : 'Page' }}</button>
       <button class="button" :class="{ 'button--primary': tab === 'database' }" type="button" @click="tab = 'database'">{{ store.zh ? '数据库' : 'Database' }}</button>
       <button class="button" :class="{ 'button--primary': tab === 'export' }" type="button" @click="tab = 'export'">{{ store.zh ? '导出设置' : 'Export' }}</button>
     </div>
 
-    <section v-if="tab === 'page'" class="settings-dialog__form">
+    <section v-if="tab === 'canvas'" class="settings-dialog__canvas">
+      <div v-if="canvasStats" class="settings-dialog__stats">
+        <div class="settings-dialog__stats-row settings-dialog__stats-row--head">
+          <span>{{ store.zh ? '文件' : 'File' }}</span>
+          <span class="settings-dialog__stats-value">
+            {{ canvasStats.fileName }}<span v-if="canvasStats.dirty" class="toolbar__dirty"> *</span>
+          </span>
+        </div>
+        <div class="settings-dialog__stats-row">
+          <span>{{ store.zh ? '模型数据库' : 'Model database' }}</span>
+          <span class="settings-dialog__stats-value">{{ canvasStats.database }}</span>
+        </div>
+        <div class="settings-dialog__stats-grid">
+          <div class="settings-dialog__stat">
+            <div class="settings-dialog__stat-num">{{ canvasStats.tables }}</div>
+            <div class="settings-dialog__stat-label">{{ store.zh ? '表' : 'Tables' }}</div>
+          </div>
+          <div class="settings-dialog__stat">
+            <div class="settings-dialog__stat-num">{{ canvasStats.views }}</div>
+            <div class="settings-dialog__stat-label">{{ store.zh ? '视图' : 'Views' }}</div>
+          </div>
+          <div class="settings-dialog__stat">
+            <div class="settings-dialog__stat-num">{{ canvasStats.relations }}</div>
+            <div class="settings-dialog__stat-label">{{ store.zh ? '关系' : 'Relations' }}</div>
+          </div>
+          <div class="settings-dialog__stat">
+            <div class="settings-dialog__stat-num">{{ canvasStats.columns }}</div>
+            <div class="settings-dialog__stat-label">{{ store.zh ? '字段' : 'Columns' }}</div>
+          </div>
+          <div class="settings-dialog__stat">
+            <div class="settings-dialog__stat-num">{{ canvasStats.columnGroups }}</div>
+            <div class="settings-dialog__stat-label">{{ store.zh ? '列分组' : 'Groups' }}</div>
+          </div>
+          <div class="settings-dialog__stat">
+            <div class="settings-dialog__stat-num">{{ canvasStats.notes }}</div>
+            <div class="settings-dialog__stat-label">{{ store.zh ? '备注' : 'Notes' }}</div>
+          </div>
+          <div class="settings-dialog__stat">
+            <div class="settings-dialog__stat-num">{{ canvasStats.sequences }}</div>
+            <div class="settings-dialog__stat-label">{{ store.zh ? '序列' : 'Sequences' }}</div>
+          </div>
+          <div class="settings-dialog__stat">
+            <div class="settings-dialog__stat-num">{{ canvasStats.words }}</div>
+            <div class="settings-dialog__stat-label">{{ store.zh ? '词典' : 'Words' }}</div>
+          </div>
+        </div>
+        <p class="settings-dialog__notice">{{ store.zh ? '提示：双击画布空白区域也能打开此对话框；点击画布左下角 ⊞ 按钮可自动布局所有表和视图（备注保持原位）。' : 'Tip: double-click empty canvas to open this dialog. Click the bottom-left grid button to auto-layout tables and views (notes stay in place).' }}</p>
+      </div>
+      <p v-else class="muted">{{ store.zh ? '尚未打开模型。' : 'No model loaded.' }}</p>
+    </section>
+
+    <section v-else-if="tab === 'page'" class="settings-dialog__form">
       <label class="settings-dialog__field"><span>{{ store.zh ? '方向' : 'Orientation' }}</span><SearchableSelect v-model="direction" :options="[{ value: 'horizontal', label: store.zh ? '横向' : 'Landscape' }, { value: 'vertical', label: store.zh ? '纵向' : 'Portrait' }]" /></label>
       <label class="settings-dialog__field"><span>{{ store.zh ? '纸张大小' : 'Paper size' }}</span><SearchableSelect v-model="form.page.paperSize" :options="paperOptions" /></label>
       <label class="settings-dialog__field"><span>{{ store.zh ? '缩放（10–400%）' : 'Scale (10–400%)' }}</span><input v-model="form.page.scale" class="input" type="number" min="10" max="400" step="1" /></label>
@@ -170,6 +245,15 @@ function save(): void {
 .settings-dialog__field > span { color: var(--muted); font-size: 11px; }
 .settings-dialog__field--wide { grid-column: 1 / -1; }
 .settings-dialog__notice { margin: 0; padding: 10px; border-left: 3px solid var(--accent); background: var(--hover); color: var(--muted); font-size: 12px; line-height: 1.6; }
+.settings-dialog__canvas { display: flex; flex-direction: column; gap: 14px; }
+.settings-dialog__stats { display: flex; flex-direction: column; gap: 10px; }
+.settings-dialog__stats-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); font-size: 13px; }
+.settings-dialog__stats-row > span:first-child { color: var(--muted); font-size: 12px; }
+.settings-dialog__stats-value { font-weight: 500; font-variant-numeric: tabular-nums; }
+.settings-dialog__stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.settings-dialog__stat { display: flex; flex-direction: column; align-items: center; padding: 16px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.settings-dialog__stat-num { font-size: 28px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.settings-dialog__stat-label { margin-top: 4px; font-size: 12px; color: var(--muted); }
 .settings-dialog__export { display: flex; flex-direction: column; gap: 12px; }
 .settings-dialog__card { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 5px; }
 .settings-dialog__card legend { padding: 0 6px; font-size: 12px; font-weight: 600; }

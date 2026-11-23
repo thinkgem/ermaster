@@ -375,15 +375,6 @@ function saveNote(draft: NoteDraft): void {
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6M15 5h6M3 12h6M15 12h6M3 19h6M15 19h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="11" cy="5" r="1.5" fill="currentColor"/><circle cx="11" cy="12" r="1.5" fill="currentColor"/><circle cx="11" cy="19" r="1.5" fill="currentColor"/></svg>
       </button>
-      <button
-        class="toolbar__icon"
-        type="button"
-        :disabled="!store.model"
-        :title="store.zh ? '详情' : 'Details'"
-        @click="openSelection(store.selection)"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v4l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      </button>
       <!-- 历史组 -->
       <span class="toolbar__sep"></span>
       <button
@@ -428,11 +419,10 @@ function saveNote(draft: NoteDraft): void {
       <!-- 右侧信息区 -->
       <span class="toolbar__spacer"></span>
       <span v-if="store.model" class="toolbar__file" :title="store.fileName">
-        {{ store.fileName }}<span v-if="store.dirty" class="toolbar__dirty"> *</span><span class="muted">（{{ store.database }}）</span>
+        {{ store.fileName }}<span v-if="store.dirty" class="toolbar__dirty"> *</span>
       </span>
       <span v-if="store.status" class="muted">{{ store.status }}</span>
       <span class="toolbar__sep"></span>
-      <span class="muted toolbar__host">{{ store.hostAvailable ? 'DBX' : (store.zh ? '浏览器' : 'Browser') }}</span>
       <button
         class="toolbar__icon"
         type="button"

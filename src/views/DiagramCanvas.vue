@@ -247,43 +247,87 @@ function handleCanvasDoubleClick(event: MouseEvent): void {
   emit('openSettings')
 }
 
-/** 在 Worker 中执行 ELK，并一次性回写全部节点坐标 */
+/** 自动布局前的确认对话框；用户取消则不执行 */
+function confirmAutoLayout(): boolean {
+  return window.confirm(store.zh
+    ? '确定要重新自动布局吗？\n所有表和视图的位置会被重新排列，备注保持原位。'
+    : 'Auto layout will reposition all tables and views. Notes stay in place. Continue?')
+}
+
+/** 简单的 N 列网格布局，用于没有关系时的整齐排列 */
+function gridLayout(nodes: { id: string; width: number; height: number }[], cols: number, startX = 40, startY = 40, gapX = 80, gapY = 80) {
+  const result: { id: string; x: number; y: number }[] = []
+  let rowHeight = 0
+  nodes.forEach((node, idx) => {
+    const col = idx % cols
+    const row = Math.floor(idx / cols)
+    if (col === 0) rowHeight = 0
+    result.push({
+      id: node.id,
+      x: startX + col * (Math.max(...nodes.map((n) => n.width)) + gapX),
+      y: startY + row * (Math.max(...nodes.map((n) => n.height)) + gapY),
+    })
+    rowHeight = Math.max(rowHeight, node.height)
+  })
+  return result
+}
+
+/** 在 Worker 中执行 ELK 分层布局；备注不参与布局，保持原位 */
 async function autoLayout(): Promise<void> {
   const model = store.model
   if (!model || layoutBusy.value) return
+  if (!confirmAutoLayout()) return
+  // 只布局表和视图，备注保持原位
+  const layoutItems = canvasItems(model).filter(({ kind }) => kind !== 'note')
+  if (layoutItems.length === 0) return
   layoutBusy.value = true
   layoutError.value = ''
   const worker = new Worker(new URL('./elk.worker.ts', import.meta.url), { type: 'module' })
   try {
-    const graph: ElkNode = {
-      id: 'erm-root',
-      layoutOptions: {
-        'elk.algorithm': 'layered',
-        'elk.direction': 'RIGHT',
-        'elk.spacing.nodeNode': '60',
-        'elk.layered.spacing.nodeNodeBetweenLayers': '100',
-        'elk.padding': '[top=40,left=40,bottom=40,right=40]',
-      },
-      children: canvasItems(model).map(({ item }) => ({
-        id: item.id,
-        width: dimensionsOf(item).width,
-        height: dimensionsOf(item).height,
-      })),
-      edges: model.relations.map((relation) => ({
-        id: relation.id,
-        sources: [relation.sourceTableId],
-        targets: [relation.targetTableId],
-      })),
-    }
-    const result = await new Promise<ElkNode>((resolve, reject) => {
-      worker.onmessage = (event: MessageEvent<{ result?: ElkNode; error?: string }>) => {
-        if (event.data.result) resolve(event.data.result)
-        else reject(new Error(event.data.error || 'ELK 未返回布局结果'))
+    const hasRelations = model.relations.some((r) =>
+      layoutItems.some(({ item }) => item.id === r.sourceTableId || item.id === r.targetTableId),
+    )
+    const layoutChildren = layoutItems.map(({ item }) => ({
+      id: item.id,
+      width: dimensionsOf(item).width,
+      height: dimensionsOf(item).height,
+    }))
+    let positions: { id: string; x: number; y: number }[] = []
+    if (!hasRelations || layoutChildren.length <= 1) {
+      // 没有关系或只有一个节点时，用 4 列网格
+      positions = gridLayout(layoutChildren, 4)
+    } else {
+      // 按关系依赖分层布局
+      const graph: ElkNode = {
+        id: 'erm-root',
+        layoutOptions: {
+          'elk.algorithm': 'layered',
+          'elk.direction': 'DOWN',
+          'elk.spacing.nodeNode': '50',
+          'elk.layered.spacing.nodeNodeBetweenLayers': '90',
+          'elk.padding': '[top=40,left=40,bottom=40,right=40]',
+        },
+        children: layoutChildren,
+        edges: model.relations
+          .filter((r) => layoutItems.some(({ item }) => item.id === r.sourceTableId)
+            && layoutItems.some(({ item }) => item.id === r.targetTableId))
+          .map((relation) => ({
+            id: relation.id,
+            sources: [relation.sourceTableId],
+            targets: [relation.targetTableId],
+          })),
       }
-      worker.onerror = (event) => reject(new Error(event.message || 'ELK Worker 启动失败'))
-      worker.postMessage(graph)
-    })
-    store.moveNodes((result.children ?? []).map((node) => ({ id: node.id, x: node.x ?? 0, y: node.y ?? 0 })))
+      const result = await new Promise<ElkNode>((resolve, reject) => {
+        worker.onmessage = (event: MessageEvent<{ result?: ElkNode; error?: string }>) => {
+          if (event.data.result) resolve(event.data.result)
+          else reject(new Error(event.data.error || 'ELK 未返回布局结果'))
+        }
+        worker.onerror = (event) => reject(new Error(event.message || 'ELK Worker 启动失败'))
+        worker.postMessage(graph)
+      })
+      positions = (result.children ?? []).map((node) => ({ id: node.id, x: node.x ?? 0, y: node.y ?? 0 }))
+    }
+    store.moveNodes(positions)
     await fitEntireDiagram(200)
   } catch (cause) {
     layoutError.value = cause instanceof Error ? cause.message : String(cause)
@@ -408,13 +452,9 @@ defineExpose({ startPlacement, cancelPlacement })
         <span class="diagram-canvas__zoom" :title="store.zh ? '当前缩放比例' : 'Current zoom'">
           {{ Math.round((viewport?.zoom ?? 1) * 100) }}%
         </span>
-        <span class="diagram-canvas__stats muted">
-          {{ store.model?.tables.length ?? 0 }} {{ store.zh ? '表' : 'tables' }} ·
-          {{ store.model?.relations.length ?? 0 }} {{ store.zh ? '关系' : 'relations' }}
-        </span>
       </Panel>
       <Panel position="bottom-right" class="diagram-canvas__hint muted">
-        {{ store.zh ? '拖动节点移动 · 鼠标悬停右下角可拖拽调整大小 · 双击表、字段、组、备注或关系编辑' : 'Drag nodes to move · hover bottom-right corner to resize · double-click to edit' }}
+        {{ store.zh ? '拖动节点移动 · 鼠标悬停右下角可拖拽调整大小 · 双击节点编辑 · 双击画布打开设置' : 'Drag nodes to move · hover bottom-right to resize · double-click node to edit · double-click canvas for settings' }}
       </Panel>
       <template #node-diagram="nodeProps">
         <DiagramNode
