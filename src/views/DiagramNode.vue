@@ -6,7 +6,7 @@
 
 <!-- ERM 节点：标题和字段以“逻辑名 / 物理名”单行显示，普通字段与整组均可拖拽排序 -->
 <script setup lang="ts">
-import { computed, shallowRef, type CSSProperties } from 'vue'
+import { computed, ref, shallowRef, onBeforeUnmount, type CSSProperties } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { tableEntryRefs, type TableEntryRef } from '../core/model/editor'
 import type { ColumnModel } from '../core/model/types'
@@ -40,10 +40,66 @@ const { findNode, viewport } = useVueFlow()
 const item = computed(() => props.data.item)
 const draggingIndex = shallowRef(-1)
 const dragOverIndex = shallowRef(-1)
+const columnsRef = ref<HTMLElement | null>(null)
 const title = computed(() => item.value.kind === 'note' ? '' : displayNames(item.value))
 const nodeSelected = computed(() => props.selected || (
   store.selection.kind === item.value.kind && store.selection.id === item.value.id
 ))
+
+/** 全局 pointermove 监听器：根据鼠标 Y 实时计算拖放目标 index。
+ *  比 HTML5 dragenter/dragover 稳定得多，不受跨元素边界影响。
+ *  返回 draggingIndex 表示在无效区域（header 或 node 外）。 */
+function onGlobalPointerMove(event: PointerEvent): void {
+  const columns = columnsRef.value
+  if (!columns || draggingIndex.value < 0) return
+  const rect = columns.getBoundingClientRect()
+  const y = event.clientY - rect.top
+  // 鼠标在 header 上或 node 外（clientY < columns rect.top）
+  if (y < 0) {
+    dragOverIndex.value = draggingIndex.value  // 无效区域，取消提示
+    return
+  }
+  // 鼠标在 columns 底部或更远 → 末尾
+  if (y >= rect.height - 4) {
+    dragOverIndex.value = blocks.value.length
+    return
+  }
+  // 在 columns 内，根据鼠标在各 block 内的相对位置决定插入点
+  const blockEls = columns.children as unknown as HTMLElement[]
+  let accumulated = 0
+  for (let i = 0; i < blockEls.length; i += 1) {
+    const h = blockEls[i].getBoundingClientRect().height
+    if (y < accumulated + h / 2) {
+      dragOverIndex.value = i
+      return
+    }
+    accumulated += h
+  }
+  dragOverIndex.value = blocks.value.length
+}
+
+/** 全局 pointerup：松手时根据 dragOverIndex 执行 drop */
+function onGlobalPointerUp(event: PointerEvent): void {
+  const columns = columnsRef.value
+  const sourceIndex = draggingIndex.value
+  const targetIndex = dragOverIndex.value
+  cleanupDragListeners()
+  if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return
+  // 如果 targetIndex === draggingIndex 说明在无效区域（header 上）松手了，不执行
+  if (targetIndex === sourceIndex) return
+  // 如果鼠标不在 columns 上了，也不执行
+  if (columns) {
+    const rect = columns.getBoundingClientRect()
+    const y = event.clientY - rect.top
+    if (y < 0 || y > rect.height) return
+  }
+  dropEntry(targetIndex, event as unknown as DragEvent)
+}
+
+function cleanupDragListeners(): void {
+  document.removeEventListener('pointermove', onGlobalPointerMove)
+  document.removeEventListener('pointerup', onGlobalPointerUp)
+}
 
 /** 按原始 columns 顺序构造块，避免展开组后丢失组边界 */
 const blocks = computed<CanvasEntryBlock[]>(() => {
@@ -177,20 +233,25 @@ function editColumn(column: ColumnModel): void {
   })
 }
 
-/** 开始拖动普通字段或完整组块 */
+/** 开始拖动普通字段或完整组块：注册全局 pointermove/pointerup 跟踪鼠标 */
 function startDrag(index: number, event: DragEvent): void {
   if (item.value.kind !== 'table') return
   draggingIndex.value = index
   dragOverIndex.value = index
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = 'move'
+    // 设置 dataTransfer 让浏览器保留拖拽视觉（ghost image），但我们用 pointer 事件处理实际放置
     event.dataTransfer.setData('text/plain', String(index))
   }
+  // 延迟一帧注册，避免当前 click 事件干扰
+  requestAnimationFrame(() => {
+    document.addEventListener('pointermove', onGlobalPointerMove)
+    document.addEventListener('pointerup', onGlobalPointerUp)
+  })
 }
 
 /** 拖放只提交原有块的重排，核心命令会校验不会增删字段或组引用 */
-function dropEntry(targetIndex: number, event: DragEvent): void {
-  event.preventDefault()
+function dropEntry(targetIndex: number, _event: DragEvent): void {
   const sourceIndex = draggingIndex.value
   if (item.value.kind !== 'table' || sourceIndex < 0 || sourceIndex === targetIndex) {
     endDrag()
@@ -198,7 +259,6 @@ function dropEntry(targetIndex: number, event: DragEvent): void {
   }
   const entries = blocks.value.map((block) => block.entry)
   const [entry] = entries.splice(sourceIndex, 1)
-  // 如果目标是末尾（blocks.length），直接追加；否则 sourceIndex < targetIndex 时因 splice 前移一位
   const insertAt = targetIndex === blocks.value.length
     ? entries.length
     : (sourceIndex < targetIndex ? targetIndex - 1 : targetIndex)
@@ -209,9 +269,12 @@ function dropEntry(targetIndex: number, event: DragEvent): void {
 
 /** 清理画布字段块拖放状态 */
 function endDrag(): void {
+  cleanupDragListeners()
   draggingIndex.value = -1
   dragOverIndex.value = -1
 }
+
+onBeforeUnmount(cleanupDragListeners)
 </script>
 
 <template>
@@ -246,11 +309,9 @@ function endDrag(): void {
         <span class="diagram-node__title">{{ title }}</span>
       </header>
       <div
+        ref="columnsRef"
         class="diagram-node__columns nodrag"
         :class="{ 'diagram-node__columns--over-end': dragOverIndex === blocks.length && draggingIndex >= 0 && draggingIndex !== blocks.length }"
-        @dragover.stop.prevent="dragOverIndex = blocks.length"
-        @dragenter.stop.prevent="dragOverIndex = blocks.length"
-        @drop.stop="dropEntry(blocks.length, $event)"
       >
         <div
           v-for="(block, blockIndex) in blocks"
@@ -258,14 +319,10 @@ function endDrag(): void {
           class="diagram-node__block"
           :class="{
             'diagram-node__block--group': block.entry.kind === 'group',
-            'diagram-node__block--over': dragOverIndex === blockIndex && draggingIndex !== blockIndex,
+            'diagram-node__block--over': dragOverIndex === blockIndex && draggingIndex >= 0 && draggingIndex !== blockIndex,
           }"
           :draggable="item.kind === 'table'"
           @dragstart.stop="startDrag(blockIndex, $event)"
-          @dragenter.stop.prevent="dragOverIndex = blockIndex"
-          @dragover.stop.prevent
-          @drop.stop="dropEntry(blockIndex, $event)"
-          @dragend.stop="endDrag"
         >
           <div
             v-if="block.entry.kind === 'group'"
