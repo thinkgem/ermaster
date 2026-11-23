@@ -12,7 +12,7 @@ const props = withDefaults(defineProps<{
   title: string
   width?: string
   closeDisabled?: boolean
-  /** 是否在标题栏显示删除图标：破坏性操作远离页脚主按钮，降低误触 */
+  /** 是否在标题后显示删除图标：破坏性操作远离页脚主按钮，降低误触 */
   deletable?: boolean
   deleteTitle?: string
 }>(), {
@@ -55,8 +55,8 @@ function requestClose(): void {
       @keydown.esc.stop.prevent="requestClose"
     >
       <header class="app-dialog__header">
-        <h2 class="app-dialog__title">{{ title }}</h2>
-        <div class="app-dialog__header-actions">
+        <div class="app-dialog__heading">
+          <h2 class="app-dialog__title">{{ title }}</h2>
           <button
             v-if="deletable"
             class="app-dialog__danger"
@@ -67,6 +67,8 @@ function requestClose(): void {
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
           </button>
+        </div>
+        <div class="app-dialog__header-actions">
           <button class="app-dialog__close" type="button" :disabled="closeDisabled" aria-label="关闭" @click="requestClose">×</button>
         </div>
       </header>
@@ -112,10 +114,20 @@ function requestClose(): void {
   background: var(--panel);
 }
 
+.app-dialog__heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
 .app-dialog__title {
   margin: 0;
+  overflow: hidden;
   font-size: 16px;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-dialog__header-actions {
