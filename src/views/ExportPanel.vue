@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { dialectProfiles } from '../core/dialect/registry'
-import { ddlExportFileName } from '../core/export/paths'
+import { ddlFileName, ddlRelativePath, ddlZipFileName } from '../core/export/paths'
 import { useDiagramStore, type ExportFormat } from '../stores/diagram'
 import SearchableSelect from './SearchableSelect.vue'
 
@@ -79,12 +79,14 @@ function clearDatabases(): void {
   rememberSelection()
 }
 
-/** DDL 显示逐个另存的完整文件名，其他格式只替换扩展名 */
+/** DDL 单选输出单个 SQL，多选打包为一个 zip；其他格式只替换扩展名 */
 const outputName = computed(() => {
   const baseName = store.fileName.replace(/\.erm$/i, '') || 'diagram'
   if (format.value === 'ddl') {
     if (selectedDatabases.value.length === 0) return store.zh ? '请至少选择一个数据库' : 'Select at least one database'
-    return selectedDatabases.value.map((id) => ddlExportFileName(baseName, id)).join(store.zh ? '、' : ', ')
+    if (selectedDatabases.value.length === 1) return ddlFileName(baseName)
+    const inner = selectedDatabases.value.map((id) => ddlRelativePath(baseName, id)).join(store.zh ? '、' : ', ')
+    return `${ddlZipFileName(baseName)}（${inner}）`
   }
   const extension = formats.find((item) => item.id === format.value)?.extension ?? ''
   return `${baseName}${extension}`
@@ -93,14 +95,14 @@ const outputName = computed(() => {
 /** 按格式说明输出内容与本地渲染行为 */
 const hint = computed(() => {
   const zh: Record<ExportFormat, string> = {
-    ddl: '按勾选顺序逐个另存 UTF-8 SQL，文件名带方言前缀（如 mysql-ai.sql、mssql-ai.sql），避免同名覆盖；取消或失败会停止后续文件。字段类型和 DDL 开关按目标数据库及模型设置处理。',
+    ddl: '选择 1 个数据库时直接另存为 core.sql；选择多个时打包为一个 core-sql.zip，包内按方言分目录（mysql/core.sql、oracle/core.sql 等），解压到 .erm 所在目录即可得到与原版 ERMaster 一致的结构。',
     html: '生成包含表、列、索引、关系、视图、序列和词典的单文件报告，样式内嵌，可离线打开。',
     xlsx: '生成目录和每表一个工作表的真实 Excel 文件；关系、视图、序列、词典和列分组按需附加。',
     svg: '按模型原始坐标、尺寸、颜色和关系折点生成矢量图，不依赖当前缩放或选中状态。',
     png: '在本地将 SVG 以 2 倍尺寸栅格化为 PNG；字体由当前操作系统提供，不会上传模型数据。',
   }
   const en: Record<ExportFormat, string> = {
-    ddl: 'Saves UTF-8 SQL files one by one in selection order with a dialect prefix (mysql-ai.sql, mssql-ai.sql) so names never collide. Cancelling or a failure stops the remaining files.',
+    ddl: 'One database saves core.sql directly. Multiple databases are packed into core-sql.zip with one folder per dialect (mysql/core.sql, oracle/core.sql), matching the original ERMaster layout once extracted next to the .erm file.',
     html: 'Creates a self-contained offline report with tables, columns, indexes, relations, views, sequences, words and groups.',
     xlsx: 'Creates a real Excel workbook with a directory, one sheet per table, and auxiliary sheets when data exists.',
     svg: 'Uses original model coordinates, dimensions, colors and relation bendpoints, independent of zoom and selection.',

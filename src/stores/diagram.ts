@@ -18,7 +18,8 @@ import { generateExcel } from '../core/export/excel'
 import { generateHtml } from '../core/export/html'
 import { generatePng } from '../core/export/png'
 import { generateSvg } from '../core/export/svg'
-import { ddlExportFileName } from '../core/export/paths'
+import { ddlFileName, ddlRelativePath, ddlZipFileName } from '../core/export/paths'
+import { createZip } from '../core/export/zip'
 import { projectDiagram } from '../core/model/projector'
 import {
   createColumnGroupElement,
@@ -748,33 +749,37 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
     const snapshot = ErmDocument.parse(currentDocument.serialize())
     const baseName = fileName.value.replace(/\.erm$/i, '') || 'diagram'
-    let completed = 0
     error.value = ''
-    for (const target of targets) {
-      // 宿主只接受纯文件名，用方言前缀区分，避免不同方言同名互相覆盖
-      const name = ddlExportFileName(baseName, target)
-      try {
-        const sql = generateDdl(snapshot, target)
+    try {
+      // 单个数据库直接输出 SQL，保持与原版单库导出一致
+      if (targets.length === 1) {
+        const name = ddlFileName(baseName)
+        const sql = generateDdl(snapshot, targets[0])
         const saved = await saveTextFile(name, sql, 'application/sql;charset=utf-8')
-        if (!saved) {
-          status.value = zh.value
-            ? `已导出 ${completed}/${targets.length}，已取消 ${name}`
-            : `Exported ${completed}/${targets.length}; cancelled ${name}`
-          return false
-        }
-        completed += 1
-        status.value = zh.value
-          ? `已导出 ${completed}/${targets.length}：${name}`
-          : `Exported ${completed}/${targets.length}: ${name}`
-      } catch (cause) {
-        status.value = zh.value
-          ? `已导出 ${completed}/${targets.length}，${name} 导出失败`
-          : `Exported ${completed}/${targets.length}; failed ${name}`
-        error.value = cause instanceof Error ? cause.message : String(cause)
-        return false
+        status.value = saved
+          ? (zh.value ? `已导出 ${name}` : `Exported ${name}`)
+          : (zh.value ? `已取消 ${name}` : `Cancelled ${name}`)
+        return saved
       }
+      // 多数据库打包成一个 zip：宿主连续多次保存会被浏览器拦截而只保留第一个文件，
+      // 包内保留 mysql/ai.sql、oracle/ai.sql 等目录结构，解压后与原版 ERMaster 一致
+      const entries = targets.map((target) => ({
+        name: ddlRelativePath(baseName, target),
+        data: new TextEncoder().encode(generateDdl(snapshot, target)),
+      }))
+      const name = ddlZipFileName(baseName)
+      const saved = await saveBinaryFile(name, createZip(entries), 'application/zip')
+      status.value = saved
+        ? (zh.value
+            ? `已导出 ${name}（${targets.length} 个方言）`
+            : `Exported ${name} (${targets.length} dialects)`)
+        : (zh.value ? `已取消 ${name}` : `Cancelled ${name}`)
+      return saved
+    } catch (cause) {
+      status.value = ''
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      return false
     }
-    return true
   }
 
   /** 初始化宿主与拖放监听 */

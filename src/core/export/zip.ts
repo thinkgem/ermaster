@@ -6,10 +6,11 @@
 
 /**
  * 无第三方依赖的 ZIP 写入器。
- * XLSX 条目使用 STORED（不压缩）方式保存，避免把 Node  zlib 带入浏览器沙箱。
+ * XLSX 条目和多方言 DDL 压缩包都使用 STORED（不压缩）方式保存，
+ * 避免把 Node zlib 带入浏览器沙箱。
  */
 
-/** 一个 ZIP 文件条目 */
+/** 一个 ZIP 文件条目；名称可用 / 表示目录结构 */
 export interface ZipEntry {
   name: string
   data: Uint8Array

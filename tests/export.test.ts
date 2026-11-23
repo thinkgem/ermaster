@@ -87,6 +87,7 @@ function mockBatchSaveHost(options: {
     files,
     events,
     content: (index: number) => Buffer.concat(files[index].chunks).toString('utf8'),
+    bytes: (index: number) => Buffer.concat(files[index].chunks),
   }
 }
 
@@ -147,7 +148,7 @@ describe('DDL 导出', () => {
     expect(store.status).toBe('')
   })
 
-  it('按选择顺序逐个保存多个方言，且不改变 XML、历史和 dirty 基线', async () => {
+  it('多个方言打包为单个 zip，包内按方言分目录且不改变 XML、历史和 dirty 基线', async () => {
     const host = mockBatchSaveHost()
     const store = useDiagramStore()
     store.loadText('core.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'core.erm'), 'utf8'))
@@ -158,20 +159,19 @@ describe('DDL 导出', () => {
     const expected = targets.map((target) => generateDdl(store.document!, target))
 
     await expect(store.exportDdlBatch(targets)).resolves.toBe(true)
-    expect(host.files.map((file) => file.name)).toEqual([
-      'oracle-core.sql', 'mysql-core.sql', 'postgresql-core.sql',
-    ])
-    expect(host.events).toEqual([
-      'begin:oracle-core.sql', 'finish:oracle-core.sql',
-      'begin:mysql-core.sql', 'finish:mysql-core.sql',
-      'begin:postgresql-core.sql', 'finish:postgresql-core.sql',
-    ])
-    targets.forEach((_, index) => expect(host.content(index)).toBe(expected[index]))
+    expect(host.files.map((file) => file.name)).toEqual(['core-sql.zip'])
+    expect(host.events).toEqual(['begin:core-sql.zip', 'finish:core-sql.zip'])
+    const archive = host.bytes(0)
+    expect(archive.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
+    targets.forEach((target, index) => {
+      expect(archive.includes(Buffer.from(`${target === 'Oracle' ? 'oracle' : target.toLowerCase()}/core.sql`))).toBe(true)
+      expect(archive.includes(Buffer.from(expected[index], 'utf8'))).toBe(true)
+    })
     expect(store.document!.serialize()).toBe(before)
     expect(store.dirty).toBe(true)
     expect(store.canUndo).toBe(canUndo)
     expect(store.error).toBe('')
-    expect(store.status).toBe('已导出 3/3：postgresql-core.sql')
+    expect(store.status).toBe('已导出 core-sql.zip（3 个方言）')
   })
 
   it('SQLServer 系列按 Java 版规则映射为 mssql 子目录', async () => {
@@ -180,36 +180,38 @@ describe('DDL 导出', () => {
     store.loadText('ai.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'ai.erm'), 'utf8'))
 
     await expect(store.exportDdlBatch(['SQLServer', 'SQLServer 2008', 'StandardSQL'])).resolves.toBe(true)
-    expect(host.files.map((file) => file.name)).toEqual([
-      'mssql-ai.sql', 'mssql2008-ai.sql', 'standardsql-ai.sql',
-    ])
+    expect(host.files.map((file) => file.name)).toEqual(['ai-sql.zip'])
+    const archive = host.bytes(0)
+    for (const name of ['mssql/ai.sql', 'mssql2008/ai.sql', 'standardsql/ai.sql']) {
+      expect(archive.includes(Buffer.from(name))).toBe(true)
+    }
   })
 
-  it('第二个文件取消时停止后续导出并报告完成进度', async () => {
-    const host = mockBatchSaveHost({ cancelAt: 1 })
+  it('单库导出取消时保留面板状态并报告取消', async () => {
+    const host = mockBatchSaveHost({ cancelAt: 0 })
     const store = useDiagramStore()
     store.loadText('form.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'form.erm'), 'utf8'))
 
-    await expect(store.exportDdlBatch(['MySQL', 'Oracle', 'H2'])).resolves.toBe(false)
-    expect(host.beginSave).toHaveBeenCalledTimes(2)
-    expect(host.finish).toHaveBeenCalledTimes(1)
-    expect(store.status).toBe('已导出 1/3，已取消 oracle-form.sql')
+    await expect(store.exportDdlBatch(['MySQL'])).resolves.toBe(false)
+    expect(host.beginSave).toHaveBeenCalledTimes(1)
+    expect(host.finish).not.toHaveBeenCalled()
+    expect(store.status).toBe('已取消 form.sql')
     expect(store.error).toBe('')
   })
 
-  it('第二个文件失败时取消当前句柄并停止后续导出', async () => {
-    const host = mockBatchSaveHost({ failAt: 1 })
+  it('单库导出写入失败时取消当前句柄并保留错误', async () => {
+    const host = mockBatchSaveHost({ failAt: 0 })
     const store = useDiagramStore()
     store.loadText('form.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'form.erm'), 'utf8'))
 
-    await expect(store.exportDdlBatch(['MySQL', 'Oracle', 'H2'])).resolves.toBe(false)
-    expect(host.beginSave).toHaveBeenCalledTimes(2)
-    expect(host.cancel).toHaveBeenCalledWith('save-2')
-    expect(store.status).toBe('已导出 1/3，oracle-form.sql 导出失败')
+    await expect(store.exportDdlBatch(['MySQL'])).resolves.toBe(false)
+    expect(host.beginSave).toHaveBeenCalledTimes(1)
+    expect(host.cancel).toHaveBeenCalledWith('save-1')
+    expect(host.finish).not.toHaveBeenCalled()
     expect(store.error).toBe('模拟写入失败')
   })
 
-  it('保存期间发生的文档修改不会污染后续方言的固定快照', async () => {
+  it('打包期间发生的文档修改不会污染压缩包内的快照', async () => {
     let store: ReturnType<typeof useDiagramStore> | undefined
     const host = mockBatchSaveHost({
       onFinish: (index) => {
@@ -221,7 +223,7 @@ describe('DDL 导出', () => {
     const expected = generateDdl(store.document!, 'Oracle')
 
     await expect(store.exportDdlBatch(['MySQL', 'Oracle'])).resolves.toBe(true)
-    expect(host.content(1)).toBe(expected)
+    expect(host.bytes(0).includes(Buffer.from(expected, 'utf8'))).toBe(true)
     expect(store.model!.tables[0].description).toBe('保存期间修改')
   })
 
