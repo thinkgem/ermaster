@@ -24,7 +24,6 @@ import type {
   ColumnModel,
   ComplexUniqueKeyModel,
   DiagramModel,
-  IndexModel,
   NoteModel,
   SequenceModel,
   TableModel,
@@ -256,6 +255,24 @@ export type TableEntryRef =
   | { kind: 'column'; id: string }
   | { kind: 'group'; id: string }
 
+/** 索引成员草稿，列名只用于界面展示 */
+export interface IndexColumnDraft {
+  columnId: string
+  columnName: string
+  desc: boolean
+}
+
+/** 索引编辑草稿；origin 为已有索引在表中的原始位置，-1 表示对话框中新增 */
+export interface IndexDraft {
+  origin: number
+  name: string
+  type: string
+  nonUnique: boolean
+  fullText: boolean
+  description: string
+  columns: IndexColumnDraft[]
+}
+
 /** 表编辑草稿；索引和组合唯一键保留 source 以便原位更新未知 XML 字段 */
 export interface TableDraft {
   physicalName: string
@@ -266,7 +283,7 @@ export interface TableDraft {
   option: string
   entries: TableEntryDraft[]
   groups: ColumnGroupDraft[]
-  indexes: IndexModel[]
+  indexes: IndexDraft[]
   complexUniqueKeys: ComplexUniqueKeyModel[]
   tableProperties: TablePropertiesModel
 }
@@ -414,8 +431,13 @@ export function toTableDraft(table: TableModel, columnGroups: ColumnGroupModel[]
     option: table.option,
     entries,
     groups: [...groups.values()],
-    indexes: table.indexes.map((index) => ({
-      ...index,
+    indexes: table.indexes.map((index, position) => ({
+      origin: position,
+      name: index.name,
+      type: index.type,
+      nonUnique: index.nonUnique,
+      fullText: index.fullText,
+      description: index.description,
       columns: index.columns.map((column) => ({ ...column })),
     })),
     complexUniqueKeys: table.complexUniqueKeys.map((key) => ({
@@ -599,7 +621,7 @@ function assertColumnsRemovable(model: DiagramModel, columns: ColumnModel[]): vo
 }
 
 /** 更新索引成员，只重建已建模的 column 子节点 */
-function writeIndexColumns(index: XmlElement, columns: IndexModel['columns'], deleted: Set<string>): void {
+function writeIndexColumns(index: XmlElement, columns: IndexColumnDraft[], deleted: Set<string>): void {
   const container = ensureChild(index, 'columns')
   const existing = new Map(container.children.map((element) => [childText(element, 'id'), element]))
   const next = columns.filter((column) => !deleted.has(column.columnId)).map((column) => {
@@ -727,15 +749,28 @@ export function writeTableDraft(model: DiagramModel, tableId: string, draft: Tab
   }
   reorderKnownChildren(container, ordered, new Set(['normal_column', 'column_group']))
 
+  // 索引：按草稿 origin 定位已有节点；删除未保留的索引，新增草稿创建 ERMaster 的历史标签 <inidex>
+  const indexesContainer = ensureChild(table.source, 'indexes')
+  const retainedOrigins = new Set(draft.indexes.flatMap((item) => item.origin >= 0 ? [item.origin] : []))
+  table.indexes.forEach((current, position) => {
+    if (retainedOrigins.has(position)) return
+    const index = indexesContainer.children.indexOf(current.source)
+    if (index >= 0) indexesContainer.children.splice(index, 1)
+  })
   for (const indexDraft of draft.indexes) {
-    const current = table.indexes.find((index) => index.source === indexDraft.source)
-    if (!current) continue
+    const existing = indexDraft.origin >= 0 ? table.indexes[indexDraft.origin] : undefined
+    const element = existing?.source ?? createElement('inidex')
+    if (!existing) {
+      element.parent = indexesContainer
+      indexesContainer.children.push(element)
+      indexesContainer.text = null
+    }
     const fields: Array<[string, string | boolean]> = [
       ['name', indexDraft.name], ['type', indexDraft.type], ['non_unique', indexDraft.nonUnique],
       ['full_text', indexDraft.fullText], ['description', indexDraft.description],
     ]
-    for (const [name, value] of fields) writeElementField(current.source, name, value)
-    writeIndexColumns(current.source, indexDraft.columns, deletedIds)
+    for (const [name, value] of fields) writeElementField(element, name, value)
+    writeIndexColumns(element, indexDraft.columns, deletedIds)
   }
 
   for (const keyDraft of draft.complexUniqueKeys) {

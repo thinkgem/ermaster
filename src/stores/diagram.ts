@@ -264,18 +264,18 @@ export const useDiagramStore = defineStore('diagram', () => {
     return commit(name, () => writeElementField(element, name, value, options))
   }
 
-  /** 给表追加一个新索引（空名称、UNIQUE、无列） */
+  /** 给表追加一个新索引（空名称、非唯一、无列；标签沿用 ERMaster 的历史拼写 inidex） */
   function addIndex(tableId: string): boolean {
     const target = model.value?.tables.find((item) => item.id === tableId)
     if (!target) return false
     return commit(zh.value ? '添加索引' : 'Add index', () => {
       const indexesEl = ensureChild(target.source, 'indexes')
-      const newIndex = createElement('index', [
-        createLeaf('name', ''),
-        createLeaf('description', ''),
-        createLeaf('non_unique', 'false'),
+      const newIndex = createElement('inidex', [
         createLeaf('full_text', 'false'),
+        createLeaf('non_unique', 'true'),
+        createLeaf('name', ''),
         createLeaf('type', ''),
+        createLeaf('description', ''),
         createElement('columns', []),
       ])
       newIndex.parent = indexesEl

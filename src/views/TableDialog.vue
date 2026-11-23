@@ -241,6 +241,25 @@ function toggleIndexColumn(indexPosition: number, columnId: string, checked: boo
   }
 }
 
+/** 新增索引草稿：仅存在于本地，保存时统一创建 XML 节点 */
+function addIndexDraft(): void {
+  const suffix = draft.indexes.length + 1
+  draft.indexes.push({
+    origin: -1,
+    name: `idx_new_${suffix}`,
+    type: '',
+    nonUnique: true,
+    fullText: false,
+    description: '',
+    columns: [],
+  })
+}
+
+/** 删除索引草稿：已有索引在保存时整节点移除 */
+function removeIndexDraft(indexPosition: number): void {
+  draft.indexes.splice(indexPosition, 1)
+}
+
 /** 修改索引成员的 DESC 标记，避免在模板中进行可空查找 */
 function updateIndexColumnDesc(indexPosition: number, columnId: string, desc: boolean): void {
   const column = draft.indexes[indexPosition]?.columns.find((item) => item.columnId === columnId)
@@ -388,8 +407,18 @@ function save(): void {
     </section>
 
     <section v-else-if="tab === 'indexes'">
-      <div v-if="draft.indexes.length === 0" class="table-dialog__empty">{{ store.zh ? '当前表没有索引。' : 'No indexes.' }}</div>
+      <div class="table-dialog__columns-toolbar">
+        <strong>{{ store.zh ? '索引' : 'Indexes' }}（{{ draft.indexes.length }}）</strong>
+        <span class="table-dialog__spacer"></span>
+        <button class="button" type="button" @click="addIndexDraft">{{ store.zh ? '新增索引' : 'Add index' }}</button>
+      </div>
+      <div v-if="draft.indexes.length === 0" class="table-dialog__empty">{{ store.zh ? '当前表没有索引，可点击“新增索引”创建。' : 'No indexes. Use "Add index" to create one.' }}</div>
       <fieldset v-for="(index, indexPosition) in draft.indexes" :key="`${index.name}-${indexPosition}`" class="table-dialog__card">
+        <div class="table-dialog__index-header">
+          <strong class="mono">{{ index.name || (store.zh ? '（未命名索引）' : '(unnamed index)') }}</strong>
+          <span class="table-dialog__spacer"></span>
+          <button class="button table-dialog__delete" type="button" @click="removeIndexDraft(indexPosition)">{{ store.zh ? '删除索引' : 'Delete index' }}</button>
+        </div>
         <div class="table-dialog__form">
           <label class="table-dialog__field"><span>{{ store.zh ? '索引名' : 'Index name' }}</span><input v-model="index.name" class="input" /></label>
           <label class="table-dialog__field"><span>{{ store.zh ? '类型' : 'Type' }}</span><input v-model="index.type" class="input" /></label>
@@ -585,6 +614,14 @@ function save(): void {
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 5px;
+}
+
+.table-dialog__index-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
 }
 
 .table-dialog__members {

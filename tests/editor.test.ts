@@ -146,6 +146,37 @@ describe('表与字段草稿编辑', () => {
     expect(document.serialize()).toBe(before)
   })
 
+  it('新增和删除索引在保存时一次生效，新索引沿用 inidex 标签', () => {
+    const { document, model } = loadFixture()
+    const table = model.tables.find((item) => item.indexes.length > 0)!
+    const draft = toTableDraft(table)
+    draft.indexes = draft.indexes.slice(1)
+    const column = table.columns.find((item) => !item.columnGroupId)!
+    draft.indexes.push({
+      origin: -1,
+      name: 'idx_added_test',
+      type: '',
+      nonUnique: true,
+      fullText: false,
+      description: '新增索引',
+      columns: [{ columnId: column.id, columnName: column.physicalName, desc: true }],
+    })
+
+    expect(writeTableDraft(model, table.id, draft)).toBe(true)
+    const next = projectDiagram(document).tables.find((item) => item.id === table.id)!
+    // 保留的索引按原顺序留在原位，被删除的索引消失，新索引追加到末尾
+    expect(next.indexes.map((index) => index.name)).toEqual(draft.indexes.map((index) => index.name))
+    const added = next.indexes.find((index) => index.name === 'idx_added_test')!
+    expect(added.nonUnique).toBe(true)
+    expect(added.description).toBe('新增索引')
+    expect(added.columns).toEqual([{ columnId: column.id, columnName: column.physicalName, desc: true }])
+
+    const xml = document.serialize()
+    expect(xml).toContain('<inidex>')
+    expect(xml).not.toContain('<index>')
+    expect(() => ErmDocument.parse(xml)).not.toThrow()
+  })
+
   it('保留词典时更新原词典，取消词典时仅当前列换绑新词典', () => {
     const { document, model } = loadFixture()
     const allColumns = model.tables.flatMap((table) => table.columns)

@@ -363,27 +363,26 @@ function yesNo(value: boolean): string {
         <h3 class="detail__subtitle">{{ store.zh ? '主键' : 'Primary key' }}</h3>
         <p class="mono">{{ primaryKeys.map((column) => column.physicalName).join(', ') }}</p>
       </template>
-      <template v-if="table.indexes.length">
-        <h3 class="detail__subtitle detail__subtitle--actions">
-          <span>{{ store.zh ? '索引（点击名称编辑）' : 'Indexes (click name to edit)' }}（{{ table.indexes.length }}）</span>
-          <div class="detail__actions">
-            <button class="button button--sm button--primary" type="button" @click="handleAddIndex">{{ store.zh ? '+ 添加索引' : '+ Add index' }}</button>
-            <button v-if="selectedIndexPosition >= 0" class="button button--sm" type="button" :disabled="!selectedIndex" @click="handleRemoveIndex">{{ store.zh ? '删除选中' : 'Delete selected' }}</button>
-          </div>
-        </h3>
-        <div class="table-wrap">
-          <table class="grid">
-            <thead><tr><th>{{ store.zh ? '名称' : 'Name' }}</th><th>UNIQUE</th><th>FULLTEXT</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>{{ store.zh ? '列' : 'Columns' }}</th><th>{{ store.zh ? '描述' : 'Description' }}</th></tr></thead>
-            <tbody>
-              <tr v-for="(index, position) in table.indexes" :key="`${index.name}-${position}`" :class="{ 'grid__row--active': selectedIndexPosition === position }">
-                <td><button class="grid-link mono" type="button" @click="selectIndex(position)">{{ index.name || '(未命名)' }}</button></td>
-                <td>{{ yesNo(index.nonUnique === false) }}</td><td>{{ yesNo(index.fullText) }}</td><td>{{ index.type }}</td>
-                <td class="mono">{{ index.columns.map((column) => column.columnName + (column.desc ? ' DESC' : '')).join(', ') }}</td><td>{{ index.description }}</td>
-              </tr>
-            </tbody>
-          </table>
+      <h3 class="detail__subtitle detail__subtitle--actions">
+        <span>{{ store.zh ? '索引（点击名称编辑）' : 'Indexes (click name to edit)' }}（{{ table.indexes.length }}）</span>
+        <div class="detail__actions">
+          <button class="button button--sm button--primary" type="button" @click="handleAddIndex">{{ store.zh ? '+ 添加索引' : '+ Add index' }}</button>
+          <button v-if="selectedIndexPosition >= 0" class="button button--sm" type="button" :disabled="!selectedIndex" @click="handleRemoveIndex">{{ store.zh ? '删除选中' : 'Delete selected' }}</button>
         </div>
-      </template>
+      </h3>
+      <p v-if="table.indexes.length === 0" class="muted">{{ store.zh ? '当前表没有索引，可点击“添加索引”创建。' : 'No indexes. Use "Add index" to create one.' }}</p>
+      <div v-else class="table-wrap">
+        <table class="grid">
+          <thead><tr><th>{{ store.zh ? '名称' : 'Name' }}</th><th>UNIQUE</th><th>FULLTEXT</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>{{ store.zh ? '列' : 'Columns' }}</th><th>{{ store.zh ? '描述' : 'Description' }}</th></tr></thead>
+          <tbody>
+            <tr v-for="(index, position) in table.indexes" :key="`${index.name}-${position}`" :class="{ 'grid__row--active': selectedIndexPosition === position }">
+              <td><button class="grid-link mono" type="button" @click="selectIndex(position)">{{ index.name || '(未命名)' }}</button></td>
+              <td>{{ yesNo(index.nonUnique === false) }}</td><td>{{ yesNo(index.fullText) }}</td><td>{{ index.type }}</td>
+              <td class="mono">{{ index.columns.map((column) => column.columnName + (column.desc ? ' DESC' : '')).join(', ') }}</td><td>{{ index.description }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <template v-if="incomingRelations.length || outgoingRelations.length">
         <h3 class="detail__subtitle">{{ store.zh ? '关系' : 'Relations' }}</h3>
         <ul class="plain">
