@@ -54,14 +54,12 @@ function selfLoopPoints(sp: Point, tp: Point, w: number, h: number): Point[] {
 
 /** 生成连线经过的全部点。
  *  - 有 bendpoints（用户手工调整过）：按 bendpoints 展开
- *  - 自引用：selfLoopPoints
- *  - 普通关系：L 形折线（水平/垂直方向走中间转向），保证多条线不交叉 */
+ *  - 自引用：绕节点的折线路径（直线无意义）
+ *  - 普通关系：直线（source → target 连接点） */
 const points = computed<Point[]>(() => {
   const sp = sourcePoint.value
   const tp = targetPoint.value
   const relation = props.data.relation
-  const sourceSide = props.data.sourceSide
-  const targetSide = props.data.targetSide
 
   // 有 bendpoints 时沿用原有逻辑（支持自引用的相对折点展开）
   if (relation.bendpoints.length > 0) {
@@ -80,48 +78,13 @@ const points = computed<Point[]>(() => {
     return result
   }
 
-  // 自引用关系：节点中心重合
+  // 自引用关系：围绕节点的绕圈折线
   if (props.sourceNode.id === props.targetNode.id) {
     return selfLoopPoints(sp, tp, props.sourceNode.dimensions.width, props.sourceNode.dimensions.height)
   }
 
-  // L 形折线：水平方向连接时，中间段水平；垂直方向时，中间段垂直
-  const isHorizontal = sourceSide === 'left' || sourceSide === 'right'
-    || targetSide === 'left' || targetSide === 'right'
-
-  if (isHorizontal) {
-    // 水平连接：先沿 sourceSide 方向到两节点边缘中点的 X，再垂直到 target 连接点
-    // sourceSide=right 时 sourceX = node.x + node.w，sourceSide=left 时 sourceX = node.x
-    const sourceEdgeX = sourceSide === 'right'
-      ? props.sourceNode.computedPosition.x + props.sourceNode.dimensions.width
-      : props.sourceNode.computedPosition.x
-    const targetEdgeX = targetSide === 'left'
-      ? props.targetNode.computedPosition.x
-      : props.targetNode.computedPosition.x + props.targetNode.dimensions.width
-    // 中间段 X 取两边缘的中点，稍微向 source 方向偏移让多条线的中间段错开
-    const midX = (sourceEdgeX + targetEdgeX) / 2
-    return [
-      sp,
-      { x: midX, y: sp.y },  // 水平走到中间 X
-      { x: midX, y: tp.y },  // 垂直到 target Y
-      tp,
-    ]
-  } else {
-    // 垂直连接：先沿 sourceSide 方向到两节点边缘中点的 Y，再水平到 target 连接点
-    const sourceEdgeY = sourceSide === 'bottom'
-      ? props.sourceNode.computedPosition.y + props.sourceNode.dimensions.height
-      : props.sourceNode.computedPosition.y
-    const targetEdgeY = targetSide === 'top'
-      ? props.targetNode.computedPosition.y
-      : props.targetNode.computedPosition.y + props.targetNode.dimensions.height
-    const midY = (sourceEdgeY + targetEdgeY) / 2
-    return [
-      sp,
-      { x: sp.x, y: midY },  // 垂直走到中间 Y
-      { x: tp.x, y: midY },  // 水平走到 target X
-      tp,
-    ]
-  }
+  // 普通关系：直线（散开百分比由 computeRelationOffsets 保证多条线不重叠）
+  return [sp, tp]
 })
 
 const path = computed(() => points.value.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' '))
