@@ -1,7 +1,9 @@
-<!-- ERM 节点：按原文件的颜色和尺寸显示表、视图或备注 -->
+<!-- ERM 节点：逻辑名主导，完整显示字段及主键、被引用键和外键 -->
 <script setup lang="ts">
 import { computed, type CSSProperties } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
+import type { ColumnModel } from '../core/model/types'
+import { useDiagramStore } from '../stores/diagram'
 import type { CanvasNodeData } from './canvas-types'
 
 const props = defineProps<{
@@ -9,6 +11,12 @@ const props = defineProps<{
   selected: boolean
 }>()
 
+const emit = defineEmits<{
+  editTable: [tableId: string]
+  editColumn: [target: { ownerId: string; columnId: string; columnGroupId?: string }]
+}>()
+
+const store = useDiagramStore()
 const item = computed(() => props.data.item)
 const columns = computed(() => (item.value.kind === 'note' ? [] : item.value.columns))
 const title = computed(() => {
@@ -19,6 +27,9 @@ const subtitle = computed(() => {
   if (item.value.kind === 'note') return ''
   return item.value.logicalName && item.value.physicalName ? item.value.physicalName : ''
 })
+const nodeSelected = computed(() => props.selected || (
+  store.selection.kind === item.value.kind && store.selection.id === item.value.id
+))
 
 /** 表头使用 .erm 中保存的 RGB 颜色，并自动选择可读的文字颜色 */
 const nodeStyle = computed<CSSProperties>(() => {
@@ -37,17 +48,47 @@ const handles = [
   { id: 'left', position: Position.Left },
 ] as const
 
-/** 列的主键/外键标记 */
-function columnFlags(column: { primaryKey: boolean; foreignKey: boolean }): string {
-  return [column.primaryKey ? 'PK' : '', column.foreignKey ? 'FK' : ''].filter(Boolean).join(',')
+/** 字段行是否被稳定 id 选中 */
+function isColumnSelected(column: ColumnModel): boolean {
+  return store.selection.kind === 'column'
+    && store.selection.columnId === column.id
+    && store.selection.ownerId === item.value.id
+    && (store.selection.columnGroupId ?? '') === column.columnGroupId
+}
+
+/** 单击字段只改变选择，不触发表节点拖动或打开表对话框 */
+function selectColumn(column: ColumnModel): void {
+  if (item.value.kind === 'note') return
+  store.select({
+    kind: 'column',
+    ownerId: item.value.id,
+    columnId: column.id,
+    columnGroupId: column.columnGroupId || undefined,
+  })
+}
+
+/** 双击表头或节点空白编辑表；视图和备注仍使用详情弹窗 */
+function editNode(): void {
+  if (item.value.kind === 'table') emit('editTable', item.value.id)
+}
+
+/** 双击字段进入独立字段编辑弹窗 */
+function editColumn(column: ColumnModel): void {
+  if (item.value.kind === 'note') return
+  emit('editColumn', {
+    ownerId: item.value.id,
+    columnId: column.id,
+    columnGroupId: column.columnGroupId || undefined,
+  })
 }
 </script>
 
 <template>
   <div
     class="diagram-node"
-    :class="{ 'diagram-node--selected': selected, 'diagram-node--note': item.kind === 'note' }"
+    :class="{ 'diagram-node--selected': nodeSelected, 'diagram-node--note': item.kind === 'note' }"
     :style="nodeStyle"
+    @dblclick.stop="editNode"
   >
     <template v-if="item.kind !== 'note'">
       <Handle
@@ -75,15 +116,32 @@ function columnFlags(column: { primaryKey: boolean; foreignKey: boolean }): stri
         <span class="diagram-node__title" :title="subtitle">{{ title }}</span>
         <span v-if="subtitle" class="diagram-node__subtitle">{{ subtitle }}</span>
       </header>
-      <div class="diagram-node__columns">
+      <div class="diagram-node__columns nodrag">
         <div
-          v-for="(column, index) in columns"
-          :key="`${column.id}-${index}`"
+          v-for="column in columns"
+          :key="`${column.columnGroupId || 'table'}:${column.id}`"
           class="diagram-node__column"
-          :title="`${column.physicalName} ${column.type}`"
+          :class="{
+            'diagram-node__column--selected': isColumnSelected(column),
+            'diagram-node__column--pk': column.primaryKey,
+            'diagram-node__column--fk': column.foreignKey,
+            'diagram-node__column--referenced': column.referencedByRelationIds.length > 0,
+          }"
+          :title="`${column.logicalName} / ${column.physicalName} ${column.type}`"
+          @click.stop="selectColumn(column)"
+          @dblclick.stop="editColumn(column)"
         >
-          <span class="diagram-node__flags">{{ columnFlags(column) }}</span>
-          <span class="diagram-node__column-name">{{ column.physicalName || column.logicalName }}</span>
+          <span class="diagram-node__flags">
+            <span v-if="column.primaryKey" class="diagram-node__flag diagram-node__flag--pk">PK</span>
+            <span v-else-if="column.referencedByRelationIds.length" class="diagram-node__flag diagram-node__flag--referenced">RK</span>
+            <span v-if="column.foreignKey" class="diagram-node__flag diagram-node__flag--fk">FK</span>
+            <span v-if="column.notNull" class="diagram-node__flag">NN</span>
+            <span v-if="column.uniqueKey" class="diagram-node__flag">U</span>
+          </span>
+          <span class="diagram-node__names">
+            <span class="diagram-node__column-name">{{ column.logicalName || column.physicalName }}</span>
+            <span v-if="column.logicalName && column.physicalName" class="diagram-node__column-physical">{{ column.physicalName }}</span>
+          </span>
           <span class="diagram-node__column-type">{{ column.type }}</span>
         </div>
         <div v-if="columns.length === 0" class="diagram-node__empty">无列</div>
@@ -129,7 +187,8 @@ function columnFlags(column: { primaryKey: boolean; foreignKey: boolean }): stri
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 6px;
-  min-height: 30px;
+  min-height: 40px;
+  box-sizing: border-box;
   padding: 5px 7px;
   background: var(--erm-node-color);
   color: var(--erm-node-text);
@@ -169,23 +228,80 @@ function columnFlags(column: { primaryKey: boolean; foreignKey: boolean }): stri
   display: flex;
   align-items: center;
   gap: 5px;
-  height: 17px;
-  padding: 1px 7px;
+  height: 27px;
+  box-sizing: border-box;
+  padding: 2px 7px;
+  border-left: 3px solid transparent;
+  cursor: default;
   white-space: nowrap;
 }
 
+.diagram-node__column:hover {
+  background: var(--hover);
+}
+
+.diagram-node__column--selected {
+  background: var(--active) !important;
+  border-left-color: var(--accent);
+}
+
+.diagram-node__column--pk {
+  background: rgb(242 183 5 / 8%);
+}
+
+.diagram-node__column--fk {
+  border-left-color: #3b82f6;
+}
+
+.diagram-node__column--referenced:not(.diagram-node__column--pk) {
+  background: rgb(16 185 129 / 8%);
+}
+
 .diagram-node__flags {
-  flex: 0 0 22px;
-  color: var(--accent);
+  display: flex;
+  flex: 0 0 68px;
+  gap: 3px;
   font-size: 8px;
   font-weight: 700;
 }
 
-.diagram-node__column-name {
+.diagram-node__flag {
+  color: var(--muted);
+}
+
+.diagram-node__flag--pk {
+  color: #b45309;
+}
+
+.diagram-node__flag--fk {
+  color: #2563eb;
+}
+
+.diagram-node__flag--referenced {
+  color: #059669;
+}
+
+.diagram-node__names {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  line-height: 1.15;
+}
+
+.diagram-node__column-name,
+.diagram-node__column-physical {
   overflow: hidden;
-  font-family: var(--mono);
   text-overflow: ellipsis;
+}
+
+.diagram-node__column-name {
+  font-weight: 500;
+}
+
+.diagram-node__column-physical {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
 }
 
 .diagram-node__column-type {

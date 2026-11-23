@@ -4,6 +4,7 @@
 -->
 <script setup lang="ts">
 import { childText, type XmlElement } from '../core/xml/types'
+import SearchableSelect from './SearchableSelect.vue'
 
 /** 下拉选项 */
 interface FieldOption {
@@ -76,15 +77,13 @@ function updateBoolean(field: PropertyField, event: Event): void {
         rows="3"
         @change="updateText(field, $event)"
       ></textarea>
-      <select
+      <SearchableSelect
         v-else-if="field.kind === 'select'"
-        class="input"
-        :value="valueOf(field.name)"
+        :model-value="valueOf(field.name)"
+        :options="field.options ?? []"
         :disabled="isDisabled(field.name)"
-        @change="updateText(field, $event)"
-      >
-        <option v-for="option in field.options" :key="option.value" :value="option.value">{{ option.label }}</option>
-      </select>
+        @update:model-value="emit('update', props.element, field.name, $event)"
+      />
       <input
         v-else-if="field.kind === 'boolean'"
         type="checkbox"

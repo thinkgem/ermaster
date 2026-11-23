@@ -1,20 +1,57 @@
 <!--
-  插件主界面：顶部工具栏 + 左侧对象树 + 右侧详情。
+  插件主界面：顶部工具栏 + 纯画布；对象树、详情及专用编辑器均使用弹窗。
   沙箱内没有父页面 DOM 与文件系统，所有文件操作通过 src/bridge 的宿主桥接完成。
 -->
 <script setup lang="ts">
-import { onMounted, onUnmounted, shallowRef } from 'vue'
-import { useDiagramStore } from './stores/diagram'
+import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
+import { useDiagramStore, type Selection } from './stores/diagram'
+import {
+  toColumnDraft,
+  type ColumnDraft,
+  type TableDraft,
+} from './core/model/editor'
+import type { ColumnModel } from './core/model/types'
+import type { ErSettingsDraft } from './core/model/settings'
 import ObjectTree from './views/ObjectTree.vue'
 import DetailPanel from './views/DetailPanel.vue'
 import DiagramCanvas from './views/DiagramCanvas.vue'
 import ExportPanel from './views/ExportPanel.vue'
+import AppDialog from './views/AppDialog.vue'
+import TableDialog from './views/TableDialog.vue'
+import ColumnDialog from './views/ColumnDialog.vue'
+import SettingsDialog from './views/SettingsDialog.vue'
+
+/** 根组件只协调弹窗种类和稳定 id，具体草稿由对应弹窗持有 */
+type ActiveDialog =
+  | { kind: 'tree' | 'details' | 'settings' }
+  | { kind: 'table'; tableId: string }
+  | { kind: 'column'; ownerId: string; columnId: string; columnGroupId?: string }
 
 const store = useDiagramStore()
-/** 右侧主视图：默认画布，详情视图用于编辑完整属性 */
-const viewMode = shallowRef<'canvas' | 'details'>('canvas')
-/** 是否显示导出对话框 */
+const activeDialog = shallowRef<ActiveDialog | null>(null)
 const showExport = shallowRef(false)
+
+/** 当前表弹窗对应的最新只读投影 */
+const editingTable = computed(() => {
+  const dialog = activeDialog.value
+  if (dialog?.kind !== 'table') return null
+  return store.model?.tables.find((table) => table.id === dialog.tableId) ?? null
+})
+
+/** 当前字段弹窗对应的普通字段或全局共享字段 */
+const editingColumn = computed<ColumnModel | null>(() => {
+  const dialog = activeDialog.value
+  if (dialog?.kind !== 'column' || !store.model) return null
+  if (dialog.columnGroupId) {
+    return store.model.columnGroups.find((group) => group.id === dialog.columnGroupId)
+      ?.columns.find((column) => column.id === dialog.columnId) ?? null
+  }
+  const owner = [...store.model.tables, ...store.model.views].find((item) => item.id === dialog.ownerId)
+  return owner?.columns.find((column) => column.id === dialog.columnId) ?? null
+})
+
+/** 每次打开字段弹窗都生成独立草稿，取消不会污染 XML */
+const editingColumnDraft = computed(() => editingColumn.value ? toColumnDraft(editingColumn.value) : null)
 
 onMounted(() => {
   window.addEventListener('keydown', handleHistoryShortcut)
@@ -37,12 +74,56 @@ function handleHistoryShortcut(event: KeyboardEvent): void {
 
 /** 打开文件：宿主 fileTransfer 或浏览器降级，由 store 统一处理 */
 function openFile(): void {
+  activeDialog.value = null
   void store.openFiles()
 }
 
 /** 保存文件 */
 function saveFile(): void {
   void store.save()
+}
+
+/** 双击表节点打开六页签表编辑器 */
+function openTable(tableId: string): void {
+  store.select({ kind: 'table', id: tableId })
+  activeDialog.value = { kind: 'table', tableId }
+}
+
+/** 双击字段节点打开 Basic / Detail 字段编辑器 */
+function openColumn(target: { ownerId: string; columnId: string; columnGroupId?: string }): void {
+  store.select({ kind: 'column', ...target })
+  activeDialog.value = { kind: 'column', ...target }
+}
+
+/** 对象树或工具栏根据选中类型路由到专用弹窗或通用详情弹窗 */
+function openSelection(selection: Selection): void {
+  store.select(selection)
+  if (selection.kind === 'table') {
+    activeDialog.value = { kind: 'table', tableId: selection.id }
+  } else if (selection.kind === 'column') {
+    activeDialog.value = { ...selection }
+  } else {
+    activeDialog.value = { kind: 'details' }
+  }
+}
+
+/** 保存表草稿成功后才关闭，核心校验失败时保留用户输入 */
+function saveTable(draft: TableDraft): void {
+  const dialog = activeDialog.value
+  if (dialog?.kind === 'table' && store.saveTable(dialog.tableId, draft)) activeDialog.value = null
+}
+
+/** 设置一次提交；无实际变化时直接关闭，不产生空历史 */
+function saveSettings(draft: ErSettingsDraft): void {
+  store.error = ''
+  const saved = store.saveSettings(draft)
+  if (saved || !store.error) activeDialog.value = null
+}
+
+/** 保存字段及词典修改成功后才关闭 */
+function saveColumn(draft: ColumnDraft): void {
+  const dialog = activeDialog.value
+  if (dialog?.kind === 'column' && store.saveColumn(dialog.ownerId, draft)) activeDialog.value = null
 }
 </script>
 
@@ -59,6 +140,15 @@ function saveFile(): void {
       <button class="button" type="button" :disabled="!store.model" @click="showExport = true">
         {{ store.zh ? '导出' : 'Export' }}
       </button>
+      <button class="button" type="button" :disabled="!store.model" @click="activeDialog = { kind: 'tree' }">
+        {{ store.zh ? '对象树' : 'Objects' }}
+      </button>
+      <button class="button" type="button" :disabled="!store.model" @click="openSelection(store.selection)">
+        {{ store.zh ? '详情' : 'Details' }}
+      </button>
+      <button class="button" type="button" :disabled="!store.model" @click="activeDialog = { kind: 'settings' }">
+        {{ store.zh ? 'ERM 设置' : 'ERM settings' }}
+      </button>
       <button class="button" type="button" :disabled="!store.canUndo" title="Cmd/Ctrl+Z" @click="store.undo">
         {{ store.zh ? '撤销' : 'Undo' }}
       </button>
@@ -68,38 +158,20 @@ function saveFile(): void {
       <span v-if="store.model" class="toolbar__file" :title="store.fileName">
         {{ store.fileName }}<span v-if="store.dirty" class="toolbar__dirty"> *</span><span class="muted">（{{ store.database }}）</span>
       </span>
-      <div v-if="store.model" class="toolbar__views" role="group" aria-label="视图切换">
-        <button
-          class="button"
-          :class="{ 'button--primary': viewMode === 'canvas' }"
-          type="button"
-          @click="viewMode = 'canvas'"
-        >
-          {{ store.zh ? '画布' : 'Canvas' }}
-        </button>
-        <button
-          class="button"
-          :class="{ 'button--primary': viewMode === 'details' }"
-          type="button"
-          @click="viewMode = 'details'"
-        >
-          {{ store.zh ? '详情' : 'Details' }}
-        </button>
-      </div>
       <span class="toolbar__spacer"></span>
       <span v-if="store.status" class="muted">{{ store.status }}</span>
       <span class="muted">{{ store.hostAvailable ? 'DBX' : (store.zh ? '浏览器预览' : 'Browser preview') }}</span>
     </header>
 
-    <div v-if="store.error" class="banner">{{ store.error }}</div>
+    <div v-if="store.error && !activeDialog" class="banner">{{ store.error }}</div>
     <ExportPanel v-if="showExport && store.model" @close="showExport = false" />
 
     <main v-if="store.model" class="workspace">
-      <aside class="workspace__left"><ObjectTree /></aside>
-      <section class="workspace__right">
-        <DiagramCanvas v-if="viewMode === 'canvas'" />
-        <DetailPanel v-else />
-      </section>
+      <DiagramCanvas
+        @edit-table="openTable"
+        @edit-column="openColumn"
+        @open-settings="activeDialog = { kind: 'settings' }"
+      />
     </main>
 
     <main v-else class="empty">
@@ -114,10 +186,59 @@ function saveFile(): void {
           {{ store.zh ? '选择 .erm 文件' : 'Choose .erm file' }}
         </button>
         <p class="muted">
-          {{ store.zh ? '支持原图画布、完整属性编辑、撤销重做、另存为，以及 DDL、HTML、Excel、SVG、PNG 导出。' : 'Canvas, property editing, undo/redo, save-as, and DDL/HTML/Excel/SVG/PNG export are available.' }}
+          {{ store.zh ? '支持原图画布、弹窗编辑、撤销重做、另存为，以及 DDL、HTML、Excel、SVG、PNG 导出。' : 'Canvas, dialog editing, undo/redo, save-as, and DDL/HTML/Excel/SVG/PNG export are available.' }}
         </p>
       </div>
     </main>
+
+    <AppDialog
+      v-if="activeDialog?.kind === 'tree'"
+      :title="store.zh ? '对象树（双击打开）' : 'Objects (double-click to open)'"
+      width="520px"
+      @close="activeDialog = null"
+    >
+      <ObjectTree class="app__tree" @open="openSelection" />
+      <template #footer>
+        <button class="button" type="button" @click="activeDialog = null">{{ store.zh ? '关闭' : 'Close' }}</button>
+      </template>
+    </AppDialog>
+
+    <AppDialog
+      v-else-if="activeDialog?.kind === 'details'"
+      :title="store.zh ? '对象详情' : 'Object details'"
+      width="1080px"
+      @close="activeDialog = null"
+    >
+      <DetailPanel />
+      <template #footer>
+        <button class="button" type="button" @click="activeDialog = null">{{ store.zh ? '关闭' : 'Close' }}</button>
+      </template>
+    </AppDialog>
+
+    <SettingsDialog
+      v-else-if="activeDialog?.kind === 'settings'"
+      @close="activeDialog = null"
+      @save="saveSettings"
+    />
+
+    <TableDialog
+      v-else-if="activeDialog?.kind === 'table' && editingTable"
+      :key="editingTable.id"
+      :table="editingTable"
+      :database="store.database"
+      @close="activeDialog = null"
+      @save="saveTable"
+    />
+
+    <ColumnDialog
+      v-else-if="activeDialog?.kind === 'column' && editingColumnDraft"
+      :key="`${activeDialog.ownerId}:${activeDialog.columnGroupId || 'table'}:${activeDialog.columnId}`"
+      :draft="editingColumnDraft"
+      :database="store.database"
+      :shared="Boolean(activeDialog.columnGroupId)"
+      @close="activeDialog = null"
+      @save="saveColumn"
+    />
   </div>
 </template>
 
@@ -147,26 +268,16 @@ function saveFile(): void {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 40%;
+  max-width: 32%;
 }
 
 .toolbar__spacer {
   flex: 1;
 }
 
-.toolbar__views {
-  display: flex;
-  gap: 4px;
-  flex: 0 0 auto;
-}
-
 .toolbar__dirty {
   color: var(--accent);
   font-weight: 700;
-}
-
-.hidden-input {
-  display: none;
 }
 
 .banner {
@@ -177,20 +288,15 @@ function saveFile(): void {
 }
 
 .workspace {
-  display: grid;
-  grid-template-columns: minmax(200px, 280px) 1fr;
   flex: 1;
   min-height: 0;
-}
-
-.workspace__left {
-  min-height: 0;
   overflow: hidden;
 }
 
-.workspace__right {
-  min-height: 0;
-  overflow: hidden;
+.app__tree {
+  height: min(65vh, 640px);
+  border: 1px solid var(--border);
+  border-radius: 5px;
 }
 
 .empty {
@@ -218,5 +324,15 @@ function saveFile(): void {
 .empty__card p {
   margin: 0;
   line-height: 1.6;
+}
+
+@media (max-width: 1100px) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
+  .toolbar__spacer {
+    display: none;
+  }
 }
 </style>

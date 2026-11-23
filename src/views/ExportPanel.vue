@@ -3,18 +3,21 @@
   文件保存统一交给 store，经宿主 fileTransfer.beginSave 完成。
 -->
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { dialectProfiles } from '../core/dialect/registry'
 import { useDiagramStore, type ExportFormat } from '../stores/diagram'
+import SearchableSelect from './SearchableSelect.vue'
 
 const emit = defineEmits<{
   close: []
 }>()
 
 const store = useDiagramStore()
-const database = ref(store.database || dialectProfiles[0].id)
+const selectedDatabases = ref<string[]>([])
+const databaseKeyword = ref('')
 const format = ref<ExportFormat>('ddl')
 const exporting = ref(false)
+const progress = ref('')
 const formats: { id: ExportFormat; extension: string; zh: string; en: string }[] = [
   { id: 'ddl', extension: '.sql', zh: 'DDL SQL', en: 'DDL SQL' },
   { id: 'html', extension: '.html', zh: 'HTML 模型报告', en: 'HTML model report' },
@@ -22,37 +25,93 @@ const formats: { id: ExportFormat; extension: string; zh: string; en: string }[]
   { id: 'svg', extension: '.svg', zh: 'SVG 矢量图', en: 'SVG vector image' },
   { id: 'png', extension: '.png', zh: 'PNG 位图（2 倍清晰度）', en: 'PNG image (2× scale)' },
 ]
+const formatOptions = computed(() => formats.map((item) => ({
+  value: item.id,
+  label: store.zh ? item.zh : item.en,
+})))
+const filteredDatabases = computed(() => {
+  const keyword = databaseKeyword.value.trim().toLocaleLowerCase()
+  return dialectProfiles.filter((profile) => profile.id.toLocaleLowerCase().includes(keyword))
+})
 
-/** 默认文件名与当前模型一致，仅替换扩展名 */
+/** 恢复上次选择；从未保存时默认选中模型数据库 */
+onMounted(async () => {
+  const remembered = await store.loadDdlDatabases()
+  const available = new Set(dialectProfiles.map((profile) => profile.id))
+  if (remembered !== null) {
+    selectedDatabases.value = [...new Set(remembered.filter((id) => available.has(id)))]
+    return
+  }
+  const fallback = available.has(store.database) ? store.database : dialectProfiles[0].id
+  selectedDatabases.value = [fallback]
+})
+
+/** 选择变化立即记忆，数组顺序就是后续导出顺序 */
+function rememberSelection(): void {
+  void store.rememberDdlDatabases([...selectedDatabases.value])
+}
+
+/** 切换单个数据库，后选中的数据库排在后面 */
+function toggleDatabase(id: string): void {
+  if (exporting.value) return
+  selectedDatabases.value = selectedDatabases.value.includes(id)
+    ? selectedDatabases.value.filter((item) => item !== id)
+    : [...selectedDatabases.value, id]
+  rememberSelection()
+}
+
+/** 按注册顺序全选所有数据库 */
+function selectAllDatabases(): void {
+  selectedDatabases.value = dialectProfiles.map((profile) => profile.id)
+  rememberSelection()
+}
+
+/** 允许清空，但导出时必须至少重新选择一项 */
+function clearDatabases(): void {
+  selectedDatabases.value = []
+  rememberSelection()
+}
+
+/** DDL 显示逐个另存的完整文件名，其他格式只替换扩展名 */
 const outputName = computed(() => {
+  const baseName = store.fileName.replace(/\.erm$/i, '') || 'diagram'
+  if (format.value === 'ddl') {
+    if (selectedDatabases.value.length === 0) return store.zh ? '请至少选择一个数据库' : 'Select at least one database'
+    return selectedDatabases.value.map((id) => `${baseName}.${id}.sql`).join(store.zh ? '、' : ', ')
+  }
   const extension = formats.find((item) => item.id === format.value)?.extension ?? ''
-  return `${store.fileName.replace(/\.erm$/i, '') || 'diagram'}${extension}`
+  return `${baseName}${extension}`
 })
 
 /** 按格式说明输出内容与本地渲染行为 */
 const hint = computed(() => {
   const zh: Record<ExportFormat, string> = {
-    ddl: '字段类型将按目标数据库自动转换；建表、索引、注释等开关沿用模型中的 DDL 导出设置。输出为 UTF-8 编码。',
+    ddl: '按勾选顺序逐个另存 UTF-8 SQL；取消或失败会停止后续文件。字段类型和 DDL 开关按目标数据库及模型设置处理。',
     html: '生成包含表、列、索引、关系、视图、序列和词典的单文件报告，样式内嵌，可离线打开。',
-    xlsx: '生成真实 Excel 工作簿，按表、列、索引、关系、视图、序列、词典和列分组拆分工作表。',
+    xlsx: '生成目录和每表一个工作表的真实 Excel 文件；关系、视图、序列、词典和列分组按需附加。',
     svg: '按模型原始坐标、尺寸、颜色和关系折点生成矢量图，不依赖当前缩放或选中状态。',
     png: '在本地将 SVG 以 2 倍尺寸栅格化为 PNG；字体由当前操作系统提供，不会上传模型数据。',
   }
   const en: Record<ExportFormat, string> = {
-    ddl: 'Column types are converted for the target database. DDL options from the model are preserved. Output is UTF-8.',
-    html: 'Creates a self-contained offline report with tables, columns, indexes, relations, views, sequences and dictionary entries.',
-    xlsx: 'Creates a real Excel workbook with separate sheets for tables, columns, indexes, relations, views, sequences, words and groups.',
+    ddl: 'Saves UTF-8 SQL files one by one in selection order. Cancelling or a failure stops the remaining files.',
+    html: 'Creates a self-contained offline report with tables, columns, indexes, relations, views, sequences, words and groups.',
+    xlsx: 'Creates a real Excel workbook with a directory, one sheet per table, and auxiliary sheets when data exists.',
     svg: 'Uses original model coordinates, dimensions, colors and relation bendpoints, independent of zoom and selection.',
     png: 'Rasterizes the SVG locally at 2× scale. System fonts are used and model data is never uploaded.',
   }
   return (store.zh ? zh : en)[format.value]
 })
 
-/** 导出当前格式；用户取消时保留面板，成功后关闭 */
+/** 导出当前格式；用户取消或失败时保留面板并显示进度，全部成功后关闭 */
 async function runExport(): Promise<void> {
   exporting.value = true
+  progress.value = ''
   try {
-    if (await store.exportFile(format.value, database.value)) emit('close')
+    const saved = format.value === 'ddl'
+      ? await store.exportDdlBatch([...selectedDatabases.value])
+      : await store.exportFile(format.value)
+    if (saved) emit('close')
+    else progress.value = store.error || store.status
   } finally {
     exporting.value = false
   }
@@ -60,7 +119,7 @@ async function runExport(): Promise<void> {
 </script>
 
 <template>
-  <div class="export-overlay" @click.self="emit('close')">
+  <div class="export-overlay" @click.self="!exporting && emit('close')">
     <section class="export-panel" role="dialog" aria-modal="true" :aria-label="store.zh ? '导出模型' : 'Export diagram'">
       <header class="export-panel__header">
         <h2>{{ store.zh ? '导出模型' : 'Export diagram' }}</h2>
@@ -72,21 +131,45 @@ async function runExport(): Promise<void> {
       <div class="export-panel__body">
         <label class="export-field">
           <span>{{ store.zh ? '导出格式' : 'Format' }}</span>
-          <select v-model="format" class="input" :disabled="exporting">
-            <option v-for="item in formats" :key="item.id" :value="item.id">
-              {{ store.zh ? item.zh : item.en }}
-            </option>
-          </select>
+          <SearchableSelect v-model="format" :options="formatOptions" :disabled="exporting" />
         </label>
 
-        <label v-if="format === 'ddl'" class="export-field">
-          <span>{{ store.zh ? '目标数据库' : 'Target database' }}</span>
-          <select v-model="database" class="input" :disabled="exporting">
-            <option v-for="profile in dialectProfiles" :key="profile.id" :value="profile.id">
-              {{ profile.id }}
-            </option>
-          </select>
-        </label>
+        <div v-if="format === 'ddl'" class="export-field">
+          <span>{{ store.zh ? '目标数据库（可多选，按勾选顺序导出）' : 'Target databases (exported in selection order)' }}</span>
+          <input
+            v-model="databaseKeyword"
+            class="input"
+            type="search"
+            :disabled="exporting"
+            :placeholder="store.zh ? '输入以过滤数据库' : 'Type to filter databases'"
+          />
+          <div class="export-panel__database-actions">
+            <button class="button" type="button" :disabled="exporting" @click="selectAllDatabases">
+              {{ store.zh ? '全选' : 'Select all' }}
+            </button>
+            <button class="button" type="button" :disabled="exporting" @click="clearDatabases">
+              {{ store.zh ? '清空' : 'Clear' }}
+            </button>
+            <span class="muted">{{ store.zh ? `已选 ${selectedDatabases.length} 项` : `${selectedDatabases.length} selected` }}</span>
+          </div>
+          <div class="export-panel__databases" role="group" :aria-label="store.zh ? '目标数据库' : 'Target databases'">
+            <label v-for="profile in filteredDatabases" :key="profile.id" class="export-panel__database">
+              <input
+                type="checkbox"
+                :checked="selectedDatabases.includes(profile.id)"
+                :disabled="exporting"
+                @change="toggleDatabase(profile.id)"
+              />
+              <span>{{ profile.id }}</span>
+              <span v-if="selectedDatabases.includes(profile.id)" class="muted">
+                #{{ selectedDatabases.indexOf(profile.id) + 1 }}
+              </span>
+            </label>
+            <div v-if="filteredDatabases.length === 0" class="muted export-panel__empty">
+              {{ store.zh ? '没有匹配的数据库' : 'No matching databases' }}
+            </div>
+          </div>
+        </div>
 
         <div class="export-field">
           <span>{{ store.zh ? '输出文件' : 'Output file' }}</span>
@@ -94,10 +177,18 @@ async function runExport(): Promise<void> {
         </div>
 
         <p class="muted export-panel__hint">{{ hint }}</p>
+        <p v-if="progress" class="export-panel__progress" :class="{ 'export-panel__progress--error': store.error }" role="status">
+          {{ progress }}
+        </p>
       </div>
 
       <footer class="export-panel__footer">
-        <button class="button button--primary" type="button" :disabled="exporting" @click="runExport">
+        <button
+          class="button button--primary"
+          type="button"
+          :disabled="exporting || (format === 'ddl' && selectedDatabases.length === 0)"
+          @click="runExport"
+        >
           {{ exporting ? (store.zh ? '导出中…' : 'Exporting…') : (store.zh ? '导出文件' : 'Export file') }}
         </button>
       </footer>
@@ -118,7 +209,9 @@ async function runExport(): Promise<void> {
 }
 
 .export-panel {
-  width: min(460px, 100%);
+  width: min(540px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
@@ -156,19 +249,78 @@ async function runExport(): Promise<void> {
   gap: 6px;
 }
 
+.export-panel__database-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.export-panel__databases {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-height: 210px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+.export-panel__database {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.export-panel__database:hover {
+  background: var(--hover);
+}
+
+.export-panel__database span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.export-panel__empty {
+  grid-column: 1 / -1;
+  padding: 12px;
+  text-align: center;
+}
+
 .export-panel__filename {
   overflow-wrap: anywhere;
   font-family: var(--mono);
 }
 
-.export-panel__hint {
+.export-panel__hint,
+.export-panel__progress {
   margin: 0;
   font-size: 12px;
   line-height: 1.6;
 }
 
+.export-panel__progress {
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--hover);
+}
+
+.export-panel__progress--error {
+  color: var(--danger, #b42318);
+}
+
 .export-panel__footer {
   justify-content: flex-end;
   border-top: 1px solid var(--border);
+}
+
+@media (max-width: 520px) {
+  .export-panel__databases {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

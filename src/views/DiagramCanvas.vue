@@ -24,32 +24,40 @@ import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
 
+const emit = defineEmits<{
+  editTable: [tableId: string]
+  editColumn: [target: { ownerId: string; columnId: string; columnGroupId?: string }]
+  openSettings: []
+}>()
+
 const store = useDiagramStore()
 const nodes = shallowRef<Node<CanvasNodeData>[]>([])
 const layoutBusy = shallowRef(false)
 const layoutError = shallowRef('')
 
 /** 按 contents 中的表、视图、备注顺序生成画布条目 */
-function canvasItems(model: DiagramModel): { item: CanvasItem; kind: 'table' | 'view' | 'note'; index: number }[] {
+function canvasItems(model: DiagramModel): { item: CanvasItem; kind: 'table' | 'view' | 'note' }[] {
   return [
-    ...model.tables.map((item, index) => ({ item, kind: 'table' as const, index })),
-    ...model.views.map((item, index) => ({ item, kind: 'view' as const, index })),
-    ...model.notes.map((item, index) => ({ item, kind: 'note' as const, index })),
+    ...model.tables.map((item) => ({ item, kind: 'table' as const })),
+    ...model.views.map((item) => ({ item, kind: 'view' as const })),
+    ...model.notes.map((item) => ({ item, kind: 'note' as const })),
   ]
 }
 
-/** 原文件尺寸有效时原样使用；缺失尺寸仅作为异常文件的显示兜底 */
+/** 保留原图尺寸，同时确保所有字段行不会被原始高度裁剪 */
 function dimensionsOf(item: CanvasItem): { width: number; height: number } {
-  const defaultHeight = item.kind === 'note' ? 80 : Math.max(52, 36 + item.columns.length * 17)
+  const contentHeight = item.kind === 'note' ? 80 : Math.max(75, 48 + item.columns.length * 27)
   return {
     width: item.width > 0 ? item.width : item.kind === 'note' ? 180 : 240,
-    height: item.height > 0 ? item.height : defaultHeight,
+    height: item.kind === 'note'
+      ? (item.height > 0 ? item.height : contentHeight)
+      : Math.max(item.height, contentHeight),
   }
 }
 
 /** 将领域模型转换为 Vue Flow 节点，position 直接对应 .erm 的 x/y */
 function createNodes(model: DiagramModel): Node<CanvasNodeData>[] {
-  return canvasItems(model).map(({ item, kind, index }) => {
+  return canvasItems(model).map(({ item, kind }) => {
     const dimensions = dimensionsOf(item)
     return {
       id: item.id,
@@ -57,7 +65,7 @@ function createNodes(model: DiagramModel): Node<CanvasNodeData>[] {
       position: { x: item.x, y: item.y },
       width: dimensions.width,
       height: dimensions.height,
-      data: { item, kind, index },
+      data: { item, kind },
       connectable: false,
       deletable: false,
       ariaLabel: item.kind === 'note' ? item.text : `${item.physicalName} ${item.logicalName}`,
@@ -79,7 +87,7 @@ function sideBetween(source: CanvasItem, target: CanvasItem): { source: Side; ta
   return dy >= 0 ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
 }
 
-/** 关系从子表（外键侧）指向父表；折点数据由自定义边读取 */
+/** 关系从父表（被引用侧）指向子表（外键侧）；折点数据由自定义边读取 */
 const edges = computed<Edge<RelationEdgeData>[]>(() => {
   const model = store.model
   if (!model) return []
@@ -106,6 +114,15 @@ const edges = computed<Edge<RelationEdgeData>[]>(() => {
   return result
 })
 
+const {
+  fitBounds,
+  setViewport,
+  onNodeDragStop,
+  onNodeClick,
+  onEdgeClick,
+  onPaneClick,
+} = useVueFlow()
+
 watch(
   () => store.model,
   (model) => {
@@ -114,15 +131,14 @@ watch(
   { immediate: true },
 )
 
-// 打开另一份文件时重新适配整张图；节点拖动不会触发该操作
+// 每份文件都从 100% 开始；适配整图只由用户显式触发
 watch(
   () => store.fileName,
   async () => {
-    await fitEntireDiagram()
+    await nextTick()
+    await setViewport({ x: 0, y: 0, zoom: 1 })
   },
 )
-
-const { fitBounds, onNodeDragStop, onNodeClick, onEdgeClick, onPaneClick } = useVueFlow()
 
 /** 直接按模型几何信息适配整图，不依赖节点 ResizeObserver 的完成时机 */
 async function fitEntireDiagram(duration = 0): Promise<void> {
@@ -154,15 +170,24 @@ onNodeDragStop(({ nodes: draggedNodes }) => {
 
 onNodeClick(({ node }) => {
   const data = node.data as CanvasNodeData
-  store.select(data.kind, data.index)
+  store.select({ kind: data.kind, id: data.item.id })
 })
 
 onEdgeClick(({ edge }) => {
-  const index = store.model?.relations.findIndex((relation) => relation.id === edge.id) ?? -1
-  if (index >= 0) store.select('relation', index)
+  if (store.model?.relations.some((relation) => relation.id === edge.id)) {
+    store.select({ kind: 'relation', id: edge.id })
+  }
 })
 
-onPaneClick(() => store.select('diagram', 0))
+onPaneClick(() => store.select({ kind: 'diagram' }))
+
+/** 只响应空白画布双击，节点、关系、工具面板的双击不进入设置 */
+function handleCanvasDoubleClick(event: MouseEvent): void {
+  const target = event.target as HTMLElement | null
+  if (!target?.closest('.vue-flow')) return
+  if (target.closest('.vue-flow__node, .vue-flow__edge, .vue-flow__panel, .vue-flow__controls')) return
+  emit('openSettings')
+}
 
 /** 在 Worker 中执行 ELK，并一次性回写全部节点坐标 */
 async function autoLayout(): Promise<void> {
@@ -212,14 +237,14 @@ async function autoLayout(): Promise<void> {
 </script>
 
 <template>
-  <div class="diagram-canvas">
+  <div class="diagram-canvas" @dblclick.capture="handleCanvasDoubleClick">
     <VueFlow
       v-model:nodes="nodes"
       :edges="edges"
       :min-zoom="0.05"
       :max-zoom="2.5"
-      :fit-view-on-init="true"
-      :fit-view-on-init-options="{ padding: 0.06, maxZoom: 1 }"
+      :default-viewport="{ x: 0, y: 0, zoom: 1 }"
+      :zoom-on-double-click="false"
       :only-render-visible-elements="true"
       :nodes-connectable="false"
       :edges-updatable="false"
@@ -232,16 +257,24 @@ async function autoLayout(): Promise<void> {
         <button class="button" type="button" :disabled="layoutBusy" @click="autoLayout">
           {{ layoutBusy ? (store.zh ? '布局中…' : 'Laying out…') : (store.zh ? '自动布局' : 'Auto layout') }}
         </button>
+        <button class="button" type="button" @click="fitEntireDiagram(200)">
+          {{ store.zh ? '适应整图' : 'Fit diagram' }}
+        </button>
+        <button class="button" type="button" @click="setViewport({ x: 0, y: 0, zoom: 1 })">100%</button>
         <span class="muted">
           {{ store.model?.tables.length ?? 0 }} {{ store.zh ? '表' : 'tables' }} ·
           {{ store.model?.relations.length ?? 0 }} {{ store.zh ? '关系' : 'relations' }}
         </span>
       </Panel>
       <Panel position="bottom-right" class="diagram-canvas__hint muted">
-        {{ store.zh ? '拖动节点调整坐标 · 滚轮缩放 · 另存为写回 .erm' : 'Drag nodes · Scroll to zoom · Save as .erm' }}
+        {{ store.zh ? '双击表或字段编辑 · 双击空白设置 · 滚轮缩放' : 'Double-click tables/columns to edit · Double-click canvas for settings' }}
       </Panel>
       <template #node-diagram="nodeProps">
-        <DiagramNode v-bind="nodeProps" />
+        <DiagramNode
+          v-bind="nodeProps"
+          @edit-table="emit('editTable', $event)"
+          @edit-column="emit('editColumn', $event)"
+        />
       </template>
       <template #edge-relation="edgeProps">
         <RelationEdge v-bind="edgeProps" />

@@ -1,32 +1,36 @@
 <!--
   左侧对象树：表、视图、词典、序列、注释、关系。
-  支持按物理名/逻辑名搜索，点击后在右侧显示详情。
+  支持按物理名/逻辑名搜索，单击选中，双击在弹窗中编辑。
 -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useDiagramStore, type SelectionKind } from '../stores/diagram'
+import { useDiagramStore, type ObjectSelectionKind, type Selection } from '../stores/diagram'
+
+const emit = defineEmits<{
+  open: [selection: Selection]
+}>()
 
 const store = useDiagramStore()
 
-/** 树条目：保存原始下标，搜索过滤后仍能定位到模型对象 */
+/** 树条目保存稳定 id，搜索过滤和增删后仍能定位原对象 */
 interface TreeEntry {
-  index: number
+  id: string
   primary: string
   secondary: string
 }
 
 /** 树分组 */
 interface TreeSection {
-  kind: SelectionKind
+  kind: ObjectSelectionKind
   label: string
   entries: TreeEntry[]
   total: number
 }
 
 /** 把带物理名/逻辑名的对象转换为树条目 */
-function toEntry(item: { physicalName: string; logicalName: string }, index: number): TreeEntry {
+function toEntry(item: { id: string; physicalName: string; logicalName: string }): TreeEntry {
   return {
-    index,
+    id: item.id,
     primary: item.logicalName || item.physicalName || '(未命名)',
     secondary: item.logicalName && item.physicalName ? item.physicalName : '',
   }
@@ -40,26 +44,26 @@ const groups = computed<TreeSection[]>(() => {
     {
       kind: 'table',
       label: store.zh ? '表' : 'Tables',
-      entries: store.filteredTables.map((item) => toEntry(item, model.tables.indexOf(item))),
+      entries: store.filteredTables.map(toEntry),
       total: model.tables.length,
     },
     {
       kind: 'view',
       label: store.zh ? '视图' : 'Views',
-      entries: store.filteredViews.map((item) => toEntry(item, model.views.indexOf(item))),
+      entries: store.filteredViews.map(toEntry),
       total: model.views.length,
     },
     {
       kind: 'word',
       label: store.zh ? '词典' : 'Words',
-      entries: store.filteredWords.map((item) => toEntry(item, model.words.indexOf(item))),
+      entries: store.filteredWords.map(toEntry),
       total: model.words.length,
     },
     {
       kind: 'columnGroup',
       label: store.zh ? '列分组' : 'Column groups',
-      entries: model.columnGroups.map((item, index) => ({
-        index,
+      entries: model.columnGroups.map((item) => ({
+        id: item.id,
         primary: item.groupName || '(未命名)',
         secondary: store.zh ? `${item.columns.length} 个共享列` : `${item.columns.length} shared columns`,
       })),
@@ -68,13 +72,13 @@ const groups = computed<TreeSection[]>(() => {
     {
       kind: 'sequence',
       label: store.zh ? '序列' : 'Sequences',
-      entries: model.sequences.map((item, index) => ({ index, primary: item.name || '(未命名)', secondary: item.schema })),
+      entries: model.sequences.map((item) => ({ id: item.id, primary: item.name || '(未命名)', secondary: item.schema })),
       total: model.sequences.length,
     },
     {
       kind: 'note',
       label: store.zh ? '注释' : 'Notes',
-      entries: model.notes.map((item, index) => ({ index, primary: item.text.split('\n')[0] || '(空注释)', secondary: '' })),
+      entries: model.notes.map((item) => ({ id: item.id, primary: item.text.split('\n')[0] || '(空注释)', secondary: '' })),
       total: model.notes.length,
     },
   ]
@@ -82,8 +86,8 @@ const groups = computed<TreeSection[]>(() => {
 })
 
 /** 判断是否为当前选中项 */
-function isActive(kind: SelectionKind, index: number): boolean {
-  return store.selection.kind === kind && store.selection.index === index
+function isActive(kind: ObjectSelectionKind, id: string): boolean {
+  return store.selection.kind === kind && store.selection.id === id
 }
 </script>
 
@@ -105,12 +109,13 @@ function isActive(kind: SelectionKind, index: number): boolean {
           <span class="muted">{{ group.entries.length }} / {{ group.total }}</span>
         </header>
         <ul>
-          <li v-for="entry in group.entries" :key="entry.index">
+          <li v-for="entry in group.entries" :key="entry.id">
             <button
               class="tree__item"
-              :class="{ 'tree__item--active': isActive(group.kind, entry.index) }"
+              :class="{ 'tree__item--active': isActive(group.kind, entry.id) }"
               type="button"
-              @click="store.select(group.kind, entry.index)"
+              @click="store.select({ kind: group.kind, id: entry.id })"
+              @dblclick="emit('open', { kind: group.kind, id: entry.id })"
             >
               <span class="tree__name" :title="entry.secondary">{{ entry.primary }}</span>
               <span v-if="entry.secondary" class="tree__sub">{{ entry.secondary }}</span>
@@ -125,12 +130,13 @@ function isActive(kind: SelectionKind, index: number): boolean {
           <span class="muted">{{ store.model.relations.length }}</span>
         </header>
         <ul>
-          <li v-for="(relation, index) in store.model.relations" :key="relation.id">
+          <li v-for="relation in store.model.relations" :key="relation.id">
             <button
               class="tree__item"
-              :class="{ 'tree__item--active': isActive('relation', index) }"
+              :class="{ 'tree__item--active': isActive('relation', relation.id) }"
               type="button"
-              @click="store.select('relation', index)"
+              @click="store.select({ kind: 'relation', id: relation.id })"
+              @dblclick="emit('open', { kind: 'relation', id: relation.id })"
             >
               <span class="tree__name">{{ relation.name || `${relation.sourceTable} → ${relation.targetTable}` }}</span>
             </button>

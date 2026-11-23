@@ -8,8 +8,6 @@ export type CanvasItem = TableModel | ViewModel | NoteModel
 export interface CanvasNodeData extends Record<string, unknown> {
   item: CanvasItem
   kind: 'table' | 'view' | 'note'
-  /** 在对应模型集合中的下标，用于同步属性面板选择集 */
-  index: number
 }
 
 /** 自定义关系边数据 */

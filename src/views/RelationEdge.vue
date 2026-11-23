@@ -70,11 +70,11 @@ const edgeStyle = computed(() => ({
     :label-show-bg="Boolean(data.relation.name)"
     :label-bg-style="{ fill: 'var(--bg)' }"
   />
-  <text v-if="data.relation.childCardinality" class="relation-edge__cardinality" :x="sourceX" :y="sourceY - 8">
-    {{ data.relation.childCardinality }}
-  </text>
-  <text v-if="data.relation.parentCardinality" class="relation-edge__cardinality" :x="targetX" :y="targetY - 8">
+  <text v-if="data.relation.parentCardinality" class="relation-edge__cardinality" :x="sourceX" :y="sourceY - 8">
     {{ data.relation.parentCardinality }}
+  </text>
+  <text v-if="data.relation.childCardinality" class="relation-edge__cardinality" :x="targetX" :y="targetY - 8">
+    {{ data.relation.childCardinality }}
   </text>
 </template>
 

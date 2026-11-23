@@ -7,6 +7,7 @@ import { computed, shallowRef, watch } from 'vue'
 import { useDiagramStore } from '../stores/diagram'
 import { child, childText, type XmlElement } from '../core/xml/types'
 import PropertyEditor from './PropertyEditor.vue'
+import SearchableSelect from './SearchableSelect.vue'
 import type {
   ColumnGroupModel,
   ColumnModel,
@@ -125,38 +126,45 @@ const groupFields = [field('group_name', '分组名称', 'Group name')]
 
 /** 当前选中的表 */
 const table = computed<TableModel | null>(() => {
-  if (store.selection.kind !== 'table') return null
-  return store.model?.tables[store.selection.index] ?? null
+  const selection = store.selection
+  if (selection.kind !== 'table') return null
+  return store.model?.tables.find((item) => item.id === selection.id) ?? null
 })
 /** 当前选中的视图 */
 const view = computed<ViewModel | null>(() => {
-  if (store.selection.kind !== 'view') return null
-  return store.model?.views[store.selection.index] ?? null
+  const selection = store.selection
+  if (selection.kind !== 'view') return null
+  return store.model?.views.find((item) => item.id === selection.id) ?? null
 })
 /** 当前选中的词典 */
 const word = computed<WordModel | null>(() => {
-  if (store.selection.kind !== 'word') return null
-  return store.model?.words[store.selection.index] ?? null
+  const selection = store.selection
+  if (selection.kind !== 'word') return null
+  return store.model?.words.find((item) => item.id === selection.id) ?? null
 })
 /** 当前选中的关系 */
 const relation = computed<RelationModel | null>(() => {
-  if (store.selection.kind !== 'relation') return null
-  return store.model?.relations[store.selection.index] ?? null
+  const selection = store.selection
+  if (selection.kind !== 'relation') return null
+  return store.model?.relations.find((item) => item.id === selection.id) ?? null
 })
 /** 当前选中的序列 */
 const sequence = computed<SequenceModel | null>(() => {
-  if (store.selection.kind !== 'sequence') return null
-  return store.model?.sequences[store.selection.index] ?? null
+  const selection = store.selection
+  if (selection.kind !== 'sequence') return null
+  return store.model?.sequences.find((item) => item.id === selection.id) ?? null
 })
 /** 当前选中的注释 */
 const note = computed<NoteModel | null>(() => {
-  if (store.selection.kind !== 'note') return null
-  return store.model?.notes[store.selection.index] ?? null
+  const selection = store.selection
+  if (selection.kind !== 'note') return null
+  return store.model?.notes.find((item) => item.id === selection.id) ?? null
 })
 /** 当前选中的全局列分组 */
 const columnGroup = computed<ColumnGroupModel | null>(() => {
-  if (store.selection.kind !== 'columnGroup') return null
-  return store.model?.columnGroups[store.selection.index] ?? null
+  const selection = store.selection
+  if (selection.kind !== 'columnGroup') return null
+  return store.model?.columnGroups.find((item) => item.id === selection.id) ?? null
 })
 
 /** 当前可编辑列集合，表、视图和列分组共用同一编辑器 */
@@ -211,7 +219,7 @@ const disabledColumnFields = computed(() => {
 
 /** 关系业务字段，引用列选项来自父表 */
 const relationFields = computed<Field[]>(() => {
-  const target = store.model?.tables.find((item) => item.id === relation.value?.targetTableId)
+  const target = store.model?.tables.find((item) => item.id === relation.value?.sourceTableId)
   return [
     field('name', '名称', 'Name'),
     field('child_cardinality', '子表基数', 'Child cardinality'),
@@ -242,8 +250,8 @@ const outgoingRelations = computed(() => {
   return store.model.relations.filter((item) => item.sourceTable === table.value?.physicalName)
 })
 
-/** 切换对象时清理嵌套编辑器，避免把旧下标用于新对象 */
-watch(() => [store.selection.kind, store.selection.index], () => {
+/** 切换对象时清理嵌套编辑器，避免把旧字段选择用于新对象 */
+watch(() => store.selection, () => {
   selectedColumnId.value = ''
   selectedIndexPosition.value = -1
 })
@@ -380,8 +388,8 @@ function yesNo(value: boolean): string {
     <template v-else-if="relation">
       <h2 class="detail__title">{{ relation.name || (store.zh ? '关系' : 'Relation') }}</h2>
       <dl class="props">
-        <div><dt>{{ store.zh ? '子表（外键侧）' : 'Child' }}</dt><dd class="mono">{{ relation.sourceTable }}</dd></div>
-        <div><dt>{{ store.zh ? '父表（被引用）' : 'Parent' }}</dt><dd class="mono">{{ relation.targetTable }}</dd></div>
+        <div><dt>{{ store.zh ? '父表（被引用）' : 'Parent' }}</dt><dd class="mono">{{ relation.sourceTable }}</dd></div>
+        <div><dt>{{ store.zh ? '子表（外键侧）' : 'Child' }}</dt><dd class="mono">{{ relation.targetTable }}</dd></div>
       </dl>
       <PropertyEditor :element="relation.source" :fields="relationFields" @update="store.editElement" />
       <h3 class="detail__subtitle">{{ store.zh ? '连接点与颜色' : 'Endpoints and color' }}</h3>
@@ -414,10 +422,12 @@ function yesNo(value: boolean): string {
     <!-- 视图和全局分组通过下拉框选择列；表可直接点击网格 -->
     <section v-if="(view || columnGroup) && currentColumns.length" class="nested-editor">
       <h3 class="detail__subtitle">{{ store.zh ? '选择列编辑' : 'Select a column to edit' }}</h3>
-      <select v-model="selectedColumnId" class="input column-picker">
-        <option value="">{{ store.zh ? '请选择列' : 'Select a column' }}</option>
-        <option v-for="column in currentColumns" :key="column.id" :value="column.id">{{ column.physicalName }} / {{ column.logicalName }}</option>
-      </select>
+      <SearchableSelect
+        v-model="selectedColumnId"
+        class="column-picker"
+        :options="currentColumns.map((column) => ({ value: column.id, label: `${column.physicalName} / ${column.logicalName}` }))"
+        :placeholder="store.zh ? '输入名称搜索字段' : 'Search columns'"
+      />
     </section>
 
     <!-- 嵌套列属性编辑器 -->
