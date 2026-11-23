@@ -39,15 +39,22 @@ export interface NodeGeomOptions {
 }
 
 /** 有 columns 属性的节点类型（TableModel / ViewModel） */
-type NodeWithColumns = { columns: unknown[] }
+type NodeWithColumns = { columns: { logicalName?: string; physicalName?: string; type?: string }[] }
+
+/** 文本宽度估算：CJK 字符按全宽，ASCII 按给定字宽。与渲染端 tableMinWidth 保持一致。 */
+function textWidth(text: string, ascii: number, cjk: number): number {
+  let w = 0
+  for (const ch of text) w += ch.charCodeAt(0) > 255 ? cjk : ascii
+  return w
+}
 
 /**
- * 纯函数版本的节点尺寸估算。
+ * 纯函数版本的节点尺寸估算（与 DiagramCanvas.dimensionsOf 公式一致）。
  *
  * 策略：
  *  - table / view：忽略模型 width/height，完全按内容自适应
- *    （字段数 × 22 + groupHeaders × 22 + header 33 + padding，
- *      宽度 = flags 48 + 逻辑名 48 + " / " 24 + 最长物理名*6 + type 72 + padding 16）
+ *    高度 = max(62, 33 + 字段数×22 + group 头×22)
+ *    宽度 = 整行最长内容（逻辑名 + 物理名 + 类型都完整显示，不出现省略号）
  *  - note：保留模型 width/height（允许手动 resize）
  */
 export function nodeGeomOf(
@@ -62,16 +69,19 @@ export function nodeGeomOf(
     return { id, x: model.x, y: model.y, width, height }
   }
   // table / view：纯内容驱动
-  const colCount = (model as NodeWithColumns).columns.length
+  const columns = (model as NodeWithColumns).columns
   const groupHeaders = tableEntryRefs(model as TableModel).filter((e) => e.kind === 'group').length
-  const height = Math.max(62, 33 + colCount * 22 + groupHeaders * 22)
-  let maxPhysical = 6
-  for (const col of (model as NodeWithColumns).columns) {
-    const pn = (col as { physicalName?: string }).physicalName ?? ''
-    if (pn.length > maxPhysical) maxPhysical = pn.length
+  const height = Math.max(62, 33 + columns.length * 22 + groupHeaders * 22)
+  let maxRow = 240
+  for (const col of columns) {
+    const logical = col.logicalName || col.physicalName || ''
+    const physical = col.logicalName && col.physicalName ? ` / ${col.physicalName}` : ''
+    const namesW = textWidth(logical, 7, 12) + textWidth(physical, 6, 6)
+    const typeW = col.type ? 12 + textWidth(col.type, 6, 6) : 0
+    const row = 3 + 12 + 48 + 4 + namesW + 4 + typeW
+    if (row > maxRow) maxRow = row
   }
-  const width = 48 + 48 + 24 + maxPhysical * 6 + 72 + 16
-  return { id, x: model.x, y: model.y, width, height }
+  return { id, x: model.x, y: model.y, width: Math.ceil(maxRow), height }
 }
 
 /** 从 DiagramModel 提取节点几何信息（使用与渲染一致的尺寸估算） */

@@ -594,18 +594,16 @@ onBeforeUnmount(cleanupDragListeners)
 
 .diagram-node__names {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   align-items: baseline;
-  min-width: 0;
-  overflow: hidden;
   line-height: 1.15;
   white-space: nowrap;
 }
 
 .diagram-node__column-name {
-  overflow: hidden;
+  flex: 0 0 auto;
   font-weight: 500;
-  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .diagram-node__column-physical {
@@ -613,17 +611,17 @@ onBeforeUnmount(cleanupDragListeners)
   color: var(--muted);
   font-family: var(--mono);
   font-size: 9px;
+  white-space: nowrap;
 }
 
 .diagram-node__column-type {
-  flex: 0 1 auto;
-  max-width: 38%;
+  flex: 0 0 auto;
   margin-left: auto;
-  overflow: hidden;
+  padding-left: 12px;
   color: var(--muted);
   font-family: var(--mono);
   font-size: 9px;
-  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .diagram-node__empty {

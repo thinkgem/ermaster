@@ -70,16 +70,31 @@ function canvasItems(model: DiagramModel): { item: CanvasItem; kind: 'table' | '
   ]
 }
 
-/** 估算表节点的最小宽度（按最长物理名算）。
- *  flags 区约 48px，逻辑名 48px，" / " 24px，type 区约 72px，padding 16px。
- *  物理名 9px mono 字体按 6px/字符估算。 */
+/** 文本宽度估算：CJK 字符按全宽，ASCII 按给定字宽。 */
+function textWidth(text: string, ascii: number, cjk: number): number {
+  let w = 0
+  for (const ch of text) w += ch.charCodeAt(0) > 255 ? cjk : ascii
+  return w
+}
+
+/**
+ * 估算表节点的最小宽度：按"整行最长内容"计算，
+ * 保证逻辑名、物理名、字段类型都完整显示、不出现省略号。
+ * 行结构：border(3) + padding(12) + flags(48) + gap(4) + names + gap(4) + type(含 paddingLeft 12)。
+ * 逻辑名为正文字体（中文按 12px、ASCII 按 7px），物理名/类型为 9px mono（按 6px/字符）。
+ */
 function tableMinWidth(item: CanvasItem): number {
-  const cols = (item as { columns?: { physicalName?: string }[] }).columns ?? []
-  let maxPhysical = 6 // 保底 6 字符
+  const cols = (item as { columns?: { logicalName?: string; physicalName?: string; type?: string }[] }).columns ?? []
+  let maxRow = 240 // 空表保底宽度
   for (const col of cols) {
-    if ((col.physicalName ?? '').length > maxPhysical) maxPhysical = col.physicalName!.length
+    const logical = col.logicalName || col.physicalName || ''
+    const physical = col.logicalName && col.physicalName ? ` / ${col.physicalName}` : ''
+    const namesW = textWidth(logical, 7, 12) + textWidth(physical, 6, 6)
+    const typeW = col.type ? 12 + textWidth(col.type, 6, 6) : 0
+    const row = 3 + 12 + 48 + 4 + namesW + 4 + typeW
+    if (row > maxRow) maxRow = row
   }
-  return 48 + 48 + 24 + maxPhysical * 6 + 72 + 16
+  return Math.ceil(maxRow)
 }
 
 /**
