@@ -210,13 +210,13 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleHistoryShortcut)
 })
 
-/** Cmd/Ctrl+Z 撤销，Shift+Cmd/Ctrl+Z 或 Ctrl+Y 重做；Cmd/Ctrl+D 复制选中节点 */
+/** Cmd/Ctrl+Z 撤销，Shift+Cmd/Ctrl+Z 或 Ctrl+Y 重做；Cmd/Ctrl+D 复制选中节点；
+ * 其他组合键（A/C/V/S/F 等）一律放行让浏览器原生处理 */
 function handleHistoryShortcut(event: KeyboardEvent): void {
   if (!store.model || (!event.metaKey && !event.ctrlKey) || event.altKey) return
   const key = event.key.toLowerCase()
-  // 在输入框里不拦截，让浏览器正常处理
-  const tag = (event.target as HTMLElement)?.tagName
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+  if (key !== 'z' && key !== 'y' && key !== 'd') return
+  // 在输入框/下拉里也拦截这三个组合键，防止浏览器打开另存为/书签栏等
   event.preventDefault()
   if (key === 'y' || (key === 'z' && event.shiftKey)) store.redo()
   else if (key === 'z') store.undo()
