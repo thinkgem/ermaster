@@ -40,6 +40,9 @@ const open = shallowRef(false)
 const query = shallowRef('')
 const activeIndex = shallowRef(0)
 
+/** 选中后暂时屏蔽 openList，防止 click 冒泡到 input 或浏览器 focus 把下拉再次打开 */
+let suppressOpenUntil = 0
+
 const selected = computed(() => props.options.find((option) => option.value === model.value))
 const displayValue = computed(() => open.value ? query.value : selected.value?.label ?? '')
 const filteredOptions = computed(() => {
@@ -50,24 +53,27 @@ const filteredOptions = computed(() => {
   )
 })
 
-/** 打开列表并全选已有文本，便于直接输入新关键词 */
+/** 打开列表并全选已有文本，便于直接输入新关键词；choose 后的短暂时间内屏蔽 */
 function openList(): void {
   if (props.disabled) return
+  // 选中 option 后的 400ms 内忽略任何 focus/click 触发，防止 click 冒泡到 input 把下拉再次打开
+  if (Date.now() < suppressOpenUntil) return
   open.value = true
   query.value = ''
   activeIndex.value = Math.max(0, filteredOptions.value.findIndex((option) => option.value === model.value))
 }
 
-/** 选中选项后立即收起列表并移出焦点；setTimeout 确保 Vue 的 open=false 先渲染，再脱离焦点避免回展开 */
+/** 选中选项后立即收起列表并移出焦点 */
 function choose(value: string): void {
   const option = props.options.find((item) => item.value === value)
   if (!option || option.disabled) return
   model.value = value
-  open.value = false
   query.value = ''
   emit('change', value)
-  // 用 setTimeout 把 blur 推迟到下一个事件循环，避免 Vue 响应式更新与原生焦点事件竞争
-  setTimeout(() => input.value?.blur(), 0)
+  // 先设置屏蔽标记，再关闭下拉——避免 open=false 卸载菜单时 click 冒泡到 input 触发 openList
+  suppressOpenUntil = Date.now() + 400
+  open.value = false
+  input.value?.blur()
 }
 
 /** 支持上下方向键、Enter、Esc 和快速定位 */
