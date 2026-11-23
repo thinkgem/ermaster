@@ -467,7 +467,10 @@ function save(): void {
       <fieldset v-for="(index, indexPosition) in draft.indexes" :key="index.origin >= 0 ? `idx-${index.origin}` : `new-${indexPosition}`" class="table-dialog__card">
         <div class="table-dialog__index-header">
           <button class="table-dialog__index-toggle" type="button" :aria-expanded="isIndexExpanded(index, indexPosition)" @click="toggleIndexCard(index, indexPosition)">
-            <span class="table-dialog__caret">{{ isIndexExpanded(index, indexPosition) ? '▾' : '▸' }}</span>
+            <!-- 用矢量箭头代替字符，避免字体字形偏小、变形和基线偏移 -->
+            <span class="table-dialog__caret" :class="{ 'table-dialog__caret--open': isIndexExpanded(index, indexPosition) }" aria-hidden="true">
+              <svg viewBox="0 0 12 12"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </span>
             <strong class="mono">{{ index.name || (store.zh ? '（未命名索引）' : '(unnamed index)') }}</strong>
             <span class="muted">{{ index.columns.length }} {{ store.zh ? '列' : 'cols' }}</span>
           </button>
@@ -702,19 +705,29 @@ function save(): void {
   background: transparent;
   color: var(--text);
   font: inherit;
+  line-height: 1;
   cursor: pointer;
 }
 
-/* 折叠箭头：固定盒子保证与文字垂直居中对齐 */
+/* 折叠箭头：矢量绘制，固定盒子保证与文字垂直居中 */
 .table-dialog__caret {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   color: var(--muted);
-  font-size: 16px;
-  line-height: 1;
+  transition: transform 0.15s ease;
+}
+
+.table-dialog__caret svg {
+  width: 13px;
+  height: 13px;
+}
+
+.table-dialog__caret--open {
+  transform: rotate(90deg);
 }
 
 /* 标题行与展开内容之间留白；折叠时不占高度 */
