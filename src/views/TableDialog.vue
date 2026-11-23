@@ -6,7 +6,7 @@
 
 <!-- 表编辑对话框：按 Java 版顺序提供属性、描述、组合唯一键、约束、索引和高级页签 -->
 <script setup lang="ts">
-import { computed, reactive, shallowRef } from 'vue'
+import { computed, reactive, ref, shallowRef, onBeforeUnmount } from 'vue'
 import {
   createColumnDraft,
   tableDraftColumns,
@@ -43,6 +43,9 @@ const selectedGroupId = shallowRef('')
 const validationError = shallowRef('')
 const draggingIndex = shallowRef(-1)
 const dragOverIndex = shallowRef(-1)
+const dragActive = shallowRef(false)
+const dragStartPos = ref<{ x: number; y: number } | null>(null)
+const tableWrapRef = ref<HTMLElement | null>(null)
 let newColumnSequence = 0
 
 const tabs = computed(() => [
@@ -143,32 +146,86 @@ function applyGroup(group: ColumnGroupDraft): void {
 }
 
 /** 开始拖动一个普通字段块或完整组块 */
-function startDrag(index: number, event: DragEvent): void {
+/** pointerdown 在 entry 行上按下：记录起始位置，注册全局监听器 */
+function onEntryPointerDown(index: number, event: PointerEvent): void {
+  event.preventDefault()
   draggingIndex.value = index
   dragOverIndex.value = index
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', String(index))
-  }
+  dragStartPos.value = { x: event.clientX, y: event.clientY }
+  dragActive.value = false
+  document.addEventListener('pointermove', onGlobalPointerMove)
+  document.addEventListener('pointerup', onGlobalPointerUp)
 }
 
-/** 在目标块之前插入，组内字段不参与独立拖动 */
-function dropEntry(targetIndex: number, event: DragEvent): void {
-  event.preventDefault()
+/** 全局 pointermove：移动超过 5px 阈值激活拖拽，然后根据 Y 坐标计算插入位置 */
+function onGlobalPointerMove(event: PointerEvent): void {
+  if (draggingIndex.value < 0) return
+  // 判断是否真的进入拖拽（移动超过 5px 阈值）
+  if (!dragActive.value && dragStartPos.value) {
+    const dx = event.clientX - dragStartPos.value.x
+    const dy = event.clientY - dragStartPos.value.y
+    if (Math.hypot(dx, dy) < 5) return
+    dragActive.value = true
+  }
+  if (!dragActive.value) return
+  const wrap = tableWrapRef.value
+  if (!wrap) return
+  const wrapRect = wrap.getBoundingClientRect()
+  const y = event.clientY - wrapRect.top + wrap.scrollTop  // 加上滚动偏移
+  if (y < 0) {
+    dragOverIndex.value = draggingIndex.value
+    return
+  }
+  // 遍历所有 entry 行，用 offsetTop/offsetHeight 计算
+  const rows = wrap.querySelectorAll('.table-dialog__entry') as NodeListOf<HTMLElement>
+  for (let i = 0; i < rows.length; i += 1) {
+    const top = rows[i].offsetTop - wrap.scrollTop
+    const h = rows[i].offsetHeight
+    const localY = event.clientY - wrapRect.top
+    if (localY < top + h / 2) {
+      dragOverIndex.value = i
+      return
+    }
+  }
+  dragOverIndex.value = rows.length
+}
+
+/** 全局 pointerup：无论在哪里松手都清理；激活拖拽 + 在表格内才 drop */
+function onGlobalPointerUp(event: PointerEvent): void {
   const sourceIndex = draggingIndex.value
-  if (sourceIndex >= 0 && sourceIndex !== targetIndex) {
-    const [entry] = draft.entries.splice(sourceIndex, 1)
-    draft.entries.splice(sourceIndex < targetIndex ? targetIndex - 1 : targetIndex, 0, entry)
-    selectedEntryIndex.value = -1
-  }
-  endDrag()
-}
-
-/** 清理表字段块拖放状态 */
-function endDrag(): void {
+  const targetIndex = dragOverIndex.value
+  const wasActive = dragActive.value
+  cleanupDragListeners()
   draggingIndex.value = -1
   dragOverIndex.value = -1
+  dragStartPos.value = null
+  dragActive.value = false
+  if (!wasActive || sourceIndex < 0 || sourceIndex === targetIndex) return
+  const wrap = tableWrapRef.value
+  if (wrap) {
+    const rect = wrap.getBoundingClientRect()
+    if (event.clientY < rect.top || event.clientY > rect.bottom) return
+  }
+  dropEntryWithSource(sourceIndex, targetIndex)
 }
+
+/** 重排 entries 数组并更新选中状态 */
+function dropEntryWithSource(sourceIndex: number, targetIndex: number): void {
+  if (sourceIndex < 0 || sourceIndex === targetIndex) return
+  const [entry] = draft.entries.splice(sourceIndex, 1)
+  const insertAt = targetIndex === draft.entries.length
+    ? draft.entries.length
+    : (sourceIndex < targetIndex ? targetIndex - 1 : targetIndex)
+  draft.entries.splice(insertAt, 0, entry)
+  selectedEntryIndex.value = -1
+}
+
+function cleanupDragListeners(): void {
+  document.removeEventListener('pointermove', onGlobalPointerMove)
+  document.removeEventListener('pointerup', onGlobalPointerUp)
+}
+
+onBeforeUnmount(cleanupDragListeners)
 
 /** 切换索引成员列 */
 function toggleIndexColumn(indexPosition: number, columnId: string, checked: boolean): void {
@@ -248,23 +305,18 @@ function save(): void {
         <button class="button" type="button" :disabled="!selectedEntry" @click="editSelectedEntry">{{ store.zh ? '编辑' : 'Edit' }}</button>
         <button class="button" type="button" :disabled="!selectedEntry" @click="removeSelectedEntry">{{ selectedEntry?.kind === 'group' ? (store.zh ? '删除组引用' : 'Remove group') : (store.zh ? '删除字段' : 'Delete column') }}</button>
       </div>
-      <div class="table-dialog__table-wrap">
+      <div ref="tableWrapRef" class="table-dialog__table-wrap">
         <table class="table-dialog__grid">
           <thead><tr><th></th><th>#</th><th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th><th>{{ store.zh ? '词典' : 'Word' }}</th></tr></thead>
           <tbody
             v-for="(entry, entryIndex) in draft.entries"
             :key="entry.kind === 'column' ? `column:${entry.column.id}` : `group:${entry.groupId}:${entryIndex}`"
             class="table-dialog__entry"
-            :class="{ 'table-dialog__entry--over': dragOverIndex === entryIndex && draggingIndex !== entryIndex }"
-            @dragstart="startDrag(entryIndex, $event)"
-            @dragenter.prevent="dragOverIndex = entryIndex"
-            @dragover.prevent
-            @drop="dropEntry(entryIndex, $event)"
-            @dragend="endDrag"
+            :class="{ 'table-dialog__entry--over': dragActive && dragOverIndex === entryIndex && draggingIndex >= 0 && draggingIndex !== entryIndex }"
+            @pointerdown.stop.prevent="onEntryPointerDown(entryIndex, $event)"
           >
             <template v-if="entry.kind === 'column'">
               <tr
-                draggable="true"
                 :class="{ 'table-dialog__row--selected': selectedEntryIndex === entryIndex }"
                 @click="selectedEntryIndex = entryIndex"
                 @dblclick="editingColumnId = entry.column.id"
