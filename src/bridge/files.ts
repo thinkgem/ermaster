@@ -129,8 +129,11 @@ export async function saveBinaryFile(name: string, bytes: Uint8Array, contentTyp
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = name
+  document.body.appendChild(anchor)
   anchor.click()
-  URL.revokeObjectURL(url)
+  anchor.remove()
+  // 连续导出多个文件时，立即回收会让后续下载拿不到数据；延迟回收保证每次下载都能读取完
+  setTimeout(() => URL.revokeObjectURL(url), 4000)
   return true
 }
 

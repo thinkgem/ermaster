@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { dialectProfiles } from '../core/dialect/registry'
-import { ddlRelativePath } from '../core/export/paths'
+import { ddlExportFileName } from '../core/export/paths'
 import { useDiagramStore, type ExportFormat } from '../stores/diagram'
 import SearchableSelect from './SearchableSelect.vue'
 
@@ -84,7 +84,7 @@ const outputName = computed(() => {
   const baseName = store.fileName.replace(/\.erm$/i, '') || 'diagram'
   if (format.value === 'ddl') {
     if (selectedDatabases.value.length === 0) return store.zh ? '请至少选择一个数据库' : 'Select at least one database'
-    return selectedDatabases.value.map((id) => ddlRelativePath(baseName, id)).join(store.zh ? '、' : ', ')
+    return selectedDatabases.value.map((id) => ddlExportFileName(baseName, id)).join(store.zh ? '、' : ', ')
   }
   const extension = formats.find((item) => item.id === format.value)?.extension ?? ''
   return `${baseName}${extension}`
@@ -93,14 +93,14 @@ const outputName = computed(() => {
 /** 按格式说明输出内容与本地渲染行为 */
 const hint = computed(() => {
   const zh: Record<ExportFormat, string> = {
-    ddl: '按勾选顺序逐个另存 UTF-8 SQL，并按方言建立子目录（如 mysql/ai.sql、mssql/ai.sql）；取消或失败会停止后续文件。字段类型和 DDL 开关按目标数据库及模型设置处理。',
+    ddl: '按勾选顺序逐个另存 UTF-8 SQL，文件名带方言前缀（如 mysql-ai.sql、mssql-ai.sql），避免同名覆盖；取消或失败会停止后续文件。字段类型和 DDL 开关按目标数据库及模型设置处理。',
     html: '生成包含表、列、索引、关系、视图、序列和词典的单文件报告，样式内嵌，可离线打开。',
     xlsx: '生成目录和每表一个工作表的真实 Excel 文件；关系、视图、序列、词典和列分组按需附加。',
     svg: '按模型原始坐标、尺寸、颜色和关系折点生成矢量图，不依赖当前缩放或选中状态。',
     png: '在本地将 SVG 以 2 倍尺寸栅格化为 PNG；字体由当前操作系统提供，不会上传模型数据。',
   }
   const en: Record<ExportFormat, string> = {
-    ddl: 'Saves UTF-8 SQL files one by one in selection order, one folder per dialect (mysql/ai.sql, mssql/ai.sql). Cancelling or a failure stops the remaining files.',
+    ddl: 'Saves UTF-8 SQL files one by one in selection order with a dialect prefix (mysql-ai.sql, mssql-ai.sql) so names never collide. Cancelling or a failure stops the remaining files.',
     html: 'Creates a self-contained offline report with tables, columns, indexes, relations, views, sequences, words and groups.',
     xlsx: 'Creates a real Excel workbook with a directory, one sheet per table, and auxiliary sheets when data exists.',
     svg: 'Uses original model coordinates, dimensions, colors and relation bendpoints, independent of zoom and selection.',
@@ -130,9 +130,14 @@ async function runExport(): Promise<void> {
     <section class="export-panel" role="dialog" aria-modal="true" :aria-label="store.zh ? '导出模型' : 'Export diagram'">
       <header class="export-panel__header">
         <h2>{{ store.zh ? '导出模型' : 'Export diagram' }}</h2>
-        <button class="button" type="button" :disabled="exporting" @click="emit('close')">
-          {{ store.zh ? '关闭' : 'Close' }}
-        </button>
+        <button
+          class="export-panel__close"
+          type="button"
+          :disabled="exporting"
+          :aria-label="store.zh ? '关闭' : 'Close'"
+          :title="store.zh ? '关闭' : 'Close'"
+          @click="emit('close')"
+        >×</button>
       </header>
 
       <div class="export-panel__body">
@@ -241,6 +246,29 @@ async function runExport(): Promise<void> {
 .export-panel__header h2 {
   margin: 0;
   font-size: 16px;
+}
+
+/* 与 AppDialog 一致的叉号关闭按钮 */
+.export-panel__close {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.export-panel__close:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.export-panel__close:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 .export-panel__body {

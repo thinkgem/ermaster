@@ -159,19 +159,19 @@ describe('DDL 导出', () => {
 
     await expect(store.exportDdlBatch(targets)).resolves.toBe(true)
     expect(host.files.map((file) => file.name)).toEqual([
-      'oracle/core.sql', 'mysql/core.sql', 'postgresql/core.sql',
+      'oracle-core.sql', 'mysql-core.sql', 'postgresql-core.sql',
     ])
     expect(host.events).toEqual([
-      'begin:oracle/core.sql', 'finish:oracle/core.sql',
-      'begin:mysql/core.sql', 'finish:mysql/core.sql',
-      'begin:postgresql/core.sql', 'finish:postgresql/core.sql',
+      'begin:oracle-core.sql', 'finish:oracle-core.sql',
+      'begin:mysql-core.sql', 'finish:mysql-core.sql',
+      'begin:postgresql-core.sql', 'finish:postgresql-core.sql',
     ])
     targets.forEach((_, index) => expect(host.content(index)).toBe(expected[index]))
     expect(store.document!.serialize()).toBe(before)
     expect(store.dirty).toBe(true)
     expect(store.canUndo).toBe(canUndo)
     expect(store.error).toBe('')
-    expect(store.status).toBe('已导出 3/3：postgresql/core.sql')
+    expect(store.status).toBe('已导出 3/3：postgresql-core.sql')
   })
 
   it('SQLServer 系列按 Java 版规则映射为 mssql 子目录', async () => {
@@ -181,7 +181,7 @@ describe('DDL 导出', () => {
 
     await expect(store.exportDdlBatch(['SQLServer', 'SQLServer 2008', 'StandardSQL'])).resolves.toBe(true)
     expect(host.files.map((file) => file.name)).toEqual([
-      'mssql/ai.sql', 'mssql2008/ai.sql', 'standardsql/ai.sql',
+      'mssql-ai.sql', 'mssql2008-ai.sql', 'standardsql-ai.sql',
     ])
   })
 
@@ -193,7 +193,7 @@ describe('DDL 导出', () => {
     await expect(store.exportDdlBatch(['MySQL', 'Oracle', 'H2'])).resolves.toBe(false)
     expect(host.beginSave).toHaveBeenCalledTimes(2)
     expect(host.finish).toHaveBeenCalledTimes(1)
-    expect(store.status).toBe('已导出 1/3，已取消 oracle/form.sql')
+    expect(store.status).toBe('已导出 1/3，已取消 oracle-form.sql')
     expect(store.error).toBe('')
   })
 
@@ -205,7 +205,7 @@ describe('DDL 导出', () => {
     await expect(store.exportDdlBatch(['MySQL', 'Oracle', 'H2'])).resolves.toBe(false)
     expect(host.beginSave).toHaveBeenCalledTimes(2)
     expect(host.cancel).toHaveBeenCalledWith('save-2')
-    expect(store.status).toBe('已导出 1/3，oracle/form.sql 导出失败')
+    expect(store.status).toBe('已导出 1/3，oracle-form.sql 导出失败')
     expect(store.error).toBe('模拟写入失败')
   })
 
