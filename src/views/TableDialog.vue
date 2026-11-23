@@ -9,6 +9,7 @@
 import { computed, reactive, ref, shallowRef, onBeforeUnmount } from 'vue'
 import {
   createColumnDraft,
+  defaultIndexName,
   tableDraftColumns,
   toColumnGroupDraft,
   toTableDraft,
@@ -260,12 +261,11 @@ function toggleIndexColumn(indexPosition: number, columnId: string, checked: boo
   }
 }
 
-/** 新增索引草稿：仅存在于本地，保存时统一创建 XML 节点 */
+/** 新增索引草稿：默认名称 idx_表名_序号，仅存在于本地，保存时统一创建 XML 节点 */
 function addIndexDraft(): void {
-  const suffix = draft.indexes.length + 1
   draft.indexes.push({
     origin: -1,
-    name: `idx_new_${suffix}`,
+    name: defaultIndexName(draft.physicalName || props.table.physicalName, draft.indexes.map((index) => index.name)),
     type: '',
     nonUnique: true,
     fullText: false,

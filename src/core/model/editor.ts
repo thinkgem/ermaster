@@ -106,6 +106,22 @@ export interface NodeSize {
 }
 
 /**
+ * 生成默认索引名 `idx_表名_序号`。
+ * 表名去掉第一个下划线前的模块前缀，如 js_core_user → core_user；
+ * 序号从 1 开始取当前表中第一个未被占用的值。
+ */
+export function defaultIndexName(tableName: string, existingNames: Iterable<string>): string {
+  const fallback = tableName || 'table'
+  const position = fallback.indexOf('_')
+  const shortName = (position >= 0 ? fallback.slice(position + 1) : fallback) || fallback
+  const base = `idx_${shortName}`
+  const used = new Set(existingNames)
+  let sequence = 1
+  while (used.has(`${base}_${sequence}`)) sequence += 1
+  return `${base}_${sequence}`
+}
+
+/**
  * 回写表、视图或备注的画布尺寸。
  * 尺寸只影响画布显示，不改变字段内容和报表数据。
  */

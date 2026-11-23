@@ -10,6 +10,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   createColumnDraft,
+  defaultIndexName,
   toColumnDraft,
   toTableDraft,
   writeColumnDraft,
@@ -144,6 +145,17 @@ describe('表与字段草稿编辑', () => {
     const before = document.serialize()
     expect(() => writeTableDraft(model, owner.id, blockedDraft)).toThrow(/关系/)
     expect(document.serialize()).toBe(before)
+  })
+
+  it('默认索引名去掉表名首个下划线前缀并顺延序号', () => {
+    // 表名 js_core_user 去掉 js_ 前缀后生成 idx_core_user_1
+    expect(defaultIndexName('js_core_user', [])).toBe('idx_core_user_1')
+    // 已占用时顺延到下一个未使用的序号
+    expect(defaultIndexName('js_core_user', ['idx_core_user_1', 'idx_core_user_2'])).toBe('idx_core_user_3')
+    // 表名不含下划线时保持完整表名
+    expect(defaultIndexName('user', ['idx_user_1'])).toBe('idx_user_2')
+    // 空表名回退为 table，避免生成 idx__1
+    expect(defaultIndexName('', [])).toBe('idx_table_1')
   })
 
   it('新增和删除索引在保存时一次生效，新索引沿用 inidex 标签', () => {
