@@ -67,10 +67,18 @@ export function nodeGeomOf(
     ? 80
     : Math.max(62, 33 + colCount * 22 + groupHeaders * 22)
 
-  // width clamp：只有 table 且未 resize 才 clamp 到 320
-  const width = kind === 'table' && !resizedIds?.has(id)
-    ? Math.min(originalWidth, 320)
-    : originalWidth
+  // width：表节点宽度不小于内容所需最小值（防止物理名省略），保留原图宽度
+  // 估算：flags 48 + 逻辑名 48 + " / " 24 + 物理名*6 + type 72 + padding 16 ≈ 204 + 6*N
+  let minWidth = 0
+  if (kind === 'table') {
+    let maxPhysical = 6
+    for (const col of (model as NodeWithColumns).columns) {
+      const pn = (col as { physicalName?: string }).physicalName ?? ''
+      if (pn.length > maxPhysical) maxPhysical = pn.length
+    }
+    minWidth = 48 + 48 + 24 + maxPhysical * 6 + 72 + 16
+  }
+  const width = Math.max(originalWidth, minWidth)
 
   const height = kind === 'note'
     ? (model.height > 0 ? model.height : contentHeight)

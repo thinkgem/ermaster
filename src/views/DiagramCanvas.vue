@@ -70,6 +70,18 @@ function canvasItems(model: DiagramModel): { item: CanvasItem; kind: 'table' | '
   ]
 }
 
+/** 估算单张表所需的最小宽度（不让物理名变省略号）。
+ *  flags 区约 48px，" / " 分隔符 24px，type 区约 72px，padding 16px。
+ *  物理名 9px mono 字体按 6px/字符估算，逻辑名留 48px。 */
+function tableMinWidth(item: CanvasItem): number {
+  const cols = (item as { columns?: { physicalName?: string }[] }).columns ?? []
+  let maxPhysical = 6 // 保底 6 字符
+  for (const col of cols) {
+    if ((col.physicalName ?? '').length > maxPhysical) maxPhysical = col.physicalName!.length
+  }
+  return 48 + 48 + 24 + maxPhysical * 6 + 72 + 16 // ≈ 204 + 6*N，最长 30 字符时 ≈ 384
+}
+
 /** 保留原图位置；表宽适度收紧，高度按单行字段和完整组块计算 */
 function dimensionsOf(item: CanvasItem): { width: number; height: number } {
   const groupHeaders = item.kind === 'table'
@@ -81,9 +93,11 @@ function dimensionsOf(item: CanvasItem): { width: number; height: number } {
     ? 80
     : Math.max(62, 33 + item.columns.length * 22 + groupHeaders * 22)
   const originalWidth = item.width > 0 ? item.width : item.kind === 'note' ? 180 : 240
+  const minWidth = item.kind === 'table' ? tableMinWidth(item) : 0
+  // 未 resize 时：宽度不小于内容所需最小值（防止物理名省略），保留原图宽度
   const width = item.kind === 'table' && !resizedIds.value.has(item.id)
-    ? Math.min(originalWidth, 320)
-    : originalWidth
+    ? Math.max(originalWidth, minWidth)
+    : Math.max(originalWidth, minWidth)
   return {
     width,
     height: item.kind === 'note'

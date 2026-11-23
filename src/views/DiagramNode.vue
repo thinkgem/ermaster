@@ -607,12 +607,10 @@ onBeforeUnmount(cleanupDragListeners)
 }
 
 .diagram-node__column-physical {
-  flex: 0 1 auto;
-  overflow: hidden;
+  flex: 0 0 auto;
   color: var(--muted);
   font-family: var(--mono);
   font-size: 9px;
-  text-overflow: ellipsis;
 }
 
 .diagram-node__column-type {
