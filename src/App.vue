@@ -332,15 +332,6 @@ function saveNote(draft: NoteDraft): void {
         class="toolbar__icon"
         type="button"
         :disabled="!store.model"
-        :title="store.zh ? '新建视图' : 'New view'"
-        @click="startPlacement('view')"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-      </button>
-      <button
-        class="toolbar__icon"
-        type="button"
-        :disabled="!store.model"
         :title="store.zh ? '插入备注（在画布点击放置）' : 'Insert note (click canvas to place)'"
         @click="startPlacement('note')"
       >

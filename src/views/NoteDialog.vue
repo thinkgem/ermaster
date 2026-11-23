@@ -50,6 +50,8 @@ function save(): void {
     color: { ...form.color },
     width: Math.max(80, Math.round(Number(form.width) || 80)),
     height: Math.max(40, Math.round(Number(form.height) || 40)),
+    fontName: form.fontName || 'Arial',
+    fontSize: Math.max(6, Math.min(72, Math.round(Number(form.fontSize) || 14))),
   })
 }
 </script>
@@ -70,6 +72,16 @@ function save(): void {
           <span>{{ store.zh ? '背景色' : 'Color' }}</span>
           <input v-model="colorHex" class="note-dialog__color" type="color" />
         </label>
+        <label class="note-dialog__field">
+          <span>{{ store.zh ? '字体' : 'Font' }}</span>
+          <input v-model="form.fontName" class="input" type="text" placeholder="Arial" />
+        </label>
+        <label class="note-dialog__field">
+          <span>{{ store.zh ? '字号' : 'Size' }}</span>
+          <input v-model.number="form.fontSize" class="input" type="number" min="6" max="72" step="1" />
+        </label>
+      </div>
+      <div class="note-dialog__row">
         <label class="note-dialog__field">
           <span>{{ store.zh ? '宽度' : 'Width' }}</span>
           <input v-model.number="form.width" class="input" type="number" min="80" />

@@ -45,7 +45,7 @@ function num(element: XmlElement, name: string, fallback = 0): number {
   return Number.isFinite(value) ? value : fallback
 }
 
-/** 读取节点的画布几何信息 */
+/** 读取节点的画布几何信息（含字体） */
 function readGeometry(element: XmlElement): NodeGeometry {
   const color = child(element, 'color')
   return {
@@ -58,6 +58,8 @@ function readGeometry(element: XmlElement): NodeGeometry {
       g: color ? num(color, 'g', 255) : 255,
       b: color ? num(color, 'b', 255) : 255,
     },
+    fontName: childText(element, 'font_name') || 'Arial',
+    fontSize: Number(childText(element, 'font_size')) || 14,
   }
 }
 

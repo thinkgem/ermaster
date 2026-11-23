@@ -239,7 +239,6 @@ function endDrag(): void {
     <div v-if="item.kind === 'note'" class="diagram-node__note">{{ item.text }}</div>
     <template v-else>
       <header class="diagram-node__header" :title="title">
-        <span class="diagram-node__kind">{{ item.kind === 'view' ? 'VIEW' : 'TABLE' }}</span>
         <span class="diagram-node__title">{{ title }}</span>
       </header>
       <div class="diagram-node__columns nodrag">

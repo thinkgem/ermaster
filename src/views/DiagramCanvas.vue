@@ -31,7 +31,7 @@ import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
 
 /** 可新建的节点类型 */
-export type PlacementKind = 'table' | 'view' | 'note'
+export type PlacementKind = 'table' | 'note'
 
 const emit = defineEmits<{
   editTable: [tableId: string]
@@ -488,7 +488,7 @@ defineExpose({ startPlacement, cancelPlacement })
         }"
       >
         <span class="diagram-canvas__placement-label">
-          {{ placementKind === 'table' ? (store.zh ? '新建表' : 'New table') : placementKind === 'view' ? (store.zh ? '新建视图' : 'New view') : (store.zh ? '插入备注' : 'Insert note') }}
+          {{ placementKind === 'table' ? (store.zh ? '新建表' : 'New table') : (store.zh ? '插入备注' : 'Insert note') }}
         </span>
       </div>
       <div class="diagram-canvas__placement-hint muted">

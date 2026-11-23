@@ -130,6 +130,8 @@ export interface NoteDraft {
   color: { r: number; g: number; b: number }
   width: number
   height: number
+  fontName: string
+  fontSize: number
 }
 
 /** 把备注投影复制为独立草稿 */
@@ -139,10 +141,12 @@ export function toNoteDraft(note: NoteModel): NoteDraft {
     color: { ...note.color },
     width: note.width,
     height: note.height,
+    fontName: note.fontName,
+    fontSize: note.fontSize,
   }
 }
 
-/** 原子回写备注文本、颜色与尺寸，保留未知节点 */
+/** 原子回写备注文本、颜色、尺寸与字体，保留未知节点 */
 export function writeNoteDraft(model: DiagramModel, noteId: string, draft: NoteDraft): boolean {
   const note = model.notes.find((item) => item.id === noteId)
   if (!note) throw new Error(`备注不存在：${noteId}`)
@@ -153,6 +157,9 @@ export function writeNoteDraft(model: DiagramModel, noteId: string, draft: NoteD
   changed = writeElementField(color, 'r', clampColor(draft.color.r)) || changed
   changed = writeElementField(color, 'g', clampColor(draft.color.g)) || changed
   changed = writeElementField(color, 'b', clampColor(draft.color.b)) || changed
+  // 字体写入 ERMaster 标准子节点 font_name / font_size
+  changed = writeElementField(note.source, 'font_name', draft.fontName || 'Arial') || changed
+  changed = writeElementField(note.source, 'font_size', String(Math.max(6, Math.min(72, Math.round(draft.fontSize || 14))))) || changed
   return changed
 }
 

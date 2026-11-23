@@ -101,6 +101,8 @@ export interface NodeGeometry {
   width: number
   height: number
   color: { r: number; g: number; b: number }
+  fontName: string
+  fontSize: number
 }
 
 /** 组合唯一键 */
