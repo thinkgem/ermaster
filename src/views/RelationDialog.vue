@@ -263,7 +263,8 @@ function save(): void {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  /* 与表单两列间距保持一致，避免上下两处竖向缝隙宽度不同 */
+  gap: 14px 16px;
 }
 
 /* 左侧父表字段用只读框呈现，与右侧下拉框等宽同高，保证逐行对齐 */
