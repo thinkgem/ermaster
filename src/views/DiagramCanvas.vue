@@ -22,7 +22,7 @@ import { Background, BackgroundVariant } from '@vue-flow/background'
 import type { ElkNode } from 'elkjs'
 import { useDiagramStore } from '../stores/diagram'
 import { tableEntryRefs } from '../core/model/editor'
-import { collectNodeGeoms, computeRelationOffsets } from '../core/model/relation-layout'
+import { collectNodeGeoms, computeRelationOffsets, nodeGeomOf } from '../core/model/relation-layout'
 import type { DiagramModel } from '../core/model/types'
 import DiagramNode from './DiagramNode.vue'
 import RelationEdge from './RelationEdge.vue'
@@ -127,7 +127,7 @@ const edges = computed<Edge<RelationEdgeData>[]>(() => {
   if (!model) return []
 
   // 计算每条关系的散开位置（纯函数，不修改任何状态）
-  const nodes = collectNodeGeoms(model)
+  const nodes = collectNodeGeoms(model, { resizedIds: resizedIds.value })
   const computed = computeRelationOffsets(model.relations, nodes)
 
   const result: Edge<RelationEdgeData>[] = []

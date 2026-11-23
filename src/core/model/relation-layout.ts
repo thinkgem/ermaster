@@ -17,8 +17,9 @@
  * 排序策略：对所有关系按 target 节点中心 Y → X → id 升序排一个全局 rank，
  * 每个 (nodeId, side) 组内按 rank 排序，两端用同一 rank 保证不会交叉。
  */
+import { tableEntryRefs } from './editor'
 import { writeElementField } from './editor'
-import type { DiagramModel, RelationModel } from './types'
+import type { DiagramModel, RelationModel, TableModel, ViewModel, NoteModel } from './types'
 
 export type Side = 'top' | 'right' | 'bottom' | 'left'
 
@@ -29,6 +30,68 @@ export interface NodeGeom {
   y: number
   width: number
   height: number
+}
+
+/** 节点几何估算选项 */
+export interface NodeGeomOptions {
+  /** 用户手动 resize 过的节点 id，这些节点不 clamp 宽度 */
+  resizedIds?: Set<string>
+}
+
+/** 有 columns 属性的节点类型（TableModel / ViewModel） */
+type NodeWithColumns = { columns: unknown[] }
+
+/**
+ * 纯函数版本的节点尺寸估算。
+ * 与 DiagramCanvas.dimensionsOf 使用完全相同的公式，保证算法输入和渲染一致。
+ *
+ * 公式：
+ * - 表 width：用户未 resize 过 → min(width, 320)；否则用模型原始 width
+ * - 表 height：max(model.height, 33 + columns.length*22 + groupHeaders*22)
+ * - 备注 width：默认 180
+ * - 备注 height：模型值或 80
+ */
+export function nodeGeomOf(
+  id: string,
+  kind: 'table' | 'view' | 'note',
+  model: TableModel | ViewModel | NoteModel,
+  options: NodeGeomOptions = {},
+): NodeGeom {
+  const resizedIds = options.resizedIds
+  const originalWidth = model.width > 0 ? model.width : (kind === 'note' ? 180 : 240)
+  const groupHeaders = kind === 'table'
+    ? tableEntryRefs(model as TableModel).filter((e) => e.kind === 'group').length
+    : 0
+  const colCount = kind === 'note' ? 0 : (model as NodeWithColumns).columns.length
+  const contentHeight = kind === 'note'
+    ? 80
+    : Math.max(62, 33 + colCount * 22 + groupHeaders * 22)
+
+  // width clamp：只有 table 且未 resize 才 clamp 到 320
+  const width = kind === 'table' && !resizedIds?.has(id)
+    ? Math.min(originalWidth, 320)
+    : originalWidth
+
+  const height = kind === 'note'
+    ? (model.height > 0 ? model.height : contentHeight)
+    : Math.max(model.height, contentHeight)
+
+  return { id, x: model.x, y: model.y, width, height }
+}
+
+/** 从 DiagramModel 提取节点几何信息（使用与渲染一致的尺寸估算） */
+export function collectNodeGeoms(model: DiagramModel, options: NodeGeomOptions = {}): Map<string, NodeGeom> {
+  const map = new Map<string, NodeGeom>()
+  for (const t of model.tables) {
+    map.set(t.id, nodeGeomOf(t.id, 'table', t, options))
+  }
+  for (const v of model.views) {
+    map.set(v.id, nodeGeomOf(v.id, 'view', v, options))
+  }
+  for (const n of model.notes) {
+    map.set(n.id, nodeGeomOf(n.id, 'note', n, options))
+  }
+  return map
 }
 
 /** 单条关系的计算结果：source 和 target 端的 side + 散开百分比 */
@@ -214,17 +277,7 @@ export function computeRelationOffsets(
   return result
 }
 
-/** 从 DiagramModel 提取节点几何信息 */
-export function collectNodeGeoms(model: DiagramModel): Map<string, NodeGeom> {
-  const map = new Map<string, NodeGeom>()
-  for (const t of model.tables) {
-    map.set(t.id, { id: t.id, x: t.x, y: t.y, width: t.width, height: t.height })
-  }
-  for (const v of model.views) {
-    map.set(v.id, { id: v.id, x: v.x, y: v.y, width: v.width, height: v.height })
-  }
-  return map
-}
+/** 从 DiagramModel 提取节点几何信息 — 见文件顶部已导出的 collectNodeGeoms */
 
 /**
  * 有副作用：把 computeRelationOffsets 的结果回写到 RelationModel 和 XML。
