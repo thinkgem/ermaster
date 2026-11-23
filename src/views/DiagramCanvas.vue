@@ -22,6 +22,7 @@ import { Background, BackgroundVariant } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import type { ElkNode } from 'elkjs'
 import { useDiagramStore } from '../stores/diagram'
+import { tableEntryRefs } from '../core/model/editor'
 import type { DiagramModel } from '../core/model/types'
 import DiagramNode from './DiagramNode.vue'
 import RelationEdge from './RelationEdge.vue'
@@ -33,6 +34,8 @@ import '@vue-flow/controls/dist/style.css'
 const emit = defineEmits<{
   editTable: [tableId: string]
   editColumn: [target: { ownerId: string; columnId: string; columnGroupId?: string }]
+  editGroup: [groupId: string]
+  editRelation: [relationId: string]
   openSettings: []
 }>()
 
@@ -50,11 +53,17 @@ function canvasItems(model: DiagramModel): { item: CanvasItem; kind: 'table' | '
   ]
 }
 
-/** 保留原图尺寸，同时确保所有字段行不会被原始高度裁剪 */
+/** 保留原图位置；表宽适度收紧，高度按单行字段和完整组块计算 */
 function dimensionsOf(item: CanvasItem): { width: number; height: number } {
-  const contentHeight = item.kind === 'note' ? 80 : Math.max(75, 48 + item.columns.length * 27)
+  const groupHeaders = item.kind === 'table'
+    ? tableEntryRefs(item).filter((entry) => entry.kind === 'group').length
+    : 0
+  const contentHeight = item.kind === 'note'
+    ? 80
+    : Math.max(62, 33 + item.columns.length * 22 + groupHeaders * 20)
+  const originalWidth = item.width > 0 ? item.width : item.kind === 'note' ? 180 : 240
   return {
-    width: item.width > 0 ? item.width : item.kind === 'note' ? 180 : 240,
+    width: item.kind === 'table' ? Math.min(originalWidth, 320) : originalWidth,
     height: item.kind === 'note'
       ? (item.height > 0 ? item.height : contentHeight)
       : Math.max(item.height, contentHeight),
@@ -126,6 +135,7 @@ const {
   onNodeDragStop,
   onNodeClick,
   onEdgeClick,
+  onEdgeDoubleClick,
   onPaneClick,
 } = useVueFlow()
 
@@ -182,6 +192,14 @@ onNodeClick(({ node }) => {
 onEdgeClick(({ edge }) => {
   if (store.model?.relations.some((relation) => relation.id === edge.id)) {
     store.select({ kind: 'relation', id: edge.id })
+  }
+})
+
+/** 双击关系线进入关系编辑，不再落入空白画布设置 */
+onEdgeDoubleClick(({ edge }) => {
+  if (store.model?.relations.some((relation) => relation.id === edge.id)) {
+    store.select({ kind: 'relation', id: edge.id })
+    emit('editRelation', edge.id)
   }
 })
 
@@ -273,13 +291,14 @@ async function autoLayout(): Promise<void> {
         </span>
       </Panel>
       <Panel position="bottom-right" class="diagram-canvas__hint muted">
-        {{ store.zh ? '双击表或字段编辑 · 双击空白设置 · 滚轮缩放' : 'Double-click tables/columns to edit · Double-click canvas for settings' }}
+        {{ store.zh ? '拖动字段或整组排序 · 双击表、字段、组或关系编辑 · 双击空白设置' : 'Drag columns/groups to reorder · Double-click tables, columns, groups, or relations to edit' }}
       </Panel>
       <template #node-diagram="nodeProps">
         <DiagramNode
           v-bind="nodeProps"
           @edit-table="emit('editTable', $event)"
           @edit-column="emit('editColumn', $event)"
+          @edit-group="emit('editGroup', $event)"
         />
       </template>
       <template #edge-relation="edgeProps">

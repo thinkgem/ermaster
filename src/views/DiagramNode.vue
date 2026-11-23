@@ -4,10 +4,11 @@
  * @author ThinkGem
 -->
 
-<!-- ERM 节点：逻辑名主导，完整显示字段及主键、被引用键和外键 -->
+<!-- ERM 节点：标题和字段以“逻辑名 / 物理名”单行显示，普通字段与整组均可拖拽排序 -->
 <script setup lang="ts">
-import { computed, type CSSProperties } from 'vue'
+import { computed, shallowRef, type CSSProperties } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
+import { tableEntryRefs, type TableEntryRef } from '../core/model/editor'
 import type { ColumnModel } from '../core/model/types'
 import { useDiagramStore } from '../stores/diagram'
 import type { CanvasNodeData } from './canvas-types'
@@ -20,22 +21,59 @@ const props = defineProps<{
 const emit = defineEmits<{
   editTable: [tableId: string]
   editColumn: [target: { ownerId: string; columnId: string; columnGroupId?: string }]
+  editGroup: [groupId: string]
 }>()
+
+/** 画布字段块：普通字段占一个块，共享组及其全部字段占一个不可拆分的块 */
+interface CanvasEntryBlock {
+  key: string
+  entry: TableEntryRef
+  groupName: string
+  columns: ColumnModel[]
+}
 
 const store = useDiagramStore()
 const item = computed(() => props.data.item)
-const columns = computed(() => (item.value.kind === 'note' ? [] : item.value.columns))
-const title = computed(() => {
-  if (item.value.kind === 'note') return ''
-  return item.value.logicalName || item.value.physicalName || '(未命名)'
-})
-const subtitle = computed(() => {
-  if (item.value.kind === 'note') return ''
-  return item.value.logicalName && item.value.physicalName ? item.value.physicalName : ''
-})
+const draggingIndex = shallowRef(-1)
+const dragOverIndex = shallowRef(-1)
+const title = computed(() => item.value.kind === 'note' ? '' : displayNames(item.value))
 const nodeSelected = computed(() => props.selected || (
   store.selection.kind === item.value.kind && store.selection.id === item.value.id
 ))
+
+/** 按原始 columns 顺序构造块，避免展开组后丢失组边界 */
+const blocks = computed<CanvasEntryBlock[]>(() => {
+  if (item.value.kind === 'note') return []
+  if (item.value.kind === 'view') {
+    return item.value.columns.map((column, index) => ({
+      key: `column:${column.id}:${index}`,
+      entry: { kind: 'column', id: column.id },
+      groupName: '',
+      columns: [column],
+    }))
+  }
+
+  const table = item.value
+  const normalColumns = new Map(table.columns.filter((column) => !column.columnGroupId).map((column) => [column.id, column]))
+  const groupNames = new Map((store.model?.columnGroups ?? []).map((group) => [group.id, group.groupName]))
+  return tableEntryRefs(table).map((entry, index) => {
+    if (entry.kind === 'column') {
+      const column = normalColumns.get(entry.id)
+      return {
+        key: `column:${entry.id}:${index}`,
+        entry,
+        groupName: '',
+        columns: column ? [column] : [],
+      }
+    }
+    return {
+      key: `group:${entry.id}:${index}`,
+      entry,
+      groupName: groupNames.get(entry.id) ?? entry.id,
+      columns: table.columns.filter((column) => column.columnGroupId === entry.id),
+    }
+  })
+})
 
 /** 表头使用 .erm 中保存的 RGB 颜色，并自动选择可读的文字颜色 */
 const nodeStyle = computed<CSSProperties>(() => {
@@ -53,6 +91,12 @@ const handles = [
   { id: 'bottom', position: Position.Bottom },
   { id: 'left', position: Position.Left },
 ] as const
+
+/** 名称统一在同一行显示为“逻辑名 / 物理名” */
+function displayNames(value: { logicalName: string; physicalName: string }): string {
+  if (value.logicalName && value.physicalName) return `${value.logicalName} / ${value.physicalName}`
+  return value.logicalName || value.physicalName || '(未命名)'
+}
 
 /** 字段行是否被稳定 id 选中 */
 function isColumnSelected(column: ColumnModel): boolean {
@@ -78,14 +122,49 @@ function editNode(): void {
   if (item.value.kind === 'table') emit('editTable', item.value.id)
 }
 
-/** 双击字段进入独立字段编辑弹窗 */
+/** 双击普通字段进入字段编辑；双击组字段进入整个共享组管理 */
 function editColumn(column: ColumnModel): void {
   if (item.value.kind === 'note') return
+  if (column.columnGroupId) {
+    emit('editGroup', column.columnGroupId)
+    return
+  }
   emit('editColumn', {
     ownerId: item.value.id,
     columnId: column.id,
-    columnGroupId: column.columnGroupId || undefined,
   })
+}
+
+/** 开始拖动普通字段或完整组块 */
+function startDrag(index: number, event: DragEvent): void {
+  if (item.value.kind !== 'table') return
+  draggingIndex.value = index
+  dragOverIndex.value = index
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', String(index))
+  }
+}
+
+/** 拖放只提交原有块的重排，核心命令会校验不会增删字段或组引用 */
+function dropEntry(targetIndex: number, event: DragEvent): void {
+  event.preventDefault()
+  const sourceIndex = draggingIndex.value
+  if (item.value.kind !== 'table' || sourceIndex < 0 || sourceIndex === targetIndex) {
+    endDrag()
+    return
+  }
+  const entries = blocks.value.map((block) => block.entry)
+  const [entry] = entries.splice(sourceIndex, 1)
+  entries.splice(sourceIndex < targetIndex ? targetIndex - 1 : targetIndex, 0, entry)
+  store.reorderTableEntries(item.value.id, entries)
+  endDrag()
+}
+
+/** 清理画布字段块拖放状态 */
+function endDrag(): void {
+  draggingIndex.value = -1
+  dragOverIndex.value = -1
 }
 </script>
 
@@ -117,40 +196,66 @@ function editColumn(column: ColumnModel): void {
 
     <div v-if="item.kind === 'note'" class="diagram-node__note">{{ item.text }}</div>
     <template v-else>
-      <header class="diagram-node__header">
+      <header class="diagram-node__header" :title="title">
         <span class="diagram-node__kind">{{ item.kind === 'view' ? 'VIEW' : 'TABLE' }}</span>
-        <span class="diagram-node__title" :title="subtitle">{{ title }}</span>
-        <span v-if="subtitle" class="diagram-node__subtitle">{{ subtitle }}</span>
+        <span class="diagram-node__title">{{ title }}</span>
       </header>
       <div class="diagram-node__columns nodrag">
         <div
-          v-for="column in columns"
-          :key="`${column.columnGroupId || 'table'}:${column.id}`"
-          class="diagram-node__column"
+          v-for="(block, blockIndex) in blocks"
+          :key="block.key"
+          class="diagram-node__block"
           :class="{
-            'diagram-node__column--selected': isColumnSelected(column),
-            'diagram-node__column--pk': column.primaryKey,
-            'diagram-node__column--fk': column.foreignKey,
-            'diagram-node__column--referenced': column.referencedByRelationIds.length > 0,
+            'diagram-node__block--group': block.entry.kind === 'group',
+            'diagram-node__block--over': dragOverIndex === blockIndex && draggingIndex !== blockIndex,
           }"
-          :title="`${column.logicalName} / ${column.physicalName} ${column.type}`"
-          @click.stop="selectColumn(column)"
-          @dblclick.stop="editColumn(column)"
+          :draggable="item.kind === 'table'"
+          @dragstart.stop="startDrag(blockIndex, $event)"
+          @dragenter.stop.prevent="dragOverIndex = blockIndex"
+          @dragover.stop.prevent
+          @drop.stop="dropEntry(blockIndex, $event)"
+          @dragend.stop="endDrag"
         >
-          <span class="diagram-node__flags">
-            <span v-if="column.primaryKey" class="diagram-node__flag diagram-node__flag--pk">PK</span>
-            <span v-else-if="column.referencedByRelationIds.length" class="diagram-node__flag diagram-node__flag--referenced">RK</span>
-            <span v-if="column.foreignKey" class="diagram-node__flag diagram-node__flag--fk">FK</span>
-            <span v-if="column.notNull" class="diagram-node__flag">NN</span>
-            <span v-if="column.uniqueKey" class="diagram-node__flag">U</span>
-          </span>
-          <span class="diagram-node__names">
-            <span class="diagram-node__column-name">{{ column.logicalName || column.physicalName }}</span>
-            <span v-if="column.logicalName && column.physicalName" class="diagram-node__column-physical">{{ column.physicalName }}</span>
-          </span>
-          <span class="diagram-node__column-type">{{ column.type }}</span>
+          <div
+            v-if="block.entry.kind === 'group'"
+            class="diagram-node__group-header"
+            :title="store.zh ? '双击管理整个共享组' : 'Double-click to manage the shared group'"
+            @click.stop="store.select({ kind: 'columnGroup', id: block.entry.id })"
+            @dblclick.stop="emit('editGroup', block.entry.id)"
+          >
+            <span class="diagram-node__group-icon">GROUP</span>
+            <span class="diagram-node__group-name">{{ block.groupName }}</span>
+            <span class="diagram-node__group-hint">⋮⋮</span>
+          </div>
+          <div
+            v-for="column in block.columns"
+            :key="`${column.columnGroupId || 'table'}:${column.id}`"
+            class="diagram-node__column"
+            :class="{
+              'diagram-node__column--selected': isColumnSelected(column),
+              'diagram-node__column--pk': column.primaryKey,
+              'diagram-node__column--fk': column.foreignKey,
+              'diagram-node__column--referenced': column.referencedByRelationIds.length > 0,
+            }"
+            :title="`${displayNames(column)} ${column.type}`"
+            @click.stop="selectColumn(column)"
+            @dblclick.stop="editColumn(column)"
+          >
+            <span class="diagram-node__flags">
+              <span v-if="column.primaryKey" class="diagram-node__flag diagram-node__flag--pk">PK</span>
+              <span v-else-if="column.referencedByRelationIds.length" class="diagram-node__flag diagram-node__flag--referenced">RK</span>
+              <span v-if="column.foreignKey" class="diagram-node__flag diagram-node__flag--fk">FK</span>
+              <span v-if="column.notNull" class="diagram-node__flag">NN</span>
+              <span v-if="column.uniqueKey" class="diagram-node__flag">U</span>
+            </span>
+            <span class="diagram-node__names">
+              <span class="diagram-node__column-name">{{ column.logicalName || column.physicalName }}</span>
+              <span v-if="column.logicalName && column.physicalName" class="diagram-node__column-physical"> / {{ column.physicalName }}</span>
+            </span>
+            <span class="diagram-node__column-type">{{ column.type }}</span>
+          </div>
         </div>
-        <div v-if="columns.length === 0" class="diagram-node__empty">无列</div>
+        <div v-if="blocks.length === 0" class="diagram-node__empty">无列</div>
       </div>
     </template>
   </div>
@@ -162,11 +267,11 @@ function editColumn(column: ColumnModel): void {
   height: 100%;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: 7px;
   background: var(--bg);
   color: var(--text);
   box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
-  font-size: 11px;
+  font-size: 10px;
 }
 
 .diagram-node--selected {
@@ -190,12 +295,13 @@ function editColumn(column: ColumnModel): void {
 
 .diagram-node__header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 6px;
-  min-height: 40px;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 29px;
   box-sizing: border-box;
-  padding: 5px 7px;
+  padding: 4px 7px;
+  overflow: hidden;
   background: var(--erm-node-color);
   color: var(--erm-node-text);
 }
@@ -216,27 +322,64 @@ function editColumn(column: ColumnModel): void {
   white-space: nowrap;
 }
 
-.diagram-node__subtitle {
-  flex: 1 0 100%;
+.diagram-node__columns {
+  padding: 2px 0;
+}
+
+.diagram-node__block {
+  cursor: grab;
+}
+
+.diagram-node__block--over {
+  border-top: 2px solid var(--accent);
+}
+
+.diagram-node__block--group {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 72%, var(--bg));
+}
+
+.diagram-node__group-header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  box-sizing: border-box;
+  padding: 2px 7px;
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.diagram-node__group-icon {
+  flex: 0 0 auto;
+  font-size: 7px;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+
+.diagram-node__group-name {
+  min-width: 0;
   overflow: hidden;
-  font-family: var(--mono);
-  font-size: 10px;
-  opacity: 0.8;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.diagram-node__columns {
-  padding: 2px 0;
+.diagram-node__group-hint {
+  margin-left: auto;
+  color: var(--muted);
+  cursor: grab;
+  user-select: none;
 }
 
 .diagram-node__column {
   display: flex;
   align-items: center;
-  gap: 5px;
-  height: 27px;
+  gap: 4px;
+  height: 22px;
   box-sizing: border-box;
-  padding: 2px 7px;
+  padding: 2px 6px;
   border-left: 3px solid transparent;
   cursor: default;
   white-space: nowrap;
@@ -265,7 +408,7 @@ function editColumn(column: ColumnModel): void {
 
 .diagram-node__flags {
   display: flex;
-  flex: 0 0 68px;
+  flex: 0 0 48px;
   gap: 3px;
   font-size: 8px;
   font-weight: 700;
@@ -289,28 +432,32 @@ function editColumn(column: ColumnModel): void {
 
 .diagram-node__names {
   display: flex;
-  flex-direction: column;
+  flex: 1 1 auto;
+  align-items: baseline;
   min-width: 0;
-  line-height: 1.15;
-}
-
-.diagram-node__column-name,
-.diagram-node__column-physical {
   overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.15;
+  white-space: nowrap;
 }
 
 .diagram-node__column-name {
+  overflow: hidden;
   font-weight: 500;
+  text-overflow: ellipsis;
 }
 
 .diagram-node__column-physical {
+  flex: 0 1 auto;
+  overflow: hidden;
   color: var(--muted);
   font-family: var(--mono);
   font-size: 9px;
+  text-overflow: ellipsis;
 }
 
 .diagram-node__column-type {
+  flex: 0 1 auto;
+  max-width: 38%;
   margin-left: auto;
   overflow: hidden;
   color: var(--muted);

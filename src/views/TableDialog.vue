@@ -9,14 +9,19 @@
 import { computed, reactive, shallowRef } from 'vue'
 import {
   createColumnDraft,
+  tableDraftColumns,
+  toColumnGroupDraft,
   toTableDraft,
   type ColumnDraft,
+  type ColumnGroupDraft,
   type TableDraft,
+  type TableEntryDraft,
 } from '../core/model/editor'
 import type { TableModel } from '../core/model/types'
 import { useDiagramStore } from '../stores/diagram'
 import AppDialog from './AppDialog.vue'
 import ColumnDialog from './ColumnDialog.vue'
+import GroupDialog from './GroupDialog.vue'
 
 const props = defineProps<{
   table: TableModel
@@ -29,11 +34,15 @@ const emit = defineEmits<{
 }>()
 
 const store = useDiagramStore()
-const draft = reactive<TableDraft>(toTableDraft(props.table))
+const draft = reactive<TableDraft>(toTableDraft(props.table, store.model?.columnGroups ?? []))
 const tab = shallowRef<'properties' | 'description' | 'unique' | 'constraint' | 'indexes' | 'advanced'>('properties')
-const selectedColumnId = shallowRef('')
+const selectedEntryIndex = shallowRef(-1)
 const editingColumnId = shallowRef('')
+const editingGroupId = shallowRef('')
+const selectedGroupId = shallowRef('')
 const validationError = shallowRef('')
+const draggingIndex = shallowRef(-1)
+const dragOverIndex = shallowRef(-1)
 let newColumnSequence = 0
 
 const tabs = computed(() => [
@@ -45,41 +54,120 @@ const tabs = computed(() => [
   { id: 'advanced' as const, label: store.zh ? '高级' : 'Advanced' },
 ])
 
-const selectedColumn = computed(() => draft.columns.find((column) => column.id === selectedColumnId.value))
-const editingColumn = computed(() => draft.columns.find((column) => column.id === editingColumnId.value))
+const allColumns = computed(() => tableDraftColumns(draft))
+const selectedEntry = computed(() => draft.entries[selectedEntryIndex.value] ?? null)
+const editingColumn = computed(() => draft.entries.flatMap((entry) =>
+  entry.kind === 'column' && entry.column.id === editingColumnId.value ? [entry.column] : [],
+)[0])
+const editingGroup = computed(() => draft.groups.find((group) => group.id === editingGroupId.value))
+const availableGroupOptions = computed(() => (store.model?.columnGroups ?? []).filter((group) =>
+  !draft.entries.some((entry) => entry.kind === 'group' && entry.groupId === group.id),
+))
 
-/** 新增字段只进入本地草稿，使用临时 key 保证列表稳定 */
+/** 取得表内引用的组草稿 */
+function groupOf(entry: TableEntryDraft): ColumnGroupDraft | undefined {
+  return entry.kind === 'group' ? draft.groups.find((group) => group.id === entry.groupId) : undefined
+}
+
+/** 普通字段和组字段在整张字段列表中的连续序号 */
+function columnNumber(column: ColumnDraft): number {
+  return allColumns.value.indexOf(column) + 1
+}
+
+/** 新增普通字段只进入本地草稿，使用临时 key 保证列表稳定 */
 function addColumn(): void {
   const column = createColumnDraft()
   column.id = `__new__${++newColumnSequence}`
-  const suffix = draft.columns.length + 1
+  const suffix = allColumns.value.length + 1
   column.physicalName = `new_column_${suffix}`
   column.logicalName = store.zh ? `新字段 ${suffix}` : `New column ${suffix}`
-  draft.columns.push(column)
-  selectedColumnId.value = column.id
+  draft.entries.push({ kind: 'column', column })
+  selectedEntryIndex.value = draft.entries.length - 1
   editingColumnId.value = column.id
 }
 
-/** 删除普通字段并同步移除索引/唯一键成员；共享分组字段禁止从单表删除 */
-function removeSelectedColumn(): void {
-  const column = selectedColumn.value
-  if (!column || column.columnGroupId) return
-  draft.columns.splice(draft.columns.indexOf(column), 1)
-  for (const index of draft.indexes) {
-    index.columns = index.columns.filter((item) => item.columnId !== column.id)
+/** 添加全局组引用；删除后重新添加时保留尚未提交的组草稿 */
+function addGroup(): void {
+  const groupId = selectedGroupId.value || availableGroupOptions.value[0]?.id
+  if (!groupId) return
+  const globalGroup = store.model?.columnGroups.find((group) => group.id === groupId)
+  if (!globalGroup) return
+  if (!draft.groups.some((group) => group.id === groupId)) {
+    draft.groups.push(toColumnGroupDraft(globalGroup))
   }
-  for (const key of draft.complexUniqueKeys) {
-    key.columnIds = key.columnIds.filter((id) => id !== column.id)
+  draft.entries.push({ kind: 'group', groupId })
+  selectedEntryIndex.value = draft.entries.length - 1
+  selectedGroupId.value = ''
+}
+
+/** 双击或工具栏编辑当前块：普通字段进入字段编辑，组进入完整组管理 */
+function editSelectedEntry(): void {
+  const entry = selectedEntry.value
+  if (entry?.kind === 'column') editingColumnId.value = entry.column.id
+  if (entry?.kind === 'group') editingGroupId.value = entry.groupId
+}
+
+/** 删除普通字段会清理索引成员；删除组只移除当前表引用，不删除全局组 */
+function removeSelectedEntry(): void {
+  const index = selectedEntryIndex.value
+  const entry = draft.entries[index]
+  if (!entry) return
+  if (entry.kind === 'column') {
+    const columnId = entry.column.id
+    for (const tableIndex of draft.indexes) {
+      tableIndex.columns = tableIndex.columns.filter((item) => item.columnId !== columnId)
+    }
+    for (const key of draft.complexUniqueKeys) {
+      key.columnIds = key.columnIds.filter((id) => id !== columnId)
+    }
+    if (editingColumnId.value === columnId) editingColumnId.value = ''
+  } else if (editingGroupId.value === entry.groupId) {
+    editingGroupId.value = ''
   }
-  selectedColumnId.value = ''
-  if (editingColumnId.value === column.id) editingColumnId.value = ''
+  draft.entries.splice(index, 1)
+  selectedEntryIndex.value = -1
 }
 
 /** 字段子对话框只返回草稿，由表对话框合并后统一提交 */
 function applyColumn(column: ColumnDraft): void {
-  const index = draft.columns.findIndex((item) => item.id === column.id)
-  if (index >= 0) draft.columns[index] = column
+  const entry = draft.entries.find((item) => item.kind === 'column' && item.column.id === column.id)
+  if (entry?.kind === 'column') entry.column = column
   editingColumnId.value = ''
+}
+
+/** 组管理返回完整组草稿，仍由最外层表保存一次提交 */
+function applyGroup(group: ColumnGroupDraft): void {
+  const index = draft.groups.findIndex((item) => item.id === group.id)
+  if (index >= 0) draft.groups[index] = group
+  editingGroupId.value = ''
+}
+
+/** 开始拖动一个普通字段块或完整组块 */
+function startDrag(index: number, event: DragEvent): void {
+  draggingIndex.value = index
+  dragOverIndex.value = index
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', String(index))
+  }
+}
+
+/** 在目标块之前插入，组内字段不参与独立拖动 */
+function dropEntry(targetIndex: number, event: DragEvent): void {
+  event.preventDefault()
+  const sourceIndex = draggingIndex.value
+  if (sourceIndex >= 0 && sourceIndex !== targetIndex) {
+    const [entry] = draft.entries.splice(sourceIndex, 1)
+    draft.entries.splice(sourceIndex < targetIndex ? targetIndex - 1 : targetIndex, 0, entry)
+    selectedEntryIndex.value = -1
+  }
+  endDrag()
+}
+
+/** 清理表字段块拖放状态 */
+function endDrag(): void {
+  draggingIndex.value = -1
+  dragOverIndex.value = -1
 }
 
 /** 切换索引成员列 */
@@ -88,7 +176,7 @@ function toggleIndexColumn(indexPosition: number, columnId: string, checked: boo
   if (!index) return
   const existing = index.columns.some((column) => column.columnId === columnId)
   if (checked && !existing) {
-    const column = draft.columns.find((item) => item.id === columnId)
+    const column = allColumns.value.find((item) => item.id === columnId)
     index.columns.push({ columnId, columnName: column?.physicalName ?? columnId, desc: false })
   } else if (!checked) {
     index.columns = index.columns.filter((column) => column.columnId !== columnId)
@@ -116,7 +204,7 @@ function save(): void {
     tab.value = 'properties'
     return
   }
-  if (draft.columns.some((column) => !column.physicalName.trim())) {
+  if (allColumns.value.some((column) => !column.physicalName.trim())) {
     validationError.value = store.zh ? '字段物理名不能为空' : 'Column physical names are required'
     tab.value = 'properties'
     return
@@ -149,35 +237,79 @@ function save(): void {
         <label class="table-dialog__field"><span>{{ store.zh ? '逻辑名' : 'Logical name' }}</span><input v-model="draft.logicalName" class="input" /></label>
       </div>
       <div class="table-dialog__columns-toolbar">
-        <strong>{{ store.zh ? '字段' : 'Columns' }}（{{ draft.columns.length }}）</strong>
+        <strong>{{ store.zh ? '字段与组' : 'Columns and groups' }}（{{ allColumns.length }}）</strong>
         <span class="table-dialog__spacer"></span>
+        <select v-model="selectedGroupId" class="input table-dialog__group-select" :disabled="availableGroupOptions.length === 0">
+          <option value="">{{ store.zh ? '选择要添加的组' : 'Select a group' }}</option>
+          <option v-for="group in availableGroupOptions" :key="group.id" :value="group.id">{{ group.groupName || group.id }}</option>
+        </select>
+        <button class="button" type="button" :disabled="availableGroupOptions.length === 0" @click="addGroup">{{ store.zh ? '添加组' : 'Add group' }}</button>
         <button class="button" type="button" @click="addColumn">{{ store.zh ? '新增字段' : 'Add column' }}</button>
-        <button class="button" type="button" :disabled="!selectedColumn" @click="editingColumnId = selectedColumnId">{{ store.zh ? '编辑' : 'Edit' }}</button>
-        <button class="button" type="button" :disabled="!selectedColumn || Boolean(selectedColumn.columnGroupId)" @click="removeSelectedColumn">{{ store.zh ? '删除字段' : 'Delete column' }}</button>
+        <button class="button" type="button" :disabled="!selectedEntry" @click="editSelectedEntry">{{ store.zh ? '编辑' : 'Edit' }}</button>
+        <button class="button" type="button" :disabled="!selectedEntry" @click="removeSelectedEntry">{{ selectedEntry?.kind === 'group' ? (store.zh ? '删除组引用' : 'Remove group') : (store.zh ? '删除字段' : 'Delete column') }}</button>
       </div>
       <div class="table-dialog__table-wrap">
         <table class="table-dialog__grid">
-          <thead><tr><th>#</th><th>{{ store.zh ? '逻辑名' : 'Logical' }}</th><th>{{ store.zh ? '物理名' : 'Physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th><th>{{ store.zh ? '词典' : 'Word' }}</th></tr></thead>
-          <tbody>
-            <tr
-              v-for="(column, index) in draft.columns"
-              :key="`${column.columnGroupId}:${column.id}`"
-              :class="{ 'table-dialog__row--selected': selectedColumnId === column.id }"
-              @click="selectedColumnId = column.id"
-              @dblclick="editingColumnId = column.id"
-            >
-              <td>{{ index + 1 }}</td>
-              <td>{{ column.logicalName }} <span v-if="column.columnGroupId" class="table-dialog__badge">{{ store.zh ? '共享' : 'Shared' }}</span></td>
-              <td class="mono">{{ column.physicalName }}</td>
-              <td class="mono">{{ column.typeId }}</td>
-              <td>{{ column.primaryKey ? '✓' : '' }}</td><td>{{ column.notNull ? '✓' : '' }}</td>
-              <td>{{ column.uniqueKey ? '✓' : '' }}</td><td>{{ column.foreignKey ? '✓' : '' }}</td>
-              <td>{{ column.wordId || (column.foreignKey ? '—' : (store.zh ? '新建' : 'New')) }}</td>
-            </tr>
+          <thead><tr><th></th><th>#</th><th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th><th>{{ store.zh ? '词典' : 'Word' }}</th></tr></thead>
+          <tbody
+            v-for="(entry, entryIndex) in draft.entries"
+            :key="entry.kind === 'column' ? `column:${entry.column.id}` : `group:${entry.groupId}:${entryIndex}`"
+            class="table-dialog__entry"
+            :class="{ 'table-dialog__entry--over': dragOverIndex === entryIndex && draggingIndex !== entryIndex }"
+            @dragstart="startDrag(entryIndex, $event)"
+            @dragenter.prevent="dragOverIndex = entryIndex"
+            @dragover.prevent
+            @drop="dropEntry(entryIndex, $event)"
+            @dragend="endDrag"
+          >
+            <template v-if="entry.kind === 'column'">
+              <tr
+                draggable="true"
+                :class="{ 'table-dialog__row--selected': selectedEntryIndex === entryIndex }"
+                @click="selectedEntryIndex = entryIndex"
+                @dblclick="editingColumnId = entry.column.id"
+              >
+                <td class="table-dialog__drag" :title="store.zh ? '拖拽排序' : 'Drag to reorder'">⋮⋮</td>
+                <td>{{ columnNumber(entry.column) }}</td>
+                <td><span>{{ entry.column.logicalName || entry.column.physicalName }}</span><span v-if="entry.column.logicalName && entry.column.physicalName" class="muted"> / {{ entry.column.physicalName }}</span></td>
+                <td class="mono">{{ entry.column.typeId }}</td>
+                <td>{{ entry.column.primaryKey ? '✓' : '' }}</td><td>{{ entry.column.notNull ? '✓' : '' }}</td>
+                <td>{{ entry.column.uniqueKey ? '✓' : '' }}</td><td>{{ entry.column.foreignKey ? '✓' : '' }}</td>
+                <td>{{ entry.column.wordId || (entry.column.foreignKey ? '—' : (store.zh ? '新建' : 'New')) }}</td>
+              </tr>
+            </template>
+            <template v-else>
+              <tr
+                draggable="true"
+                class="table-dialog__group-row"
+                :class="{ 'table-dialog__row--selected': selectedEntryIndex === entryIndex }"
+                @click="selectedEntryIndex = entryIndex"
+                @dblclick="editingGroupId = entry.groupId"
+              >
+                <td class="table-dialog__drag" :title="store.zh ? '整组拖拽排序' : 'Drag the whole group'">⋮⋮</td>
+                <td colspan="8"><strong>{{ groupOf(entry)?.groupName || entry.groupId }}</strong><span class="table-dialog__badge">{{ store.zh ? '共享组 · 双击管理' : 'Shared group · double-click to manage' }}</span></td>
+              </tr>
+              <tr
+                v-for="column in groupOf(entry)?.columns ?? []"
+                :key="column.id"
+                draggable="true"
+                :class="{ 'table-dialog__row--selected': selectedEntryIndex === entryIndex }"
+                @click="selectedEntryIndex = entryIndex"
+                @dblclick="editingGroupId = entry.groupId"
+              >
+                <td></td>
+                <td>{{ columnNumber(column) }}</td>
+                <td class="table-dialog__group-column"><span>{{ column.logicalName || column.physicalName }}</span><span v-if="column.logicalName && column.physicalName" class="muted"> / {{ column.physicalName }}</span></td>
+                <td class="mono">{{ column.typeId }}</td>
+                <td>{{ column.primaryKey ? '✓' : '' }}</td><td>{{ column.notNull ? '✓' : '' }}</td>
+                <td>{{ column.uniqueKey ? '✓' : '' }}</td><td>{{ column.foreignKey ? '✓' : '' }}</td>
+                <td>{{ column.wordId || (column.foreignKey ? '—' : (store.zh ? '新建' : 'New')) }}</td>
+              </tr>
+            </template>
           </tbody>
         </table>
       </div>
-      <p class="muted">{{ store.zh ? '单击选中字段，双击编辑。共享字段只能编辑全局定义，不能从当前表删除。' : 'Click to select and double-click to edit. Shared columns cannot be removed from one table.' }}</p>
+      <p class="muted">{{ store.zh ? '拖动普通字段或组块排序，组不会拆分。双击普通字段编辑，双击组或组字段进入组管理；删除组仅移除当前表引用。' : 'Drag columns or whole groups to reorder. Double-click a group or its columns to manage it. Removing a group only removes this table reference.' }}</p>
     </section>
 
     <section v-else-if="tab === 'description'">
@@ -189,7 +321,7 @@ function save(): void {
       <fieldset v-for="(key, keyPosition) in draft.complexUniqueKeys" :key="`${key.uniqueKeyName}-${keyPosition}`" class="table-dialog__card">
         <label class="table-dialog__field"><span>{{ store.zh ? '唯一键名' : 'Unique key name' }}</span><input v-model="key.uniqueKeyName" class="input" /></label>
         <div class="table-dialog__members">
-          <label v-for="column in draft.columns" :key="`${column.columnGroupId}:${column.id}`">
+          <label v-for="column in allColumns" :key="`${column.columnGroupId}:${column.id}`">
             <input type="checkbox" :checked="key.columnIds.includes(column.id)" @change="toggleUniqueColumn(keyPosition, column.id, ($event.target as HTMLInputElement).checked)" />
             {{ column.logicalName || column.physicalName }} <span class="mono">{{ column.physicalName }}</span>
           </label>
@@ -215,7 +347,7 @@ function save(): void {
           </div>
         </div>
         <div class="table-dialog__members">
-          <div v-for="column in draft.columns" :key="`${column.columnGroupId}:${column.id}`" class="table-dialog__member-row">
+          <div v-for="column in allColumns" :key="`${column.columnGroupId}:${column.id}`" class="table-dialog__member-row">
             <label>
               <input type="checkbox" :checked="index.columns.some((item) => item.columnId === column.id)" @change="toggleIndexColumn(indexPosition, column.id, ($event.target as HTMLInputElement).checked)" />
               {{ column.logicalName || column.physicalName }} <span class="mono">{{ column.physicalName }}</span>
@@ -249,6 +381,15 @@ function save(): void {
       :shared="Boolean(editingColumn.columnGroupId)"
       @close="editingColumnId = ''"
       @save="applyColumn"
+    />
+
+    <GroupDialog
+      v-if="editingGroup"
+      :key="editingGroup.id"
+      :draft="editingGroup"
+      :database="database"
+      @close="editingGroupId = ''"
+      @save="applyGroup"
     />
 
     <template #footer>
@@ -302,9 +443,14 @@ function save(): void {
 
 .table-dialog__columns-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
   margin-bottom: 8px;
+}
+
+.table-dialog__group-select {
+  width: 180px;
 }
 
 .table-dialog__spacer {
@@ -340,11 +486,30 @@ function save(): void {
 }
 
 .table-dialog__grid tbody tr {
-  cursor: default;
+  cursor: grab;
 }
 
 .table-dialog__grid tbody tr:hover {
   background: var(--hover);
+}
+
+.table-dialog__entry--over > tr:first-child > td {
+  border-top: 2px solid var(--accent);
+}
+
+.table-dialog__drag {
+  width: 24px;
+  color: var(--muted);
+  cursor: grab;
+  user-select: none;
+}
+
+.table-dialog__group-row td {
+  background: var(--panel);
+}
+
+.table-dialog__group-column {
+  padding-left: 22px !important;
 }
 
 .table-dialog__row--selected td {

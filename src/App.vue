@@ -13,9 +13,12 @@ import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
 import { useDiagramStore, type Selection } from './stores/diagram'
 import {
   toColumnDraft,
+  toColumnGroupDraft,
   type ColumnDraft,
+  type ColumnGroupDraft,
   type TableDraft,
 } from './core/model/editor'
+import type { RelationDraft } from './core/model/relation-editor'
 import type { ColumnModel } from './core/model/types'
 import type { ErSettingsDraft } from './core/model/settings'
 import ObjectTree from './views/ObjectTree.vue'
@@ -25,6 +28,8 @@ import ExportPanel from './views/ExportPanel.vue'
 import AppDialog from './views/AppDialog.vue'
 import TableDialog from './views/TableDialog.vue'
 import ColumnDialog from './views/ColumnDialog.vue'
+import RelationDialog from './views/RelationDialog.vue'
+import GroupDialog from './views/GroupDialog.vue'
 import SettingsDialog from './views/SettingsDialog.vue'
 
 /** 根组件只协调弹窗种类和稳定 id，具体草稿由对应弹窗持有 */
@@ -32,6 +37,8 @@ type ActiveDialog =
   | { kind: 'tree' | 'details' | 'settings' }
   | { kind: 'table'; tableId: string }
   | { kind: 'column'; ownerId: string; columnId: string; columnGroupId?: string }
+  | { kind: 'relation'; relationId: string }
+  | { kind: 'columnGroup'; groupId: string }
 
 const store = useDiagramStore()
 const activeDialog = shallowRef<ActiveDialog | null>(null)
@@ -58,6 +65,21 @@ const editingColumn = computed<ColumnModel | null>(() => {
 
 /** 每次打开字段弹窗都生成独立草稿，取消不会污染 XML */
 const editingColumnDraft = computed(() => editingColumn.value ? toColumnDraft(editingColumn.value) : null)
+
+/** 空关系 id 表示新增，否则从最新投影读取待编辑关系 */
+const editingRelation = computed(() => {
+  const dialog = activeDialog.value
+  if (dialog?.kind !== 'relation' || !dialog.relationId) return null
+  return store.model?.relations.find((relation) => relation.id === dialog.relationId) ?? null
+})
+
+/** 独立组管理使用全局组草稿，保存后会影响所有引用表 */
+const editingGroupDraft = computed<ColumnGroupDraft | null>(() => {
+  const dialog = activeDialog.value
+  if (dialog?.kind !== 'columnGroup') return null
+  const group = store.model?.columnGroups.find((item) => item.id === dialog.groupId)
+  return group ? toColumnGroupDraft(group) : null
+})
 
 onMounted(() => {
   window.addEventListener('keydown', handleHistoryShortcut)
@@ -101,6 +123,18 @@ function openColumn(target: { ownerId: string; columnId: string; columnGroupId?:
   activeDialog.value = { kind: 'column', ...target }
 }
 
+/** 双击关系线或工具栏新增关系；空 id 表示创建新关系 */
+function openRelation(relationId = ''): void {
+  if (relationId) store.select({ kind: 'relation', id: relationId })
+  activeDialog.value = { kind: 'relation', relationId }
+}
+
+/** 双击组字段或对象树组节点进入完整组管理 */
+function openGroup(groupId: string): void {
+  store.select({ kind: 'columnGroup', id: groupId })
+  activeDialog.value = { kind: 'columnGroup', groupId }
+}
+
 /** 对象树或工具栏根据选中类型路由到专用弹窗或通用详情弹窗 */
 function openSelection(selection: Selection): void {
   store.select(selection)
@@ -108,6 +142,10 @@ function openSelection(selection: Selection): void {
     activeDialog.value = { kind: 'table', tableId: selection.id }
   } else if (selection.kind === 'column') {
     activeDialog.value = { ...selection }
+  } else if (selection.kind === 'relation') {
+    activeDialog.value = { kind: 'relation', relationId: selection.id }
+  } else if (selection.kind === 'columnGroup') {
+    activeDialog.value = { kind: 'columnGroup', groupId: selection.id }
   } else {
     activeDialog.value = { kind: 'details' }
   }
@@ -117,6 +155,18 @@ function openSelection(selection: Selection): void {
 function saveTable(draft: TableDraft): void {
   const dialog = activeDialog.value
   if (dialog?.kind === 'table' && store.saveTable(dialog.tableId, draft)) activeDialog.value = null
+}
+
+/** 新增或编辑关系成功后才关闭，结构性校验失败时保留输入 */
+function saveRelation(draft: RelationDraft): void {
+  const dialog = activeDialog.value
+  if (dialog?.kind === 'relation' && store.saveRelation(draft)) activeDialog.value = null
+}
+
+/** 独立组管理一次提交组名、字段增删改和字段顺序 */
+function saveColumnGroup(draft: ColumnGroupDraft): void {
+  const dialog = activeDialog.value
+  if (dialog?.kind === 'columnGroup' && store.saveColumnGroup(draft)) activeDialog.value = null
 }
 
 /** 设置一次提交；无实际变化时直接关闭，不产生空历史 */
@@ -145,6 +195,9 @@ function saveColumn(draft: ColumnDraft): void {
       </button>
       <button class="button" type="button" :disabled="!store.model" @click="showExport = true">
         {{ store.zh ? '导出' : 'Export' }}
+      </button>
+      <button class="button" type="button" :disabled="!store.model" @click="openRelation()">
+        {{ store.zh ? '新增关系' : 'New relation' }}
       </button>
       <button class="button" type="button" :disabled="!store.model" @click="activeDialog = { kind: 'tree' }">
         {{ store.zh ? '对象树' : 'Objects' }}
@@ -176,6 +229,8 @@ function saveColumn(draft: ColumnDraft): void {
       <DiagramCanvas
         @edit-table="openTable"
         @edit-column="openColumn"
+        @edit-group="openGroup"
+        @edit-relation="openRelation"
         @open-settings="activeDialog = { kind: 'settings' }"
       />
     </main>
@@ -236,6 +291,14 @@ function saveColumn(draft: ColumnDraft): void {
       @save="saveTable"
     />
 
+    <RelationDialog
+      v-else-if="activeDialog?.kind === 'relation' && (activeDialog.relationId === '' || editingRelation)"
+      :key="activeDialog.relationId || 'new'"
+      :relation="editingRelation"
+      @close="activeDialog = null"
+      @save="saveRelation"
+    />
+
     <ColumnDialog
       v-else-if="activeDialog?.kind === 'column' && editingColumnDraft"
       :key="`${activeDialog.ownerId}:${activeDialog.columnGroupId || 'table'}:${activeDialog.columnId}`"
@@ -244,6 +307,15 @@ function saveColumn(draft: ColumnDraft): void {
       :shared="Boolean(activeDialog.columnGroupId)"
       @close="activeDialog = null"
       @save="saveColumn"
+    />
+
+    <GroupDialog
+      v-else-if="activeDialog?.kind === 'columnGroup' && editingGroupDraft"
+      :key="activeDialog.groupId"
+      :draft="editingGroupDraft"
+      :database="store.database"
+      @close="activeDialog = null"
+      @save="saveColumnGroup"
     />
   </div>
 </template>
