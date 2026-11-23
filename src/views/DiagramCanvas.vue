@@ -114,19 +114,8 @@ function createNodes(model: DiagramModel): Node<CanvasNodeData>[] {
   })
 }
 
-type Side = 'top' | 'right' | 'bottom' | 'left'
+/** 根据两节点相对位置选择最近的四向连接点（已弃用，改用 core/model/relation-layout.ts 的边界框版本） */
 
-/** 根据两节点相对位置选择最近的四向连接点 */
-function sideBetween(source: CanvasItem, target: CanvasItem): { source: Side; target: Side } {
-  const sourceDimensions = dimensionsOf(source)
-  const targetDimensions = dimensionsOf(target)
-  const dx = target.x + targetDimensions.width / 2 - source.x - sourceDimensions.width / 2
-  const dy = target.y + targetDimensions.height / 2 - source.y - sourceDimensions.height / 2
-  if (Math.abs(dx) > Math.abs(dy)) {
-    return dx >= 0 ? { source: 'right', target: 'left' } : { source: 'left', target: 'right' }
-  }
-  return dy >= 0 ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
-}
 
 /**
  * 关系从父表指向子表。

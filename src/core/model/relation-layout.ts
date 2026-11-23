@@ -41,14 +41,75 @@ export interface RelationOffset {
   targetOffsetPct: number
 }
 
-/** 根据两节点相对位置选择最近的四向连接点 */
+/**
+ * 根据两节点的边界框选择正确的四向连接点。
+ *
+ * 算法：计算两个节点边界框之间的最短水平距离 dx 和垂直距离 dy。
+ * 如果节点已经在某个方向上重叠（比如 target 在 source 的正上方但稍微偏右），
+ * 只看这个方向的重叠量，保证方向判断准确。
+ *
+ * 用边界框而不是中心坐标——中心坐标在其中一个节点特别大时会误判方向
+ * （比如大宽表和小表：dx 比 dy 大，但实际小表在大表正上方）。
+ */
 export function sideBetween(source: NodeGeom, target: NodeGeom): { source: Side; target: Side } {
-  const dx = target.x + target.width / 2 - source.x - source.width / 2
-  const dy = target.y + target.height / 2 - source.y - source.height / 2
-  if (Math.abs(dx) > Math.abs(dy)) {
-    return dx >= 0 ? { source: 'right', target: 'left' } : { source: 'left', target: 'right' }
+  // source 和 target 的边界框
+  const sLeft = source.x
+  const sRight = source.x + source.width
+  const sTop = source.y
+  const sBottom = source.y + source.height
+
+  const tLeft = target.x
+  const tRight = target.x + target.width
+  const tTop = target.y
+  const tBottom = target.y + target.height
+
+  // 计算边界框距离：负数表示方向重叠
+  let dx = 0
+  let dy = 0
+
+  if (sRight < tLeft) {
+    // source 在 target 左边
+    dx = tLeft - sRight
+  } else if (tRight < sLeft) {
+    // target 在 source 左边
+    dx = sLeft - tRight
   }
-  return dy >= 0 ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
+  // dx 保持 0 表示水平方向重叠
+
+  if (sBottom < tTop) {
+    // source 在 target 上方
+    dy = tTop - sBottom
+  } else if (tBottom < sTop) {
+    // target 在 source 上方
+    dy = sTop - tBottom
+  }
+  // dy 保持 0 表示垂直方向重叠
+
+  // 如果有一个方向重叠，优先选那个方向（更自然）
+  if (dx === 0 && dy > 0) {
+    // 水平重叠，垂直方向分开 → top/bottom 连接
+    return dy >= 0 && tTop > sBottom
+      ? { source: 'bottom', target: 'top' }
+      : { source: 'top', target: 'bottom' }
+  }
+  if (dy === 0 && dx > 0) {
+    // 垂直重叠，水平方向分开 → left/right 连接
+    return dx >= 0 && tLeft > sRight
+      ? { source: 'right', target: 'left' }
+      : { source: 'left', target: 'right' }
+  }
+
+  // 两个方向都有距离，选距离更小的
+  if (dx <= dy) {
+    // 水平距离更小（或相等）→ left/right 连接
+    return tLeft > sRight
+      ? { source: 'right', target: 'left' }
+      : { source: 'left', target: 'right' }
+  }
+  // 垂直距离更小 → top/bottom 连接
+  return tTop > sBottom
+    ? { source: 'bottom', target: 'top' }
+    : { source: 'top', target: 'bottom' }
 }
 
 /**
