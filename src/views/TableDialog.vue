@@ -428,9 +428,7 @@ function save(): void {
                 <td class="mono">{{ column.typeId }}</td>
                 <td>{{ column.primaryKey ? '✓' : '' }}</td><td>{{ column.notNull ? '✓' : '' }}</td>
                 <td>{{ column.uniqueKey ? '✓' : '' }}</td><td>{{ column.foreignKey ? '✓' : '' }}</td>
-                <td class="table-dialog__actions">
-                  <button class="table-dialog__link" type="button" @pointerdown.stop @click.stop="editEntry(entryIndex)">{{ store.zh ? '编辑组' : 'Edit group' }}</button>
-                </td>
+                <td class="table-dialog__actions"></td>
               </tr>
             </template>
           </tbody>

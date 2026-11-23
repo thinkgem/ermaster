@@ -41,7 +41,6 @@ const draggingIndex = shallowRef(-1)
 const dragOverIndex = shallowRef(-1)
 let newColumnSequence = 0
 
-const selectedColumn = computed(() => draft.columns.find((column) => column.id === selectedColumnId.value))
 const editingColumn = computed(() => draft.columns.find((column) => column.id === editingColumnId.value))
 
 /** 新增组字段只修改当前组草稿，真实 XML id 在最外层保存时分配 */
@@ -57,13 +56,13 @@ function addColumn(): void {
   editingColumnId.value = column.id
 }
 
-/** 删除组字段；关系依赖校验由最外层保存命令统一执行 */
-function removeSelectedColumn(): void {
-  const column = selectedColumn.value
-  if (!column) return
-  draft.columns.splice(draft.columns.indexOf(column), 1)
-  selectedColumnId.value = ''
-  if (editingColumnId.value === column.id) editingColumnId.value = ''
+/** 删除行内指定的组字段；关系依赖校验由最外层保存命令统一执行 */
+function removeColumn(columnId: string): void {
+  const index = draft.columns.findIndex((column) => column.id === columnId)
+  if (index < 0) return
+  draft.columns.splice(index, 1)
+  if (selectedColumnId.value === columnId) selectedColumnId.value = ''
+  if (editingColumnId.value === columnId) editingColumnId.value = ''
 }
 
 /** 字段子对话框返回后只替换本地草稿中的一项 */
@@ -137,13 +136,11 @@ function save(): void {
       <strong>{{ store.zh ? '组字段' : 'Group columns' }}（{{ draft.columns.length }}）</strong>
       <span class="group-dialog__spacer"></span>
       <button class="button" type="button" @click="addColumn">{{ store.zh ? '添加字段' : 'Add column' }}</button>
-      <button class="button" type="button" :disabled="!selectedColumn" @click="editingColumnId = selectedColumnId">{{ store.zh ? '编辑' : 'Edit' }}</button>
-      <button class="button" type="button" :disabled="!selectedColumn" @click="removeSelectedColumn">{{ store.zh ? '删除' : 'Delete' }}</button>
     </div>
 
     <div class="group-dialog__table-wrap">
       <table class="group-dialog__grid">
-        <thead><tr><th></th><th>#</th><th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th></tr></thead>
+        <thead><tr><th></th><th>#</th><th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th><th>{{ store.zh ? '操作' : 'Actions' }}</th></tr></thead>
         <tbody>
           <tr
             v-for="(column, index) in draft.columns"
@@ -167,6 +164,10 @@ function save(): void {
             <td class="mono">{{ column.typeId }}</td>
             <td>{{ column.primaryKey ? '✓' : '' }}</td><td>{{ column.notNull ? '✓' : '' }}</td>
             <td>{{ column.uniqueKey ? '✓' : '' }}</td><td>{{ column.foreignKey ? '✓' : '' }}</td>
+            <td class="group-dialog__actions">
+              <button class="group-dialog__link" type="button" @pointerdown.stop @click.stop="editingColumnId = column.id">{{ store.zh ? '编辑' : 'Edit' }}</button>
+              <button class="group-dialog__link group-dialog__link--danger" type="button" @pointerdown.stop @click.stop="removeColumn(column.id)">{{ store.zh ? '删除' : 'Delete' }}</button>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -249,6 +250,29 @@ function save(): void {
   z-index: 1;
   top: 0;
   background: var(--panel);
+}
+
+/* 行内操作列：文字按钮，不影响拖拽排序 */
+.group-dialog__actions {
+  text-align: right;
+}
+
+.group-dialog__link {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.group-dialog__link:hover {
+  background: var(--active);
+}
+
+.group-dialog__link--danger {
+  color: var(--danger, #d14343);
 }
 
 .group-dialog__grid tbody tr {
