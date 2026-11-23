@@ -74,9 +74,11 @@ function dimensionsOf(item: CanvasItem): { width: number; height: number } {
   const groupHeaders = item.kind === 'table'
     ? tableEntryRefs(item).filter((entry) => entry.kind === 'group').length
     : 0
+  // 表节点高度 = 表头(29) + columns 容器 padding(4) + 所有字段行 × 22 + 每个 group 块 22px（header 20 + 上下边框 2）
+  // 之前只算了 groupHeaders * 20，漏了 group 的 border-top/bottom 共 2px，导致有 group 时最后一行被裁 2px/每个 group
   const contentHeight = item.kind === 'note'
     ? 80
-    : Math.max(62, 33 + item.columns.length * 22 + groupHeaders * 20)
+    : Math.max(62, 33 + item.columns.length * 22 + groupHeaders * 22)
   const originalWidth = item.width > 0 ? item.width : item.kind === 'note' ? 180 : 240
   const width = item.kind === 'table' && !resizedIds.value.has(item.id)
     ? Math.min(originalWidth, 320)
