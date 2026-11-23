@@ -450,18 +450,19 @@ function save(): void {
           </label>
           <label class="table-dialog__field table-dialog__field--wide"><span>{{ store.zh ? '描述' : 'Description' }}</span><input v-model="index.description" class="input" /></label>
           <div class="table-dialog__checks table-dialog__field--wide">
-            <label><input v-model="index.nonUnique" type="checkbox" /> NON UNIQUE</label>
-            <label><input v-model="index.fullText" type="checkbox" /> FULL TEXT</label>
+            <label><input v-model="index.nonUnique" type="checkbox" /> {{ store.zh ? '非唯一 (NON UNIQUE)' : 'NON UNIQUE' }}</label>
+            <label><input v-model="index.fullText" type="checkbox" /> {{ store.zh ? '全文索引 (FULL TEXT)' : 'FULL TEXT' }}</label>
           </div>
         </div>
         <div class="table-dialog__members">
           <div v-for="column in allColumns" :key="`${column.columnGroupId}:${column.id}`" class="table-dialog__member-row">
-            <label>
+            <label class="table-dialog__member-label" :title="`${column.logicalName || column.physicalName} ${column.physicalName}`">
               <input type="checkbox" :checked="index.columns.some((item) => item.columnId === column.id)" @change="toggleIndexColumn(indexPosition, column.id, ($event.target as HTMLInputElement).checked)" />
-              {{ column.logicalName || column.physicalName }} <span class="mono">{{ column.physicalName }}</span>
+              <span class="table-dialog__member-name">{{ column.logicalName || column.physicalName }} <span class="mono">{{ column.physicalName }}</span></span>
             </label>
-            <label v-if="index.columns.some((item) => item.columnId === column.id)">
-              <input type="checkbox" :checked="index.columns.find((item) => item.columnId === column.id)?.desc" @change="updateIndexColumnDesc(indexPosition, column.id, ($event.target as HTMLInputElement).checked)" /> DESC
+            <label v-if="index.columns.some((item) => item.columnId === column.id)" class="table-dialog__member-desc">
+              <input type="checkbox" :checked="index.columns.find((item) => item.columnId === column.id)?.desc" @change="updateIndexColumnDesc(indexPosition, column.id, ($event.target as HTMLInputElement).checked)" />
+              {{ store.zh ? '降序 (DESC)' : 'DESC' }}
             </label>
           </div>
         </div>
@@ -652,8 +653,9 @@ function save(): void {
 
 .table-dialog__members {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 7px 12px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 4px 16px;
+  align-items: center;
   max-height: 220px;
   overflow: auto;
   margin-top: 12px;
@@ -674,15 +676,37 @@ function save(): void {
   accent-color: var(--accent);
 }
 
+/* 每行固定单行高度：名称过长时省略，避免多列参差不齐 */
 .table-dialog__member-row {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 26px;
+}
+
+.table-dialog__member-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.table-dialog__member-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-dialog__member-desc {
+  flex: none;
+  white-space: nowrap;
 }
 
 .table-dialog__checks {
   display: flex;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 6px 18px;
 }
 
 .table-dialog__empty {
