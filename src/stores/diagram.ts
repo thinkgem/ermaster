@@ -41,6 +41,10 @@ import {
   writeRelationDraft,
   type RelationDraft,
 } from '../core/model/relation-editor'
+import {
+  createCanvasNode,
+  type CanvasNodeKind,
+} from '../core/model/node-factory'
 import type { DiagramModel } from '../core/model/types'
 import {
   toSettingsDraft,
@@ -289,6 +293,32 @@ export const useDiagramStore = defineStore('diagram', () => {
     return commit(zh.value ? '编辑备注' : 'Edit note', () => writeNoteDraft(model.value!, noteId, draft))
   }
 
+  /** 在画布坐标处新建表、视图或备注，主题取自当前选中或同类最后一个对象 */
+  function createNode(kind: CanvasNodeKind, x: number, y: number): boolean {
+    if (!model.value) return false
+    const labels = zh.value
+      ? { table: ['新表', 'new_table'], view: ['新视图', 'new_view'], note: ['备注', ''] }
+      : { table: ['New table', 'new_table'], view: ['New view', 'new_view'], note: ['Note', ''] }
+    const [logicalName, physicalName] = labels[kind]
+    const label = zh.value
+      ? { table: '新建表', view: '新建视图', note: '插入备注' }[kind]
+      : { table: 'New table', view: 'New view', note: 'Insert note' }[kind]
+    const templateId = selection.value.kind === kind ? selection.value.id : ''
+    return commit(label, () => {
+      const created = createCanvasNode(model.value!, {
+        kind,
+        x,
+        y,
+        templateId,
+        physicalName,
+        logicalName,
+        text: kind === 'note' ? logicalName : '',
+      })
+      selection.value = { kind: created.kind, id: created.id }
+      return true
+    })
+  }
+
   /** 用历史快照替换整份文档，并重新建立领域投影 */
   function restoreSnapshot(text: string, target: Selection): void {
     document.value = ErmDocument.parse(text)
@@ -533,6 +563,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     moveNodes,
     resizeNode,
     saveNote,
+    createNode,
     undo,
     redo,
     openFiles,
