@@ -1,0 +1,205 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
+ * 关系线连接点分配。
+ *
+ * ERMaster Java 的 ConnectionElement 有 sourceXp/sourceYp/targetXp/targetYp 四个字段，
+ * 默认 -1 表示未设置。每条关系在创建或用户手动调整时把百分比存入模型。
+ *
+ * 这里提供两层 API：
+ * 1. computeRelationOffsets — 纯函数，根据当前布局自动计算散开百分比，供 edges computed 使用
+ * 2. assignRelationOffsets — 有副作用，把计算结果回写到 XML，供 autoLayout 后调用
+ *
+ * 排序策略：对所有关系按 target 节点中心 Y → X → id 升序排一个全局 rank，
+ * 每个 (nodeId, side) 组内按 rank 排序，两端用同一 rank 保证不会交叉。
+ */
+import { writeElementField } from './editor'
+import type { DiagramModel, RelationModel } from './types'
+
+export type Side = 'top' | 'right' | 'bottom' | 'left'
+
+/** 画布上可连线的节点几何（只关心位置和尺寸） */
+export interface NodeGeom {
+  id: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** 单条关系的计算结果：source 和 target 端的 side + 散开百分比 */
+export interface RelationOffset {
+  sourceId: string
+  targetId: string
+  sourceSide: Side
+  targetSide: Side
+  sourceOffsetPct: number
+  targetOffsetPct: number
+}
+
+/** 根据两节点相对位置选择最近的四向连接点 */
+export function sideBetween(source: NodeGeom, target: NodeGeom): { source: Side; target: Side } {
+  const dx = target.x + target.width / 2 - source.x - source.width / 2
+  const dy = target.y + target.height / 2 - source.y - source.height / 2
+  if (Math.abs(dx) > Math.abs(dy)) {
+    return dx >= 0 ? { source: 'right', target: 'left' } : { source: 'left', target: 'right' }
+  }
+  return dy >= 0 ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
+}
+
+/**
+ * 中心对称扩散：N 条线第 k 条（0-indexed）的百分比位置。
+ * N=1 → 50%, N=2 → 33/67%, N=3 → 25/50/75%, N=4 → 20/40/60/80%
+ */
+function centeredPct(k: number, N: number): number {
+  if (N <= 1) return 50
+  const step = 100 / (N + 1)
+  return 50 + (k - (N - 1) / 2) * step
+}
+
+/**
+ * 纯函数：根据节点几何和关系列表，计算每条关系的连接点百分比。
+ *
+ * 核心算法：
+ * 1. 对每条关系算出 sourceSide/targetSide + target 节点中心坐标作为全局排序键
+ * 2. 按全局排序键给所有关系排一个 rank
+ * 3. 对每个 (nodeId, side) 组内的关系，按 rank 排序后用 centeredPct 分配
+ * 4. 两端用同一个全局 rank，保证多条线 source 端和 target 端的相对顺序一致 → 无交叉
+ *
+ * 返回值是 Map<relationId, RelationOffset>，供 edges computed 直接使用。
+ */
+export function computeRelationOffsets(
+  relations: RelationModel[],
+  nodes: Map<string, NodeGeom>,
+): Map<string, RelationOffset> {
+  const result = new Map<string, RelationOffset>()
+  if (relations.length === 0 || nodes.size === 0) return result
+
+  // 1. 收集所有有效关系 + 计算 sourceSide/targetSide + 全局排序键
+  type RankedRel = {
+    relation: RelationModel
+    sourceId: string
+    targetId: string
+    sourceSide: Side
+    targetSide: Side
+    globalKey: number
+    rank: number
+  }
+
+  const ranked: RankedRel[] = []
+  for (const relation of relations) {
+    const source = nodes.get(relation.sourceTableId)
+    const target = nodes.get(relation.targetTableId)
+    if (!source || !target) continue
+    const sides = source.id === target.id
+      ? { source: 'right' as Side, target: 'bottom' as Side }
+      : sideBetween(source, target)
+    // 全局排序键：target 中心 Y 为主，X 为辅，保证 Y 优先
+    const targetCenterY = target.y + target.height / 2
+    const targetCenterX = target.x + target.width / 2
+    const globalKey = targetCenterY * 100000 + targetCenterX
+    ranked.push({ relation, sourceId: source.id, targetId: target.id, sourceSide: sides.source, targetSide: sides.target, globalKey, rank: 0 })
+  }
+
+  // 2. 排序并分配全局 rank
+  ranked.sort((a, b) => {
+    if (a.globalKey !== b.globalKey) return a.globalKey - b.globalKey
+    return a.relation.id.localeCompare(b.relation.id)
+  })
+  for (let i = 0; i < ranked.length; i++) ranked[i].rank = i
+
+  // 3. 构建 (nodeId, side) → 关系列表的分组
+  const sourceGroups = new Map<string, RankedRel[]>()
+  const targetGroups = new Map<string, RankedRel[]>()
+  for (const r of ranked) {
+    const sk = `${r.sourceId}|${r.sourceSide}`
+    const tk = `${r.targetId}|${r.targetSide}`
+    if (!sourceGroups.has(sk)) sourceGroups.set(sk, [])
+    sourceGroups.get(sk)!.push(r)
+    if (!targetGroups.has(tk)) targetGroups.set(tk, [])
+    targetGroups.get(tk)!.push(r)
+  }
+
+  // 4. 对每个组按 rank 排序，分配 centeredPct
+  const sourceOffsetMap = new Map<string, number>()
+  const targetOffsetMap = new Map<string, number>()
+  for (const list of sourceGroups.values()) {
+    list.sort((a, b) => a.rank - b.rank)
+    const N = list.length
+    list.forEach((r, k) => sourceOffsetMap.set(r.relation.id, centeredPct(k, N)))
+  }
+  for (const list of targetGroups.values()) {
+    list.sort((a, b) => a.rank - b.rank)
+    const N = list.length
+    list.forEach((r, k) => targetOffsetMap.set(r.relation.id, centeredPct(k, N)))
+  }
+
+  // 5. 组装结果
+  for (const r of ranked) {
+    result.set(r.relation.id, {
+      sourceId: r.sourceId,
+      targetId: r.targetId,
+      sourceSide: r.sourceSide,
+      targetSide: r.targetSide,
+      sourceOffsetPct: sourceOffsetMap.get(r.relation.id)!,
+      targetOffsetPct: targetOffsetMap.get(r.relation.id)!,
+    })
+  }
+
+  return result
+}
+
+/** 从 DiagramModel 提取节点几何信息 */
+export function collectNodeGeoms(model: DiagramModel): Map<string, NodeGeom> {
+  const map = new Map<string, NodeGeom>()
+  for (const t of model.tables) {
+    map.set(t.id, { id: t.id, x: t.x, y: t.y, width: t.width, height: t.height })
+  }
+  for (const v of model.views) {
+    map.set(v.id, { id: v.id, x: v.x, y: v.y, width: v.width, height: v.height })
+  }
+  return map
+}
+
+/**
+ * 有副作用：把 computeRelationOffsets 的结果回写到 RelationModel 和 XML。
+ * 只有当 store 主动调用（autoLayout 后、用户手动触发）时才应该调用此函数。
+ *
+ * 返回是否有任何字段被实际修改（供 commit 判断）。
+ */
+export function assignRelationOffsets(model: DiagramModel): boolean {
+  const nodes = collectNodeGeoms(model)
+  const computed = computeRelationOffsets(model.relations, nodes)
+
+  let changed = false
+  for (const relation of model.relations) {
+    const off = computed.get(relation.id)
+    if (!off) continue
+
+    const sp = off.sourceOffsetPct
+    const tp = off.targetOffsetPct
+
+    // 同步更新内存模型
+    relation.sourceXp = sp
+    relation.sourceYp = sp
+    relation.targetXp = tp
+    relation.targetYp = tp
+
+    // 回写 XML（只在值实际变化时）
+    for (const [name, value] of [
+      ['source_xp', sp],
+      ['source_yp', sp],
+      ['target_xp', tp],
+      ['target_yp', tp],
+    ] as const) {
+      const ok = writeElementField(relation.source, name, Math.round(value))
+      changed = changed || ok
+    }
+  }
+
+  return changed
+}

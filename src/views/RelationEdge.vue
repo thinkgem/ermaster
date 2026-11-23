@@ -39,23 +39,89 @@ function edgePoint(
 const sourcePoint = computed<Point>(() => edgePoint(props.sourceNode, props.data.sourceSide, props.data.sourceOffsetPct))
 const targetPoint = computed<Point>(() => edgePoint(props.targetNode, props.data.targetSide, props.data.targetOffsetPct))
 
-/** 生成连线经过的全部点，自引用关系的相对折点会展开成三个直角点 */
+/** 自引用关系：展开为围绕节点的 L 形折线 */
+function selfLoopPoints(sp: Point, tp: Point, w: number, h: number): Point[] {
+  // source 在 right, target 在 bottom：向右 → 向下 → 向左 到 target
+  const offset = Math.max(40, Math.min(w, h) * 0.3)
+  const corner1X = sp.x + offset
+  const corner1Y = sp.y
+  const corner2X = corner1X
+  const corner2Y = tp.y + offset
+  const corner3X = tp.x
+  const corner3Y = corner2Y
+  return [sp, { x: corner1X, y: corner1Y }, { x: corner2X, y: corner2Y }, { x: corner3X, y: corner3Y }, tp]
+}
+
+/** 生成连线经过的全部点。
+ *  - 有 bendpoints（用户手工调整过）：按 bendpoints 展开
+ *  - 自引用：selfLoopPoints
+ *  - 普通关系：L 形折线（水平/垂直方向走中间转向），保证多条线不交叉 */
 const points = computed<Point[]>(() => {
   const sp = sourcePoint.value
   const tp = targetPoint.value
-  const result: Point[] = [{ x: sp.x, y: sp.y }]
-  for (const bendpoint of props.data.relation.bendpoints) {
-    if (!bendpoint.relative) {
-      result.push({ x: bendpoint.x, y: bendpoint.y })
-      continue
+  const relation = props.data.relation
+  const sourceSide = props.data.sourceSide
+  const targetSide = props.data.targetSide
+
+  // 有 bendpoints 时沿用原有逻辑（支持自引用的相对折点展开）
+  if (relation.bendpoints.length > 0) {
+    const result: Point[] = [sp]
+    for (const bendpoint of relation.bendpoints) {
+      if (!bendpoint.relative) {
+        result.push({ x: bendpoint.x, y: bendpoint.y })
+      } else {
+        const source = props.sourceNode
+        const x = source.computedPosition.x + source.dimensions.width * (1 + bendpoint.x / 100)
+        const y = source.computedPosition.y + source.dimensions.height * (1 + bendpoint.y / 100)
+        result.push({ x, y: sp.y }, { x, y: sp.y }, { x, y })
+      }
     }
-    const source = props.sourceNode
-    const x = source.computedPosition.x + source.dimensions.width * (1 + bendpoint.x / 100)
-    const y = source.computedPosition.y + source.dimensions.height * (1 + bendpoint.y / 100)
-    result.push({ x, y: sp.y }, { x, y }, { x: tp.x, y })
+    result.push(tp)
+    return result
   }
-  result.push({ x: tp.x, y: tp.y })
-  return result
+
+  // 自引用关系：节点中心重合
+  if (props.sourceNode.id === props.targetNode.id) {
+    return selfLoopPoints(sp, tp, props.sourceNode.dimensions.width, props.sourceNode.dimensions.height)
+  }
+
+  // L 形折线：水平方向连接时，中间段水平；垂直方向时，中间段垂直
+  const isHorizontal = sourceSide === 'left' || sourceSide === 'right'
+    || targetSide === 'left' || targetSide === 'right'
+
+  if (isHorizontal) {
+    // 水平连接：先沿 sourceSide 方向到两节点边缘中点的 X，再垂直到 target 连接点
+    // sourceSide=right 时 sourceX = node.x + node.w，sourceSide=left 时 sourceX = node.x
+    const sourceEdgeX = sourceSide === 'right'
+      ? props.sourceNode.computedPosition.x + props.sourceNode.dimensions.width
+      : props.sourceNode.computedPosition.x
+    const targetEdgeX = targetSide === 'left'
+      ? props.targetNode.computedPosition.x
+      : props.targetNode.computedPosition.x + props.targetNode.dimensions.width
+    // 中间段 X 取两边缘的中点，稍微向 source 方向偏移让多条线的中间段错开
+    const midX = (sourceEdgeX + targetEdgeX) / 2
+    return [
+      sp,
+      { x: midX, y: sp.y },  // 水平走到中间 X
+      { x: midX, y: tp.y },  // 垂直到 target Y
+      tp,
+    ]
+  } else {
+    // 垂直连接：先沿 sourceSide 方向到两节点边缘中点的 Y，再水平到 target 连接点
+    const sourceEdgeY = sourceSide === 'bottom'
+      ? props.sourceNode.computedPosition.y + props.sourceNode.dimensions.height
+      : props.sourceNode.computedPosition.y
+    const targetEdgeY = targetSide === 'top'
+      ? props.targetNode.computedPosition.y
+      : props.targetNode.computedPosition.y + props.targetNode.dimensions.height
+    const midY = (sourceEdgeY + targetEdgeY) / 2
+    return [
+      sp,
+      { x: sp.x, y: midY },  // 垂直走到中间 Y
+      { x: tp.x, y: midY },  // 水平走到 target X
+      tp,
+    ]
+  }
 })
 
 const path = computed(() => points.value.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' '))

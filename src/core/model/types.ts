@@ -185,6 +185,15 @@ export interface RelationModel {
   referenceForPk: boolean
   onDeleteAction: string
   onUpdateAction: string
+  /**
+   * 连接点在节点边缘上的百分比位置（0-100），与 ERMaster Java 的 xp/yp 语义一致。
+   * -1 或 undefined 表示自动居中；
+   * 自动布局/加载时会为每条关系分配固定值并回写到 XML。
+   */
+  sourceXp?: number
+  sourceYp?: number
+  targetXp?: number
+  targetYp?: number
   /** 原始连线折点，加载后用于还原手工调整过的连线 */
   bendpoints: BendpointModel[]
   /** 父表（被引用侧）物理名，投影第二遍解析 */

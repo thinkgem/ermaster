@@ -43,6 +43,7 @@ import {
   writeRelationDraft,
   type RelationDraft,
 } from '../core/model/relation-editor'
+import { assignRelationOffsets } from '../core/model/relation-layout'
 import {
   createCanvasNode,
   type CanvasNodeKind,
@@ -450,6 +451,12 @@ export const useDiagramStore = defineStore('diagram', () => {
     })
   }
 
+  /** 为画布上的关系线重新分配连接点百分比（散开多条线，避免交叉） */
+  function assignRelationOffsetsAction(): boolean {
+    if (!document.value || !model.value) return false
+    return commit(zh.value ? '调整关系线' : 'Layout relations', () => assignRelationOffsets(model.value!))
+  }
+
   /** 为设置弹窗创建独立草稿 */
   function createSettingsDraft(): ErSettingsDraft {
     if (!document.value) throw new Error('尚未打开 ERM 模型')
@@ -761,6 +768,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     saveColumnGroup,
     reorderTableEntries,
     saveRelation,
+    assignRelationOffsetsAction,
     createSettingsDraft,
     saveSettings,
     moveNodes,

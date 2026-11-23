@@ -292,6 +292,15 @@ function projectNote(element: XmlElement): NoteModel {
   }
 }
 
+/** 读取 xp/yp 百分比：ERMaster 用 -1 表示未设置；返回 undefined 时调用方视为自动 */
+function readLocationp(element: XmlElement, name: string): number | undefined {
+  const value = childText(element, name)
+  if (!value) return undefined
+  const n = Number(value)
+  if (!Number.isFinite(n) || n === -1) return undefined
+  return n
+}
+
 /** 投影表间关系，按 id 去重（同一关系会在多张表的 connections 中重复出现） */
 function projectRelations(element: XmlElement, into: Map<string, RelationModel>): void {
   for (const relation of childrenOf(child(element, 'connections') ?? element, 'relation')) {
@@ -309,6 +318,10 @@ function projectRelations(element: XmlElement, into: Map<string, RelationModel>)
       referenceForPk: bool(relation, 'reference_for_pk'),
       onDeleteAction: nil(childText(relation, 'on_delete_action')),
       onUpdateAction: nil(childText(relation, 'on_update_action')),
+      sourceXp: readLocationp(relation, 'source_xp'),
+      sourceYp: readLocationp(relation, 'source_yp'),
+      targetXp: readLocationp(relation, 'target_xp'),
+      targetYp: readLocationp(relation, 'target_yp'),
       bendpoints: childrenOf(relation, 'bendpoint').map((bendpoint) => ({
         x: num(bendpoint, 'x'),
         y: num(bendpoint, 'y'),
