@@ -287,6 +287,61 @@ describe('父表基数与外键必填', () => {
 })
 
 describe('删除关系', () => {
+  /** 构造与真实 ERM 一致的外键列：名称留空，通过 referenced_column 或根字段词典继承显示 */
+  function loadForeignKeyModel(withWord: boolean) {
+    const parentColumn = withWord
+      ? `<normal_column>
+          <word_id>w1</word_id><id>10</id>
+          <description></description><unique_key_name></unique_key_name>
+          <logical_name></logical_name><physical_name></physical_name>
+          <type>varchar(n)</type><length>32</length>
+          <primary_key>true</primary_key><unique_key>true</unique_key>
+        </normal_column>`
+      : `<normal_column>
+          <id>10</id><logical_name>编号</logical_name><physical_name>id</physical_name>
+          <type>varchar(n)</type><length>32</length>
+          <primary_key>true</primary_key><unique_key>true</unique_key>
+        </normal_column>`
+    const dictionary = withWord
+      ? `<dictionary><word>
+          <id>w1</id><length>32</length><decimal>null</decimal>
+          <logical_name>编号</logical_name><physical_name>id</physical_name>
+          <type>varchar(n)</type>
+        </word></dictionary>`
+      : ''
+    return ErmDocument.parse(`<?xml version="1.0" encoding="UTF-8"?>
+<diagram>
+  <settings><database>MySQL</database></settings>
+  ${dictionary}
+  <contents>
+    <table>
+      <id>1</id><physical_name>parent</physical_name><logical_name>父表</logical_name>
+      <columns>${parentColumn}</columns>
+      <connections></connections>
+    </table>
+    <table>
+      <id>2</id><physical_name>child</physical_name><logical_name>子表</logical_name>
+      <columns><normal_column>
+        <id>30</id><referenced_column>10</referenced_column><relation>r1</relation>
+        <description></description><unique_key_name></unique_key_name>
+        <logical_name></logical_name><physical_name></physical_name>
+        <type></type>
+        <foreign_key>true</foreign_key>
+      </normal_column></columns>
+      <connections><relation>
+        <id>r1</id><source>1</source><target>2</target>
+        <color><r>0</r><g>0</g><b>0</b></color>
+        <child_cardinality>1..n</child_cardinality><parent_cardinality>1</parent_cardinality>
+        <reference_for_pk>true</reference_for_pk><name></name>
+        <on_delete_action>RESTRICT</on_delete_action><on_update_action>RESTRICT</on_update_action>
+        <referenced_column>null</referenced_column>
+        <referenced_complex_unique_key>null</referenced_complex_unique_key>
+      </relation></connections>
+    </table>
+  </contents>
+</diagram>`)
+  }
+
   it('删除外键字段：独占外键随关系一起删除', () => {
     const { document, model } = loadModel()
     const draft = primaryDraft(model)
@@ -319,5 +374,39 @@ describe('删除关系', () => {
     expect(nextChild.columns.length).toBe(before)
     expect(nextChild.columns.every((column) => column.relationIds.length === 0)).toBe(true)
     expect(nextChild.columns.every((column) => !column.foreignKey)).toBe(true)
+  })
+
+  it('保留外键时恢复根字段的词典绑定，字段名称与类型仍可显示', () => {
+    const document = loadForeignKeyModel(true)
+    const model = projectDiagram(document)
+    const foreignKey = model.tables.find((table) => table.id === '2')!.columns[0]
+    // 外键阶段名称为空，通过 referenced_column 继承父表字段
+    expect(foreignKey.physicalName).toBe('id')
+    expect(foreignKey.typeId).toBe('varchar(n)')
+
+    expect(deleteRelation(model, 'r1', false)).toBe(true)
+    const kept = projectDiagram(document).tables.find((table) => table.id === '2')!.columns[0]
+    expect(kept.referencedColumnIds).toEqual([])
+    expect(kept.relationIds).toEqual([])
+    expect(kept.foreignKey).toBe(false)
+    // 解除引用后绑定根字段词典，名称和类型继续从词典解析
+    expect(kept.wordId).toBe('w1')
+    expect(kept.physicalName).toBe('id')
+    expect(kept.logicalName).toBe('编号')
+    expect(kept.typeId).toBe('varchar(n)')
+  })
+
+  it('根字段没有词典时，保留外键会把继承的名称与类型固化到字段', () => {
+    const document = loadForeignKeyModel(false)
+    const model = projectDiagram(document)
+    expect(deleteRelation(model, 'r1', false)).toBe(true)
+
+    const kept = projectDiagram(document).tables.find((table) => table.id === '2')!.columns[0]
+    expect(kept.foreignKey).toBe(false)
+    expect(kept.wordId).toBe('')
+    expect(kept.physicalName).toBe('id')
+    expect(kept.logicalName).toBe('编号')
+    expect(kept.typeId).toBe('varchar(n)')
+    expect(kept.length).toBe('32')
   })
 })

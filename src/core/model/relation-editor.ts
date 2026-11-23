@@ -25,6 +25,7 @@ import type {
 import {
   child,
   childrenOf,
+  childText,
   createElement,
   createLeaf,
   type XmlElement,
@@ -307,9 +308,64 @@ function createForeignKeyColumn(
   container.text = null
 }
 
+/**
+ * 沿外键引用链找到根字段，与 ERMaster getFirstReferencedColumn 逐级回溯一致。
+ * 根字段的词典承载了名称与类型，保留外键字段时需要以它为新的绑定来源。
+ */
+function rootReferencedColumn(model: DiagramModel, referenced: ColumnModel): ColumnModel {
+  const columns = model.tables.flatMap((table) => table.columns)
+  const seen = new Set<string>([referenced.id])
+  let current = referenced
+  while (current.referencedColumnIds[0]) {
+    const next = columns.find((item) => item.id === current.referencedColumnIds[0])
+    if (!next || seen.has(next.id)) break
+    seen.add(next.id)
+    current = next
+  }
+  return current
+}
+
+/**
+ * 解除最后一个关系引用后恢复字段的显示信息（复刻 ERMaster removeReference）：
+ * 优先绑定根引用字段的词典；根字段没有词典时，把继承来的名称与类型固化到当前字段，
+ * 否则真实 .erm 中名称为空的外键列在解除引用后会变成空白无法显示。
+ */
+function restoreColumnBinding(
+  model: DiagramModel,
+  element: XmlElement,
+  referencedId: string,
+): void {
+  const referenced = model.tables.flatMap((table) => table.columns)
+    .find((column) => column.id === referencedId)
+  if (!referenced) return
+  const root = rootReferencedColumn(model, referenced)
+  if (root.wordId) {
+    writeElementField(element, 'word_id', root.wordId)
+    return
+  }
+  // 无词典时只补齐当前为空的字段，保留用户已填写的外键覆盖名称
+  const fill = (name: string, value: string | boolean | number): void => {
+    const current = childText(element, name)
+    if (current === '' || current === 'null') writeElementField(element, name, value)
+  }
+  fill('physical_name', root.physicalName)
+  fill('logical_name', root.logicalName)
+  fill('description', root.description)
+  fill('type', root.typeId)
+  fill('length', root.length)
+  fill('decimal', root.decimal)
+  fill('args', root.args)
+  fill('array_dimension', root.arrayDimension)
+}
+
 /** 从共享外键移除当前关系；仅删除完全由当前关系独占的外键字段。
  * keepColumn=true 时保留字段本身，仅解除其与当前关系的关联（字段转为普通字段）。 */
-function detachRelation(column: ColumnModel, relationId: string, keepColumn = false): void {
+function detachRelation(
+  model: DiagramModel,
+  column: ColumnModel,
+  relationId: string,
+  keepColumn = false,
+): void {
   const element = column.source
   const parent = element.parent
   if (column.relationIds.length <= 1 && !keepColumn) {
@@ -330,8 +386,12 @@ function detachRelation(column: ColumnModel, relationId: string, keepColumn = fa
     if (referencedElement) element.children.splice(element.children.indexOf(referencedElement), 1)
   }
 
-  // 保留字段且不再属于任何关系：清除外键标记，转为普通字段
-  if (keepColumn && column.relationIds.length <= 1) writeElementField(element, 'foreign_key', false)
+  // 保留字段且不再属于任何关系：清除外键标记并恢复词典绑定，转为可正常显示的普通字段
+  if (keepColumn && column.relationIds.length <= 1) {
+    writeElementField(element, 'foreign_key', false)
+    const referencedId = column.referencedColumnIds[relationIndex >= 0 ? relationIndex : 0]
+    if (referencedId) restoreColumnBinding(model, element, referencedId)
+  }
 }
 
 /**
@@ -346,7 +406,7 @@ export function deleteRelation(model: DiagramModel, relationId: string, removeCo
   const target = model.tables.find((table) => table.id === relation.targetTableId)
   if (target) {
     const foreignKeys = target.columns.filter((column) => !column.columnGroupId && column.relationIds.includes(relationId))
-    for (const column of foreignKeys) detachRelation(column, relationId, !removeColumns)
+    for (const column of foreignKeys) detachRelation(model, column, relationId, !removeColumns)
   }
   const element = relation.source
   const parent = element.parent
@@ -384,6 +444,7 @@ function appendReference(element: XmlElement, name: 'referenced_column' | 'relat
 
 /** 把子表已有字段绑定为当前关系的外键，保留其他关系引用及字段自身名称 */
 function attachForeignKey(
+  model: DiagramModel,
   column: ColumnModel,
   referenced: ColumnModel,
   relationId: string,
@@ -391,7 +452,7 @@ function attachForeignKey(
 ): void {
   const element = column.source
   const wasNormalColumn = column.referencedColumnIds.length === 0 && column.relationIds.length === 0
-  if (column.relationIds.includes(relationId)) detachRelation(column, relationId, true)
+  if (column.relationIds.includes(relationId)) detachRelation(model, column, relationId, true)
 
   // ERMaster addReference 会把普通字段原名称保存为外键覆盖名，再解除词典绑定。
   if (wasNormalColumn) {
@@ -435,7 +496,7 @@ function rebindForeignKeys(
     !column.columnGroupId && column.relationIds.includes(relation.id),
   )
   for (const column of existing) {
-    if (!selected.has(column.id)) detachRelation(column, relation.id)
+    if (!selected.has(column.id)) detachRelation(model, column, relation.id)
   }
 
   for (const { referenced, column } of assignments) {
@@ -445,7 +506,7 @@ function rebindForeignKeys(
     }
     const relationIndex = column.relationIds.indexOf(relation.id)
     if (relationIndex >= 0 && column.referencedColumnIds[relationIndex] === referenced.id) continue
-    attachForeignKey(column, referenced, relation.id, notNull)
+    attachForeignKey(model, column, referenced, relation.id, notNull)
   }
 }
 
@@ -495,7 +556,7 @@ export function writeRelationDraft(model: DiagramModel, draft: RelationDraft): b
       }
       const column = target.columns.find((item) => item.id === columnId && !item.columnGroupId)
       if (!column) throw new Error(`子表外键字段不存在：${columnId}`)
-      attachForeignKey(column, referenced, draft.id, draft.parentCardinality === '1')
+      attachForeignKey(model, column, referenced, draft.id, draft.parentCardinality === '1')
     }
     return true
   }
