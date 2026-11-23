@@ -159,19 +159,30 @@ describe('DDL 导出', () => {
 
     await expect(store.exportDdlBatch(targets)).resolves.toBe(true)
     expect(host.files.map((file) => file.name)).toEqual([
-      'core.Oracle.sql', 'core.MySQL.sql', 'core.PostgreSQL.sql',
+      'oracle/core.sql', 'mysql/core.sql', 'postgresql/core.sql',
     ])
     expect(host.events).toEqual([
-      'begin:core.Oracle.sql', 'finish:core.Oracle.sql',
-      'begin:core.MySQL.sql', 'finish:core.MySQL.sql',
-      'begin:core.PostgreSQL.sql', 'finish:core.PostgreSQL.sql',
+      'begin:oracle/core.sql', 'finish:oracle/core.sql',
+      'begin:mysql/core.sql', 'finish:mysql/core.sql',
+      'begin:postgresql/core.sql', 'finish:postgresql/core.sql',
     ])
     targets.forEach((_, index) => expect(host.content(index)).toBe(expected[index]))
     expect(store.document!.serialize()).toBe(before)
     expect(store.dirty).toBe(true)
     expect(store.canUndo).toBe(canUndo)
     expect(store.error).toBe('')
-    expect(store.status).toBe('已导出 3/3：core.PostgreSQL.sql')
+    expect(store.status).toBe('已导出 3/3：postgresql/core.sql')
+  })
+
+  it('SQLServer 系列按 Java 版规则映射为 mssql 子目录', async () => {
+    const host = mockBatchSaveHost()
+    const store = useDiagramStore()
+    store.loadText('ai.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'ai.erm'), 'utf8'))
+
+    await expect(store.exportDdlBatch(['SQLServer', 'SQLServer 2008', 'StandardSQL'])).resolves.toBe(true)
+    expect(host.files.map((file) => file.name)).toEqual([
+      'mssql/ai.sql', 'mssql2008/ai.sql', 'standardsql/ai.sql',
+    ])
   })
 
   it('第二个文件取消时停止后续导出并报告完成进度', async () => {
@@ -182,7 +193,7 @@ describe('DDL 导出', () => {
     await expect(store.exportDdlBatch(['MySQL', 'Oracle', 'H2'])).resolves.toBe(false)
     expect(host.beginSave).toHaveBeenCalledTimes(2)
     expect(host.finish).toHaveBeenCalledTimes(1)
-    expect(store.status).toBe('已导出 1/3，已取消 form.Oracle.sql')
+    expect(store.status).toBe('已导出 1/3，已取消 oracle/form.sql')
     expect(store.error).toBe('')
   })
 
@@ -194,7 +205,7 @@ describe('DDL 导出', () => {
     await expect(store.exportDdlBatch(['MySQL', 'Oracle', 'H2'])).resolves.toBe(false)
     expect(host.beginSave).toHaveBeenCalledTimes(2)
     expect(host.cancel).toHaveBeenCalledWith('save-2')
-    expect(store.status).toBe('已导出 1/3，form.Oracle.sql 导出失败')
+    expect(store.status).toBe('已导出 1/3，oracle/form.sql 导出失败')
     expect(store.error).toBe('模拟写入失败')
   })
 

@@ -18,6 +18,7 @@ import { generateExcel } from '../core/export/excel'
 import { generateHtml } from '../core/export/html'
 import { generatePng } from '../core/export/png'
 import { generateSvg } from '../core/export/svg'
+import { ddlRelativePath } from '../core/export/paths'
 import { projectDiagram } from '../core/model/projector'
 import {
   writeColumnDraft,
@@ -423,7 +424,8 @@ export const useDiagramStore = defineStore('diagram', () => {
     let completed = 0
     error.value = ''
     for (const target of targets) {
-      const name = `${baseName}.${target}.sql`
+      // 按 ERMaster 习惯分方言子目录保存，例如 mysql/ai.sql、mssql/ai.sql
+      const name = ddlRelativePath(baseName, target)
       try {
         const sql = generateDdl(snapshot, target)
         const saved = await saveTextFile(name, sql, 'application/sql;charset=utf-8')
