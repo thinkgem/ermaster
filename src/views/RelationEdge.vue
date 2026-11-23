@@ -36,7 +36,7 @@ const points = computed<Point[]>(() => {
 
 const path = computed(() => points.value.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' '))
 
-/** 名称放在折线中点，避免多条平行关系的标签全部堆在节点中点 */
+/** 沿折线法线方向把 label 推离折线约一个网格（16px），避免被节点/基数遮挡 */
 const labelPoint = computed<Point>(() => {
   const values = points.value
   const lengths = values.slice(1).map((point, index) => Math.hypot(point.x - values[index].x, point.y - values[index].y))
@@ -46,10 +46,15 @@ const labelPoint = computed<Point>(() => {
     const next = traversed + lengths[index]
     if (next >= half && lengths[index] > 0) {
       const rate = (half - traversed) / lengths[index]
-      return {
-        x: values[index].x + (values[index + 1].x - values[index].x) * rate,
-        y: values[index].y + (values[index + 1].y - values[index].y) * rate,
-      }
+      const midX = values[index].x + (values[index + 1].x - values[index].x) * rate
+      const midY = values[index].y + (values[index + 1].y - values[index].y) * rate
+      // 取相邻两点连线的法线方向，推出去 14px 让文字远离折线
+      const dx = values[index + 1].x - values[index].x
+      const dy = values[index + 1].y - values[index].y
+      const len = Math.hypot(dx, dy) || 1
+      const nx = -dy / len
+      const ny = dx / len
+      return { x: midX + nx * 14, y: midY + ny * 14 }
     }
     traversed = next
   }

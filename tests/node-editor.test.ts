@@ -52,7 +52,8 @@ describe('画布节点尺寸与备注', () => {
     expect(writeNodeSize(projected, { id: '1', width: 280, height: 120 })).toBe(false)
     expect(writeNodeSize(projected, { id: '1', width: 40, height: 10 })).toBe(true)
     projected = projectDiagram(document)
-    expect(projected.tables[0]).toMatchObject({ width: 80, height: 40 })
+    // 表节点最小高度 72（表头 + 至少一行字段），备注才是 40
+    expect(projected.tables[0]).toMatchObject({ width: 80, height: 72 })
   })
 
   it('备注详情一次写回文本、颜色和尺寸，并保留未知节点', () => {

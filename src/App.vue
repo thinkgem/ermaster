@@ -572,9 +572,8 @@ function saveNote(draft: NoteDraft): void {
         </ul>
         <h3 class="help__section">{{ store.zh ? '关于' : 'About' }}</h3>
         <div class="help__about">
-          <p><strong>ERMaster Web</strong> — {{ store.zh ? 'ERMaster 的浏览器版，由插件架构重构。' : 'Browser version of ERMaster, rebuilt as a plugin.' }}</p>
-          <p>{{ store.zh ? '原作者' : 'Author' }}：<strong>ThinkGem</strong></p>
-          <p><a href="https://jeesite.com" target="_blank" rel="noopener">https://jeesite.com</a></p>
+          <p><strong>ERMaster</strong> {{ store.zh ? '的浏览器版，由插件架构重构。' : 'browser version, rebuilt as a plugin.' }}</p>
+          <p>{{ store.zh ? '作者' : 'Author' }}：<strong>ThinkGem</strong> &nbsp;·&nbsp; {{ store.zh ? '网址' : 'Website' }}：<a href="https://jeesite.com" target="_blank" rel="noopener">jeesite.com</a></p>
         </div>
       </div>
       <template #footer>

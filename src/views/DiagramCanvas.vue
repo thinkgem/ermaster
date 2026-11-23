@@ -89,9 +89,10 @@ function dimensionsOf(item: CanvasItem): { width: number; height: number } {
   }
 }
 
-/** 将领域模型转换为 Vue Flow 节点，position 直接对应 .erm 的 x/y */
+/** 将领域模型转换为 Vue Flow 节点，position 直接对应 .erm 的 x/y；
+ * 显式递增 zIndex 确保数组末尾的节点（后创建/粘贴的）在上层渲染 */
 function createNodes(model: DiagramModel): Node<CanvasNodeData>[] {
-  return canvasItems(model).map(({ item, kind }) => {
+  return canvasItems(model).map(({ item, kind }, index) => {
     const dimensions = dimensionsOf(item)
     return {
       id: item.id,
@@ -99,6 +100,7 @@ function createNodes(model: DiagramModel): Node<CanvasNodeData>[] {
       position: { x: item.x, y: item.y },
       width: dimensions.width,
       height: dimensions.height,
+      zIndex: 10 + index,
       data: { item, kind },
       connectable: false,
       deletable: false,

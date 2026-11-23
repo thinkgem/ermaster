@@ -117,7 +117,9 @@ export function writeNodeSize(model: DiagramModel, size: NodeSize): boolean {
     throw new Error(`节点 ${size.id} 的尺寸无效`)
   }
   const width = Math.max(80, Math.round(size.width))
-  const height = Math.max(40, Math.round(size.height))
+  // 备注最小 40；表/视图有表头 + 字段列表，需要更高避免遮挡最后一行
+  const minHeight = ['table', 'view'].includes(node.kind) ? 72 : 40
+  const height = Math.max(minHeight, Math.round(size.height))
   if (node.width === width && node.height === height) return false
   setChildText(node.source, 'width', String(width))
   setChildText(node.source, 'height', String(height))
