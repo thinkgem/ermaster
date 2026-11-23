@@ -36,16 +36,14 @@ const points = computed<Point[]>(() => {
 
 const path = computed(() => points.value.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' '))
 
-/** 关系名显示在 target 端圆圈旁（FK 子表侧），偏移避免盖住基数 */
+/** 关系名显示在 target 端圆圈旁（FK 子表侧），沿连线退 48px 避免被圆圈和基数遮挡 */
 const labelPoint = computed<Point>(() => {
-  // target 端：从 targetX/targetY 往 source 方向退 30px，避开圆圈和基数
   const dx = props.sourceX - props.targetX
   const dy = props.sourceY - props.targetY
   const len = Math.hypot(dx, dy) || 1
-  // 沿连线反方向退 32px（一个圆圈 + 基数 + 标签）
   return {
-    x: props.targetX + (dx / len) * 32,
-    y: props.targetY + (dy / len) * 32 - 4,  // 稍微往上偏一点，更贴近基数 1..n
+    x: props.targetX + (dx / len) * 48,
+    y: props.targetY + (dy / len) * 48 - 6,
   }
 })
 
