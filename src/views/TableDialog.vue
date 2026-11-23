@@ -62,7 +62,6 @@ const tabs = computed(() => [
 ])
 
 const allColumns = computed(() => tableDraftColumns(draft))
-const selectedEntry = computed(() => draft.entries[selectedEntryIndex.value] ?? null)
 const editingColumn = computed(() => draft.entries.flatMap((entry) =>
   entry.kind === 'column' && entry.column.id === editingColumnId.value ? [entry.column] : [],
 )[0])
@@ -125,16 +124,16 @@ function addGroup(): void {
   selectedGroupId.value = ''
 }
 
-/** 双击或工具栏编辑当前块：普通字段进入字段编辑，组进入完整组管理 */
-function editSelectedEntry(): void {
-  const entry = selectedEntry.value
-  if (entry?.kind === 'column') editingColumnId.value = entry.column.id
-  if (entry?.kind === 'group') editingGroupId.value = entry.groupId
+/** 行内编辑：普通字段进入字段编辑，组进入完整组管理 */
+function editEntry(index: number): void {
+  const entry = draft.entries[index]
+  if (!entry) return
+  if (entry.kind === 'column') editingColumnId.value = entry.column.id
+  else editingGroupId.value = entry.groupId
 }
 
 /** 删除普通字段会清理索引成员；删除组只移除当前表引用，不删除全局组 */
-function removeSelectedEntry(): void {
-  const index = selectedEntryIndex.value
+function removeEntry(index: number): void {
   const entry = draft.entries[index]
   if (!entry) return
   if (entry.kind === 'column') {
@@ -371,12 +370,10 @@ function save(): void {
         />
         <button class="button" type="button" :disabled="availableGroupOptions.length === 0" @click="addGroup">{{ store.zh ? '添加组' : 'Add group' }}</button>
         <button class="button" type="button" @click="addColumn">{{ store.zh ? '新增字段' : 'Add column' }}</button>
-        <button class="button" type="button" :disabled="!selectedEntry" @click="editSelectedEntry">{{ store.zh ? '编辑' : 'Edit' }}</button>
-        <button class="button" type="button" :disabled="!selectedEntry" @click="removeSelectedEntry">{{ selectedEntry?.kind === 'group' ? (store.zh ? '删除组引用' : 'Remove group') : (store.zh ? '删除字段' : 'Delete column') }}</button>
       </div>
       <div ref="tableWrapRef" class="table-dialog__table-wrap">
         <table class="table-dialog__grid">
-          <thead><tr><th></th><th>#</th><th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th><th>{{ store.zh ? '词典' : 'Word' }}</th></tr></thead>
+          <thead><tr><th></th><th>#</th><th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th><th>{{ store.zh ? '操作' : 'Actions' }}</th></tr></thead>
           <tbody
             v-for="(entry, entryIndex) in draft.entries"
             :key="entry.kind === 'column' ? `column:${entry.column.id}` : `group:${entry.groupId}:${entryIndex}`"
@@ -396,7 +393,10 @@ function save(): void {
                 <td class="mono">{{ entry.column.typeId }}</td>
                 <td>{{ entry.column.primaryKey ? '✓' : '' }}</td><td>{{ entry.column.notNull ? '✓' : '' }}</td>
                 <td>{{ entry.column.uniqueKey ? '✓' : '' }}</td><td>{{ entry.column.foreignKey ? '✓' : '' }}</td>
-                <td>{{ entry.column.wordId || (entry.column.foreignKey ? '—' : (store.zh ? '新建' : 'New')) }}</td>
+                <td class="table-dialog__actions">
+                  <button class="table-dialog__link" type="button" @pointerdown.stop @click.stop="editEntry(entryIndex)">{{ store.zh ? '编辑' : 'Edit' }}</button>
+                  <button class="table-dialog__link table-dialog__link--danger" type="button" @pointerdown.stop @click.stop="removeEntry(entryIndex)">{{ store.zh ? '删除' : 'Delete' }}</button>
+                </td>
               </tr>
             </template>
             <template v-else>
@@ -408,7 +408,11 @@ function save(): void {
                 @dblclick="editingGroupId = entry.groupId"
               >
                 <td class="table-dialog__drag" :title="store.zh ? '整组拖拽排序' : 'Drag the whole group'">⋮⋮</td>
-                <td colspan="8"><strong>{{ groupOf(entry)?.groupName || entry.groupId }}</strong><span class="table-dialog__badge">{{ store.zh ? '共享组 · 双击管理' : 'Shared group · double-click to manage' }}</span></td>
+                <td colspan="7"><strong>{{ groupOf(entry)?.groupName || entry.groupId }}</strong><span class="table-dialog__badge">{{ store.zh ? '共享组 · 双击管理' : 'Shared group · double-click to manage' }}</span></td>
+                <td class="table-dialog__actions">
+                  <button class="table-dialog__link" type="button" @pointerdown.stop @click.stop="editEntry(entryIndex)">{{ store.zh ? '编辑' : 'Edit' }}</button>
+                  <button class="table-dialog__link table-dialog__link--danger" type="button" @pointerdown.stop @click.stop="removeEntry(entryIndex)">{{ store.zh ? '删除' : 'Delete' }}</button>
+                </td>
               </tr>
               <tr
                 v-for="column in groupOf(entry)?.columns ?? []"
@@ -424,7 +428,9 @@ function save(): void {
                 <td class="mono">{{ column.typeId }}</td>
                 <td>{{ column.primaryKey ? '✓' : '' }}</td><td>{{ column.notNull ? '✓' : '' }}</td>
                 <td>{{ column.uniqueKey ? '✓' : '' }}</td><td>{{ column.foreignKey ? '✓' : '' }}</td>
-                <td>{{ column.wordId || (column.foreignKey ? '—' : (store.zh ? '新建' : 'New')) }}</td>
+                <td class="table-dialog__actions">
+                  <button class="table-dialog__link" type="button" @pointerdown.stop @click.stop="editEntry(entryIndex)">{{ store.zh ? '编辑组' : 'Edit group' }}</button>
+                </td>
               </tr>
             </template>
           </tbody>
@@ -631,6 +637,29 @@ function save(): void {
   border-bottom: 1px solid var(--border);
   text-align: left;
   white-space: nowrap;
+}
+
+/* 行内操作列：文字按钮，避免每行放大按钮挤占空间 */
+.table-dialog__actions {
+  text-align: right;
+}
+
+.table-dialog__link {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.table-dialog__link:hover {
+  background: var(--active);
+}
+
+.table-dialog__link--danger {
+  color: var(--danger, #d14343);
 }
 
 .table-dialog__grid th {
