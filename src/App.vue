@@ -42,6 +42,27 @@ const diagramCanvasRef = ref<InstanceType<typeof DiagramCanvas> | null>(null)
 /** 当前放置模式激活的节点类型 */
 const placementActive = shallowRef<PlacementKind | null>(null)
 
+/** 左侧对象树侧边栏状态 */
+const sidebarVisible = shallowRef(true)
+const sidebarWidth = shallowRef(240)
+
+/** 开始拖拽调整侧边栏宽度 */
+function startResizeSidebar(event: MouseEvent): void {
+  event.preventDefault()
+  const startX = event.clientX
+  const startWidth = sidebarWidth.value
+  function onMove(moveEvent: MouseEvent): void {
+    const delta = moveEvent.clientX - startX
+    sidebarWidth.value = Math.max(160, Math.min(480, startWidth + delta))
+  }
+  function onUp(): void {
+    document.removeEventListener('mousemove', onMove)
+    document.removeEventListener('mouseup', onUp)
+  }
+  document.addEventListener('mousemove', onMove)
+  document.addEventListener('mouseup', onUp)
+}
+
 /** 启动放置模式（新建表/视图/备注） */
 function startPlacement(kind: PlacementKind): void {
   placementActive.value = kind
@@ -189,14 +210,17 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleHistoryShortcut)
 })
 
-/** Cmd/Ctrl+Z 撤销，Shift+Cmd/Ctrl+Z 或 Ctrl+Y 重做 */
+/** Cmd/Ctrl+Z 撤销，Shift+Cmd/Ctrl+Z 或 Ctrl+Y 重做；Cmd/Ctrl+D 复制选中节点 */
 function handleHistoryShortcut(event: KeyboardEvent): void {
   if (!store.model || (!event.metaKey && !event.ctrlKey) || event.altKey) return
   const key = event.key.toLowerCase()
-  if (key !== 'z' && key !== 'y') return
+  // 在输入框里不拦截，让浏览器正常处理
+  const tag = (event.target as HTMLElement)?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
   event.preventDefault()
-  if (key === 'y' || event.shiftKey) store.redo()
-  else store.undo()
+  if (key === 'y' || (key === 'z' && event.shiftKey)) store.redo()
+  else if (key === 'z') store.undo()
+  else if (key === 'd') store.duplicateNode()
 }
 
 /** 打开文件：宿主 fileTransfer 或浏览器降级，由 store 统一处理 */
@@ -332,19 +356,19 @@ function saveNote(draft: NoteDraft): void {
         class="toolbar__icon"
         type="button"
         :disabled="!store.model"
-        :title="store.zh ? '插入备注（在画布点击放置）' : 'Insert note (click canvas to place)'"
-        @click="startPlacement('note')"
+        :title="store.zh ? '新建关系' : 'New relation'"
+        @click="openRelation()"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h12l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 3v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 13h10M7 17h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6M4 17h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19 7l3 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
       <button
         class="toolbar__icon"
         type="button"
         :disabled="!store.model"
-        :title="store.zh ? '新建关系' : 'New relation'"
-        @click="openRelation()"
+        :title="store.zh ? '插入备注（在画布点击放置）' : 'Insert note (click canvas to place)'"
+        @click="startPlacement('note')"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6M4 17h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19 7l3 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h12l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 3v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 13h10M7 17h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
       </button>
       <!-- 视图/导出组 -->
       <span class="toolbar__sep"></span>
@@ -361,8 +385,8 @@ function saveNote(draft: NoteDraft): void {
         class="toolbar__icon"
         type="button"
         :disabled="!store.model"
-        :title="store.zh ? '对象树' : 'Objects'"
-        @click="activeDialog = { kind: 'tree' }"
+        :title="sidebarVisible ? (store.zh ? '隐藏对象树' : 'Hide object tree') : (store.zh ? '显示对象树' : 'Show object tree')"
+        @click="sidebarVisible = !sidebarVisible"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6M15 5h6M3 12h6M15 12h6M3 19h6M15 19h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="11" cy="5" r="1.5" fill="currentColor"/><circle cx="11" cy="12" r="1.5" fill="currentColor"/><circle cx="11" cy="19" r="1.5" fill="currentColor"/></svg>
       </button>
@@ -437,6 +461,18 @@ function saveNote(draft: NoteDraft): void {
     <ExportPanel v-if="showExport && store.model" @close="showExport = false" />
 
     <main v-if="store.model" class="workspace">
+      <aside
+        v-if="sidebarVisible"
+        class="app__sidebar"
+        :style="{ width: sidebarWidth + 'px' }"
+      >
+        <ObjectTree @open="openSelection" />
+      </aside>
+      <div
+        v-if="sidebarVisible"
+        class="app__sidebar-resizer"
+        @mousedown="startResizeSidebar"
+      ></div>
       <DiagramCanvas
         ref="diagramCanvasRef"
         @edit-table="openTable"
@@ -467,19 +503,7 @@ function saveNote(draft: NoteDraft): void {
     </main>
 
     <AppDialog
-      v-if="activeDialog?.kind === 'tree'"
-      :title="store.zh ? '对象树（双击打开）' : 'Objects (double-click to open)'"
-      width="520px"
-      @close="activeDialog = null"
-    >
-      <ObjectTree class="app__tree" @open="openSelection" />
-      <template #footer>
-        <button class="button" type="button" @click="activeDialog = null">{{ store.zh ? '关闭' : 'Close' }}</button>
-      </template>
-    </AppDialog>
-
-    <AppDialog
-      v-else-if="activeDialog?.kind === 'details'"
+      v-if="activeDialog?.kind === 'details'"
       :title="store.zh ? '对象详情' : 'Object details'"
       width="1080px"
       @close="activeDialog = null"
@@ -651,7 +675,28 @@ function saveNote(draft: NoteDraft): void {
 .workspace {
   flex: 1;
   min-height: 0;
+  display: flex;
   overflow: hidden;
+}
+
+.app__sidebar {
+  flex-shrink: 0;
+  height: 100%;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.app__sidebar-resizer {
+  width: 4px;
+  flex-shrink: 0;
+  height: 100%;
+  cursor: col-resize;
+  background: transparent;
+  transition: background-color 0.15s;
+}
+
+.app__sidebar-resizer:hover {
+  background: var(--accent);
 }
 
 .app__tree {

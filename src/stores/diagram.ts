@@ -21,6 +21,8 @@ import { generateSvg } from '../core/export/svg'
 import { ddlRelativePath } from '../core/export/paths'
 import { projectDiagram } from '../core/model/projector'
 import {
+  ensureChild,
+  nextObjectId,
   writeColumnDraft,
   writeColumnGroupDraft,
   writeElementField,
@@ -52,6 +54,8 @@ import {
   type ErSettingsDraft,
 } from '../core/model/settings'
 import type { XmlElement } from '../core/xml/types'
+import { createElement, createLeaf, setChildText } from '../core/xml/types'
+import { uniqueName } from '../core/model/node-factory'
 import { getHost, hostReady, isZhLocale } from '../bridge/host'
 import { onFilesDropped, pickTextFiles, saveBinaryFile, saveTextFile } from '../bridge/files'
 
@@ -244,6 +248,96 @@ export const useDiagramStore = defineStore('diagram', () => {
     options?: ElementFieldOptions,
   ): boolean {
     return commit(name, () => writeElementField(element, name, value, options))
+  }
+
+  /** 给表追加一个新索引（空名称、UNIQUE、无列） */
+  function addIndex(tableId: string): boolean {
+    const target = model.value?.tables.find((item) => item.id === tableId)
+    if (!target) return false
+    return commit(zh.value ? '添加索引' : 'Add index', () => {
+      const indexesEl = ensureChild(target.source, 'indexes')
+      const newIndex = createElement('index', [
+        createLeaf('name', ''),
+        createLeaf('description', ''),
+        createLeaf('non_unique', 'false'),
+        createLeaf('full_text', 'false'),
+        createLeaf('type', ''),
+        createElement('columns', []),
+      ])
+      newIndex.parent = indexesEl
+      indexesEl.children.push(newIndex)
+      indexesEl.text = null
+      return true
+    })
+  }
+
+  /** 删除表中指定位置的索引 */
+  function removeIndex(tableId: string, indexPosition: number): boolean {
+    const target = model.value?.tables.find((item) => item.id === tableId)
+    if (!target) return false
+    return commit(zh.value ? '删除索引' : 'Delete index', () => {
+      const indexesEl = target.source.children.find((child) => child.name === 'indexes')
+      if (!indexesEl || indexPosition < 0 || indexPosition >= indexesEl.children.length) return false
+      indexesEl.children.splice(indexPosition, 1)
+      return true
+    })
+  }
+
+  /** 深拷贝 XML 子树，用于复制节点 */
+  function cloneElement(source: XmlElement, newId?: string): XmlElement {
+    const cloned: XmlElement = {
+      name: source.name,
+      attributes: { ...source.attributes },
+      text: source.text,
+      children: source.children.map((child) => cloneElement(child)),
+    }
+    if (newId) cloned.children = cloned.children.map((child) => child.name === 'id' ? { ...child, text: newId } : child)
+    for (const child of cloned.children) child.parent = cloned
+    return cloned
+  }
+
+  /** 复制当前选中的节点（表/视图/备注），偏移位置并追加到画布 */
+  function duplicateNode(): { id: string; kind: 'table' | 'view' | 'note' } | null {
+    const sel = selection.value
+    const m = model.value
+    if (!m) return null
+    // 找到当前选中的可复制节点
+    let target: { kind: 'table' | 'view' | 'note'; source: XmlElement; x: number; y: number; physicalName?: string; logicalName?: string; text?: string } | null = null
+    if (sel.kind === 'table') {
+      const t = m.tables.find((item) => item.id === sel.id)
+      if (t) target = { kind: 'table', source: t.source, x: t.x, y: t.y, physicalName: t.physicalName, logicalName: t.logicalName }
+    } else if (sel.kind === 'view') {
+      const v = m.views.find((item) => item.id === sel.id)
+      if (v) target = { kind: 'view', source: v.source, x: v.x, y: v.y, physicalName: v.physicalName, logicalName: v.logicalName }
+    } else if (sel.kind === 'note') {
+      const n = m.notes.find((item) => item.id === sel.id)
+      if (n) target = { kind: 'note', source: n.source, x: n.x, y: n.y, text: n.text }
+    }
+    if (!target) return null
+    const newId = nextObjectId(m)
+    const x = target.x + 40
+    const y = target.y + 40
+    const physicalNames = [...m.tables, ...m.views].map((t) => t.physicalName)
+    const ok = commit(zh.value ? '复制节点' : 'Duplicate node', () => {
+      const cloned = cloneElement(target!.source, newId)
+      setChildText(cloned, 'x', String(Math.round(x)))
+      setChildText(cloned, 'y', String(Math.round(y)))
+      if (target!.kind !== 'note') {
+        setChildText(cloned, 'physical_name', uniqueName(physicalNames, `${target!.physicalName ?? 'node'}_copy`))
+        setChildText(cloned, 'logical_name', `${target!.logicalName ?? ''}${zh.value ? ' 副本' : ' copy'}`)
+      } else {
+        setChildText(cloned, 'text', `${target!.text ?? ''}${zh.value ? ' (副本)' : ' (copy)'}`)
+      }
+      const contents = ensureChild(m.source, 'contents')
+      cloned.parent = contents
+      contents.children.push(cloned)
+      return true
+    })
+    if (!ok) return null
+    // 刷新投影并选中新节点
+    model.value = projectDiagram(document.value!)
+    selection.value = { kind: target.kind, id: newId }
+    return { id: newId, kind: target.kind }
   }
 
   /** 最外层表对话框一次提交完整草稿 */
@@ -579,6 +673,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     loadText,
     select,
     editElement,
+    addIndex,
+    removeIndex,
+    duplicateNode,
     saveTable,
     saveColumn,
     saveColumnGroup,

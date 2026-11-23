@@ -77,7 +77,7 @@ function resolveTheme(model: DiagramModel, kind: CanvasNodeKind, templateId?: st
 }
 
 /** 生成不冲突的物理名或文本名 */
-function uniqueName(existing: string[], base: string): string {
+export function uniqueName(existing: string[], base: string): string {
   if (!existing.includes(base)) return base
   let suffix = 2
   while (existing.includes(`${base}_${suffix}`)) suffix += 1

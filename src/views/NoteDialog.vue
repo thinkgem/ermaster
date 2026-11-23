@@ -4,7 +4,7 @@
  * @author ThinkGem
 -->
 
-<!-- 备注详情：编辑文本、颜色和尺寸，保存时一次写回 note 节点 -->
+<!-- 备注详情：编辑文本、颜色、字体、居中；尺寸通过画布拖拽调整 -->
 <script setup lang="ts">
 import { computed, reactive } from 'vue'
 import { toNoteDraft, type NoteDraft } from '../core/model/editor'
@@ -23,6 +23,17 @@ const emit = defineEmits<{
 
 const store = useDiagramStore()
 const form = reactive<NoteDraft>(toNoteDraft(props.note))
+
+/** 常用字体列表；font_name 存的是系统字体名 */
+const FONT_OPTIONS = [
+  'Arial', 'Helvetica', 'Segoe UI', 'Microsoft YaHei', 'SimSun',
+  'Microsoft JhengHei', 'PingFang SC', 'Hiragino Sans GB', 'Heiti SC',
+  'SimHei', 'KaiTi', 'FangSong',
+  'Times New Roman', 'Georgia', 'Verdana', 'Consolas', 'Courier New', 'Monaco',
+]
+
+const fontOptions = computed(() =>
+  FONT_OPTIONS.map((font) => ({ value: font, label: font })))
 
 /** RGB 与颜色输入框的十六进制值互转 */
 function toHex(color: { r: number; g: number; b: number }): string {
@@ -43,7 +54,7 @@ const colorHex = computed({
   },
 })
 
-/** 返回独立草稿，由外层决定是否写入文档 */
+/** 返回独立草稿，由外层决定是否写入文档；尺寸保持原值（画布上拖拽调整） */
 function save(): void {
   emit('save', {
     text: form.text,
@@ -74,21 +85,13 @@ function save(): void {
         </label>
         <label class="note-dialog__field">
           <span>{{ store.zh ? '字体' : 'Font' }}</span>
-          <input v-model="form.fontName" class="input" type="text" placeholder="Arial" />
+          <select v-model="form.fontName" class="input">
+            <option v-for="font in fontOptions" :key="font.value" :value="font.value">{{ font.label }}</option>
+          </select>
         </label>
         <label class="note-dialog__field">
           <span>{{ store.zh ? '字号' : 'Size' }}</span>
           <input v-model.number="form.fontSize" class="input" type="number" min="6" max="72" step="1" />
-        </label>
-      </div>
-      <div class="note-dialog__row">
-        <label class="note-dialog__field">
-          <span>{{ store.zh ? '宽度' : 'Width' }}</span>
-          <input v-model.number="form.width" class="input" type="number" min="80" />
-        </label>
-        <label class="note-dialog__field">
-          <span>{{ store.zh ? '高度' : 'Height' }}</span>
-          <input v-model.number="form.height" class="input" type="number" min="40" />
         </label>
       </div>
     </div>

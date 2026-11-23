@@ -410,10 +410,10 @@ function endDrag(): void {
   background: color-mix(in srgb, var(--panel) 72%, var(--bg));
 }
 
-/* 拖拽插入提示：必须放在 --group 之后，确保能覆盖其 border-top/bottom */
+/* 拖拽插入提示：只在上面显示蓝色横线 */
 .diagram-node__block--over {
   border-top: 2px solid var(--accent) !important;
-  border-bottom: 2px solid var(--accent) !important;
+  border-bottom-color: transparent !important;
 }
 
 .diagram-node__group-header {

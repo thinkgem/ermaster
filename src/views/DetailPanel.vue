@@ -286,6 +286,19 @@ function updateIndexColumn(columnId: string, event: Event): void {
   if (element) store.editElement(element, 'desc', (event.target as HTMLInputElement).checked)
 }
 
+/** 在当前表末尾追加一个空索引 */
+function handleAddIndex(): void {
+  if (!table.value) return
+  store.addIndex(table.value.id)
+}
+
+/** 删除当前选中的索引；删除后取消选中 */
+function handleRemoveIndex(): void {
+  if (!table.value || selectedIndexPosition.value < 0) return
+  store.removeIndex(table.value.id, selectedIndexPosition.value)
+  selectedIndexPosition.value = -1
+}
+
 /** 布尔值显示 */
 function yesNo(value: boolean): string {
   if (!value) return ''
@@ -351,7 +364,13 @@ function yesNo(value: boolean): string {
         <p class="mono">{{ primaryKeys.map((column) => column.physicalName).join(', ') }}</p>
       </template>
       <template v-if="table.indexes.length">
-        <h3 class="detail__subtitle">{{ store.zh ? '索引（点击名称编辑）' : 'Indexes (click name to edit)' }}（{{ table.indexes.length }}）</h3>
+        <h3 class="detail__subtitle detail__subtitle--actions">
+          <span>{{ store.zh ? '索引（点击名称编辑）' : 'Indexes (click name to edit)' }}（{{ table.indexes.length }}）</span>
+          <div class="detail__actions">
+            <button class="button button--sm button--primary" type="button" @click="handleAddIndex">{{ store.zh ? '+ 添加索引' : '+ Add index' }}</button>
+            <button v-if="selectedIndexPosition >= 0" class="button button--sm" type="button" :disabled="!selectedIndex" @click="handleRemoveIndex">{{ store.zh ? '删除选中' : 'Delete selected' }}</button>
+          </div>
+        </h3>
         <div class="table-wrap">
           <table class="grid">
             <thead><tr><th>{{ store.zh ? '名称' : 'Name' }}</th><th>UNIQUE</th><th>FULLTEXT</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>{{ store.zh ? '列' : 'Columns' }}</th><th>{{ store.zh ? '描述' : 'Description' }}</th></tr></thead>
@@ -473,6 +492,9 @@ function yesNo(value: boolean): string {
 .detail { padding: 16px 20px 40px; overflow: auto; height: 100%; box-sizing: border-box; }
 .detail__title { margin: 0 0 12px; font-size: 18px; font-weight: 600; word-break: break-all; }
 .detail__subtitle { margin: 20px 0 8px; font-size: 13px; font-weight: 600; }
+.detail__subtitle--actions { display: flex; justify-content: space-between; align-items: center; }
+.detail__actions { display: flex; gap: 6px; }
+.button--sm { font-size: 12px; padding: 2px 10px; line-height: 22px; }
 .cards { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .card { display: flex; flex-direction: column; min-width: 84px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
 .card__value { font-size: 22px; font-weight: 600; }
