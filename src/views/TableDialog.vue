@@ -111,16 +111,10 @@ function addColumn(): void {
 }
 
 /** 添加全局组引用；删除后重新添加时保留尚未提交的组草稿 */
-/** 添加全局组引用；未选择时默认添加第一个可用组 */
+/** 添加全局组引用：必须先在左侧下拉中选择一个组 */
 function addGroup(): void {
-  const groupId = selectedGroupId.value || availableGroupOptions.value[0]?.id
-  if (!groupId) {
-    const hasAnyGroup = (store.model?.columnGroups.length ?? 0) > 0
-    validationError.value = hasAnyGroup
-      ? (store.zh ? '所有字段组都已添加到当前表' : 'All groups are already added to this table')
-      : (store.zh ? '没有可添加的组，请先在工具栏“字段组管理”中新建' : 'No groups available. Create one in the toolbar group manager first.')
-    return
-  }
+  const groupId = selectedGroupId.value
+  if (!groupId) return
   const globalGroup = store.model?.columnGroups.find((group) => group.id === groupId)
   if (!globalGroup) return
   if (!draft.groups.some((group) => group.id === groupId)) {
@@ -376,7 +370,7 @@ function save(): void {
           :disabled="availableGroupOptions.length === 0"
           :placeholder="store.zh ? '选择要添加的组' : 'Select a group'"
         />
-        <button class="button" type="button" @click="addGroup">{{ store.zh ? '添加组' : 'Add group' }}</button>
+        <button class="button" type="button" :disabled="!selectedGroupId" @click="addGroup">{{ store.zh ? '添加组' : 'Add group' }}</button>
         <button class="button" type="button" @click="addColumn">{{ store.zh ? '新增字段' : 'Add column' }}</button>
       </div>
       <div ref="tableWrapRef" class="table-dialog__table-wrap">
