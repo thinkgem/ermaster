@@ -11,6 +11,7 @@ import { toNoteDraft, type NoteDraft } from '../core/model/editor'
 import type { NoteModel } from '../core/model/types'
 import { useDiagramStore } from '../stores/diagram'
 import AppDialog from './AppDialog.vue'
+import SearchableSelect from './SearchableSelect.vue'
 
 const props = defineProps<{
   note: NoteModel
@@ -33,8 +34,13 @@ const FONT_OPTIONS = [
   'Times New Roman', 'Georgia', 'Verdana', 'Consolas', 'Courier New', 'Monaco',
 ]
 
-const fontOptions = computed(() =>
-  FONT_OPTIONS.map((font) => ({ value: font, label: font })))
+const fontOptions = computed(() => {
+  // 文件中的自定义字体不在常用列表时仍然可见可选
+  const values = form.fontName && !FONT_OPTIONS.includes(form.fontName)
+    ? [form.fontName, ...FONT_OPTIONS]
+    : FONT_OPTIONS
+  return values.map((font) => ({ value: font, label: font }))
+})
 
 /** 编辑框实时预览样式：跟随字体与字号选择即时变化 */
 const previewStyle = computed(() => ({
@@ -98,9 +104,7 @@ function save(): void {
         </label>
         <label class="note-dialog__field">
           <span>{{ store.zh ? '字体' : 'Font' }}</span>
-          <select v-model="form.fontName" class="input">
-            <option v-for="font in fontOptions" :key="font.value" :value="font.value">{{ font.label }}</option>
-          </select>
+          <SearchableSelect v-model="form.fontName" :options="fontOptions" />
         </label>
         <label class="note-dialog__field">
           <span>{{ store.zh ? '字号' : 'Size' }}</span>

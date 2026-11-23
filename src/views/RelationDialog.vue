@@ -74,6 +74,12 @@ const foreignKeyRows = computed<ForeignKeyRow[]>(() => {
   })
 })
 
+/** 基数候选：父表 1 / 0..1，子表 1 / 0..1 / 1..n / 0..n；文件中的其他取值追加保留 */
+function cardinalityOptions(values: string[], current: string): SearchableOption[] {
+  const list = current && !values.includes(current) ? [...values, current] : values
+  return list.map((value) => ({ value, label: value }))
+}
+
 /** 参照动作：带中文说明，实际值仍是 SQL 标准动作，便于直接生成 DDL */
 function actionOptions(current: string): SearchableOption[] {
   const values = ['RESTRICT', 'CASCADE', 'NO ACTION', 'SET NULL']
@@ -197,15 +203,11 @@ function save(): void {
       </div>
       <label class="relation-dialog__field">
         <span>{{ store.zh ? '父表基数' : 'Parent cardinality' }}</span>
-        <select v-model="draft.parentCardinality" class="input">
-          <option value="1">1</option><option value="0..1">0..1</option>
-        </select>
+        <SearchableSelect v-model="draft.parentCardinality" :options="cardinalityOptions(['1', '0..1'], draft.parentCardinality)" />
       </label>
       <label class="relation-dialog__field">
         <span>{{ store.zh ? '子表基数' : 'Child cardinality' }}</span>
-        <select v-model="draft.childCardinality" class="input">
-          <option value="1">1</option><option value="0..1">0..1</option><option value="1..n">1..n</option><option value="0..n">0..n</option>
-        </select>
+        <SearchableSelect v-model="draft.childCardinality" :options="cardinalityOptions(['1', '0..1', '1..n', '0..n'], draft.childCardinality)" />
       </label>
       <label class="relation-dialog__field">
         <span>{{ store.zh ? '级联更新（ON UPDATE）' : 'On update' }}</span>

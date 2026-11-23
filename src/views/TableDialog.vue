@@ -22,6 +22,7 @@ import { useDiagramStore } from '../stores/diagram'
 import AppDialog from './AppDialog.vue'
 import ColumnDialog from './ColumnDialog.vue'
 import GroupDialog from './GroupDialog.vue'
+import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
 
 const props = defineProps<{
   table: TableModel
@@ -67,6 +68,24 @@ const editingGroup = computed(() => draft.groups.find((group) => group.id === ed
 const availableGroupOptions = computed(() => (store.model?.columnGroups ?? []).filter((group) =>
   !draft.entries.some((entry) => entry.kind === 'group' && entry.groupId === group.id),
 ))
+
+/** 添加组下拉：首项表示不添加，其余为尚未引用的全局组 */
+const groupOptions = computed<SearchableOption[]>(() => [
+  { value: '', label: store.zh ? '选择要添加的组' : 'Select a group' },
+  ...availableGroupOptions.value.map((group) => ({ value: group.id, label: group.groupName || group.id })),
+])
+
+/** 索引类型候选：与 ERMaster 各数据库实现一致，仅提供 BTREE；文件中的其他取值追加保留 */
+const INDEX_TYPE_VALUES = ['BTREE']
+function indexTypeOptions(current: string): SearchableOption[] {
+  const values = current && !INDEX_TYPE_VALUES.includes(current)
+    ? [current, ...INDEX_TYPE_VALUES]
+    : INDEX_TYPE_VALUES
+  return [
+    { value: '', label: store.zh ? '（默认）' : '(Default)' },
+    ...values.map((value) => ({ value, label: value })),
+  ]
+}
 
 /** 取得表内引用的组草稿 */
 function groupOf(entry: TableEntryDraft): ColumnGroupDraft | undefined {
@@ -316,10 +335,13 @@ function save(): void {
       <div class="table-dialog__columns-toolbar">
         <strong>{{ store.zh ? '字段与组' : 'Columns and groups' }}（{{ allColumns.length }}）</strong>
         <span class="table-dialog__spacer"></span>
-        <select v-model="selectedGroupId" class="input table-dialog__group-select" :disabled="availableGroupOptions.length === 0">
-          <option value="">{{ store.zh ? '选择要添加的组' : 'Select a group' }}</option>
-          <option v-for="group in availableGroupOptions" :key="group.id" :value="group.id">{{ group.groupName || group.id }}</option>
-        </select>
+        <SearchableSelect
+          v-model="selectedGroupId"
+          class="table-dialog__group-select"
+          :options="groupOptions"
+          :disabled="availableGroupOptions.length === 0"
+          :placeholder="store.zh ? '选择要添加的组' : 'Select a group'"
+        />
         <button class="button" type="button" :disabled="availableGroupOptions.length === 0" @click="addGroup">{{ store.zh ? '添加组' : 'Add group' }}</button>
         <button class="button" type="button" @click="addColumn">{{ store.zh ? '新增字段' : 'Add column' }}</button>
         <button class="button" type="button" :disabled="!selectedEntry" @click="editSelectedEntry">{{ store.zh ? '编辑' : 'Edit' }}</button>
@@ -423,7 +445,9 @@ function save(): void {
         </div>
         <div class="table-dialog__form">
           <label class="table-dialog__field"><span>{{ store.zh ? '索引名' : 'Index name' }}</span><input v-model="index.name" class="input" /></label>
-          <label class="table-dialog__field"><span>{{ store.zh ? '类型' : 'Type' }}</span><input v-model="index.type" class="input" /></label>
+          <label class="table-dialog__field"><span>{{ store.zh ? '类型' : 'Type' }}</span>
+            <SearchableSelect v-model="index.type" :options="indexTypeOptions(index.type)" :placeholder="store.zh ? '（默认）' : '(Default)'" />
+          </label>
           <label class="table-dialog__field table-dialog__field--wide"><span>{{ store.zh ? '描述' : 'Description' }}</span><input v-model="index.description" class="input" /></label>
           <div class="table-dialog__checks table-dialog__field--wide">
             <label><input v-model="index.nonUnique" type="checkbox" /> NON UNIQUE</label>
