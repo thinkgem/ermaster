@@ -573,7 +573,7 @@ function save(): void {
       <label class="table-dialog__field"><span>{{ store.zh ? '排序规则' : 'Collation' }}</span><input v-model="draft.tableProperties.collation" class="input" /></label>
       <label class="table-dialog__field"><span>{{ store.zh ? '文本主键长度' : 'Text primary key length' }}</span><input v-model="draft.tableProperties.primaryKeyLengthOfText" class="input" type="number" min="0" /></label>
       <label class="table-dialog__field table-dialog__field--wide"><span>{{ store.zh ? '表 option' : 'Table option' }}</span><textarea v-model="draft.option" class="input" rows="4"></textarea></label>
-      <label class="table-dialog__check"><input v-model="draft.tableProperties.withoutOids" type="checkbox" /> WITHOUT OIDS</label>
+      <label class="table-dialog__check"><input v-model="draft.tableProperties.withoutOids" type="checkbox" /> {{ store.zh ? '无 OIDS（WITHOUT OIDS）' : 'WITHOUT OIDS' }}</label>
     </section>
 
     <p v-if="validationError || store.error" class="table-dialog__error">{{ validationError || store.error }}</p>

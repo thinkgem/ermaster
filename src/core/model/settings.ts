@@ -17,7 +17,7 @@ import {
   setChildText,
   type XmlElement,
 } from '../xml/types'
-import type { DiagramModel } from './types'
+import type { DiagramModel, TablePropertiesModel } from './types'
 
 /** Java PageSetting 支持的全部纸张，顺序与原组合框一致 */
 export const PAPER_SIZES = [
@@ -51,6 +51,8 @@ export interface ErSettingsDraft {
   database: string
   ddlTarget: DdlTarget
   excelUseLogicalName: boolean
+  /** 全局高级表属性，作为各表未填写时的默认值 */
+  tableProperties: TablePropertiesModel
 }
 
 const DDL_FIELDS: { key: keyof DdlTarget; xml: string }[] = [
@@ -81,6 +83,10 @@ const PAGE_ORDER = [
   'direction_horizontal', 'scale', 'paper_size', 'top_margin',
   'left_margin', 'bottom_margin', 'right_margin',
 ]
+const TABLE_PROPERTY_ORDER = [
+  'tablespace_id', 'schema', 'character_set', 'collation',
+  'storage_engine', 'primary_key_length_of_text', 'without_oids',
+]
 
 /** 从保真文档生成独立设置草稿 */
 export function toSettingsDraft(document: ErmDocument): ErSettingsDraft {
@@ -92,6 +98,12 @@ export function toSettingsDraft(document: ErmDocument): ErSettingsDraft {
   const settings = document.settings
   const exportSetting = child(settings ?? document.root, 'export_setting')
   const excel = child(exportSetting ?? document.root, 'export_excel_setting')
+  // 全局高级表属性与建表时读取的节点一致：<settings><table_properties>
+  const tableProperties = child(settings ?? document.root, 'table_properties')
+  const propertyText = (name: string) => {
+    const value = tableProperties ? childText(tableProperties, name) : ''
+    return value === 'null' ? '' : value
+  }
   return {
     page: {
       directionHorizontal: text('direction_horizontal', 'true') === 'true',
@@ -105,6 +117,15 @@ export function toSettingsDraft(document: ErmDocument): ErSettingsDraft {
     database: document.database,
     ddlTarget: readDdlTarget(document),
     excelUseLogicalName: excel ? childText(excel, 'is_use_logical_name', 'true') === 'true' : true,
+    tableProperties: {
+      schema: propertyText('schema'),
+      tablespaceId: propertyText('tablespace_id'),
+      storageEngine: propertyText('storage_engine'),
+      characterSet: propertyText('character_set'),
+      collation: propertyText('collation'),
+      primaryKeyLengthOfText: propertyText('primary_key_length_of_text'),
+      withoutOids: tableProperties ? childText(tableProperties, 'without_oids') === 'true' : false,
+    },
   }
 }
 
@@ -133,6 +154,12 @@ export function writeSettingsDraft(model: DiagramModel, draft: ErSettingsDraft):
     changed = true
   }
 
+  /** 可选属性：缺失且为空时保持缺失，已有节点原位更新，避免无意义的格式抖动 */
+  function writeOptional(parent: XmlElement, name: string, value: string | boolean, order: string[]): void {
+    if (!child(parent, name) && (value === '' || value === false)) return
+    write(parent, name, value, order)
+  }
+
   const page = ensureContainer(model.source, 'page_setting', true)
   write(page, 'direction_horizontal', draft.page.directionHorizontal, PAGE_ORDER)
   write(page, 'scale', draft.page.scale, PAGE_ORDER)
@@ -152,5 +179,24 @@ export function writeSettingsDraft(model: DiagramModel, draft: ErSettingsDraft):
   }
   const excel = ensureContainer(exportSetting, 'export_excel_setting')
   write(excel, 'is_use_logical_name', draft.excelUseLogicalName, ['is_use_logical_name'])
+
+  // 全局高级表属性：缺失时按 Java 版顺序插到 environment_setting 之前
+  let tableProperties = child(settings, 'table_properties')
+  if (!tableProperties) {
+    tableProperties = createElement('table_properties')
+    tableProperties.parent = settings
+    const anchor = child(settings, 'environment_setting')
+    const position = anchor ? settings.children.indexOf(anchor) : settings.children.length
+    settings.children.splice(position, 0, tableProperties)
+    settings.text = null
+    changed = true
+  }
+  writeOptional(tableProperties, 'tablespace_id', draft.tableProperties.tablespaceId, TABLE_PROPERTY_ORDER)
+  writeOptional(tableProperties, 'schema', draft.tableProperties.schema, TABLE_PROPERTY_ORDER)
+  writeOptional(tableProperties, 'character_set', draft.tableProperties.characterSet, TABLE_PROPERTY_ORDER)
+  writeOptional(tableProperties, 'collation', draft.tableProperties.collation, TABLE_PROPERTY_ORDER)
+  writeOptional(tableProperties, 'storage_engine', draft.tableProperties.storageEngine, TABLE_PROPERTY_ORDER)
+  writeOptional(tableProperties, 'primary_key_length_of_text', draft.tableProperties.primaryKeyLengthOfText, TABLE_PROPERTY_ORDER)
+  writeOptional(tableProperties, 'without_oids', draft.tableProperties.withoutOids, TABLE_PROPERTY_ORDER)
   return changed
 }

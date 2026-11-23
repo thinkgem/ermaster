@@ -63,6 +63,35 @@ describe('ERM 全局设置', () => {
     expect(store.document!.serialize()).toBe(edited)
   })
 
+  it('高级选项写入全局 table_properties，并位于 environment_setting 之前', () => {
+    const store = useDiagramStore()
+    store.loadText('core.erm', fixture('core'))
+    const draft = store.createSettingsDraft()
+    expect(draft.tableProperties.schema).toBe('')
+
+    draft.tableProperties.schema = 'core_schema'
+    draft.tableProperties.storageEngine = 'InnoDB'
+    draft.tableProperties.characterSet = 'utf8mb4'
+    draft.tableProperties.collation = 'utf8mb4_general_ci'
+    draft.tableProperties.primaryKeyLengthOfText = '64'
+    draft.tableProperties.withoutOids = true
+    expect(store.saveSettings(draft)).toBe(true)
+
+    expect(toSettingsDraft(store.document!).tableProperties).toEqual({
+      schema: 'core_schema',
+      tablespaceId: '',
+      storageEngine: 'InnoDB',
+      characterSet: 'utf8mb4',
+      collation: 'utf8mb4_general_ci',
+      primaryKeyLengthOfText: '64',
+      withoutOids: true,
+    })
+    const xml = store.document!.serialize()
+    expect(xml.indexOf('<table_properties>')).toBeLessThan(xml.indexOf('<environment_setting>'))
+    expect(xml).toContain('<storage_engine>InnoDB</storage_engine>')
+    expect(xml).toContain('<without_oids>true</without_oids>')
+  })
+
   it('相同设置重复提交不会新增历史', () => {
     const store = useDiagramStore()
     store.loadText('core.erm', fixture('core'))

@@ -25,8 +25,9 @@ const form = reactive<ErSettingsDraft>({
   ...initial,
   page: { ...initial.page },
   ddlTarget: { ...initial.ddlTarget },
+  tableProperties: { ...initial.tableProperties },
 })
-const tab = shallowRef<'canvas' | 'page' | 'database' | 'export'>('canvas')
+const tab = shallowRef<'canvas' | 'page' | 'database' | 'advanced' | 'export'>('canvas')
 const validationError = shallowRef('')
 
 const paperOptions: SearchableOption[] = PAPER_SIZES.map((value) => ({ value, label: value }))
@@ -109,6 +110,12 @@ function validate(): boolean {
     tab.value = 'database'
     return false
   }
+  const pkLength = form.tableProperties.primaryKeyLengthOfText.trim()
+  if (pkLength && (!Number.isInteger(Number(pkLength)) || Number(pkLength) < 0)) {
+    validationError.value = store.zh ? '文本主键长度必须是非负整数' : 'Text primary key length must be a non-negative integer'
+    tab.value = 'advanced'
+    return false
+  }
   validationError.value = ''
   return true
 }
@@ -121,6 +128,7 @@ function save(): void {
     database: form.database,
     ddlTarget: { ...form.ddlTarget },
     excelUseLogicalName: form.excelUseLogicalName,
+    tableProperties: { ...form.tableProperties },
   })
 }
 </script>
@@ -131,6 +139,7 @@ function save(): void {
       <button class="button" :class="{ 'button--primary': tab === 'canvas' }" type="button" @click="tab = 'canvas'">{{ store.zh ? '画布详情' : 'Canvas' }}</button>
       <button class="button" :class="{ 'button--primary': tab === 'page' }" type="button" @click="tab = 'page'">{{ store.zh ? '页面设置' : 'Page' }}</button>
       <button class="button" :class="{ 'button--primary': tab === 'database' }" type="button" @click="tab = 'database'">{{ store.zh ? '数据库' : 'Database' }}</button>
+      <button class="button" :class="{ 'button--primary': tab === 'advanced' }" type="button" @click="tab = 'advanced'">{{ store.zh ? '高级' : 'Advanced' }}</button>
       <button class="button" :class="{ 'button--primary': tab === 'export' }" type="button" @click="tab = 'export'">{{ store.zh ? '导出设置' : 'Export' }}</button>
     </div>
 
@@ -202,6 +211,20 @@ function save(): void {
         <SearchableSelect v-model="form.database" :options="databaseOptions" :placeholder="store.zh ? '输入数据库名称' : 'Search databases'" />
       </label>
       <p class="settings-dialog__notice settings-dialog__field--wide">{{ store.zh ? '这里只修改模型默认数据库，不会批量改写现有字段类型；DDL 导出时仍可另选一个或多个目标数据库。' : 'This changes the model database only. Existing column types are not rewritten.' }}</p>
+    </section>
+
+    <section v-else-if="tab === 'advanced'" class="settings-dialog__form">
+      <label class="settings-dialog__field"><span>Schema</span><input v-model="form.tableProperties.schema" class="input" /></label>
+      <label class="settings-dialog__field"><span>Tablespace ID</span><input v-model="form.tableProperties.tablespaceId" class="input" /></label>
+      <label class="settings-dialog__field"><span>{{ store.zh ? '存储引擎' : 'Storage engine' }}</span><input v-model="form.tableProperties.storageEngine" class="input" /></label>
+      <label class="settings-dialog__field"><span>{{ store.zh ? '字符集' : 'Character set' }}</span><input v-model="form.tableProperties.characterSet" class="input" /></label>
+      <label class="settings-dialog__field"><span>{{ store.zh ? '排序规则' : 'Collation' }}</span><input v-model="form.tableProperties.collation" class="input" /></label>
+      <label class="settings-dialog__field"><span>{{ store.zh ? '文本主键长度' : 'Text primary key length' }}</span><input v-model="form.tableProperties.primaryKeyLengthOfText" class="input" type="number" min="0" /></label>
+      <label class="settings-dialog__check settings-dialog__field--wide">
+        <input v-model="form.tableProperties.withoutOids" type="checkbox" />
+        {{ store.zh ? '无 OIDS（WITHOUT OIDS）' : 'WITHOUT OIDS' }}
+      </label>
+      <p class="settings-dialog__notice settings-dialog__field--wide">{{ store.zh ? '这些是全局默认值：表自身的高级属性为空时，DDL 导出会使用这里的值。' : 'Global defaults: used by DDL export when a table does not set its own advanced properties.' }}</p>
     </section>
 
     <section v-else class="settings-dialog__export">
