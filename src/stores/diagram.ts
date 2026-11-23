@@ -58,8 +58,23 @@ import { onFilesDropped, pickTextFiles, saveBinaryFile, saveTextFile } from '../
 /** 支持的模型导出格式 */
 export type ExportFormat = 'ddl' | 'html' | 'xlsx' | 'svg' | 'png'
 
-/** 多数据库选择只在宿主 storage 或当前模块会话中保存，不使用 localStorage */
+/** 多数据库选择：优先宿主 storage，不可用时回退 localStorage；浏览器预览也能跨会话记忆 */
 const DDL_DATABASES_STORAGE_KEY = 'erm.export.ddlDatabases'
+
+/** localStorage 安全读写，宿主不可用时兜底 */
+function readLocalDdlDatabases(): string[] | null {
+  try {
+    const raw = localStorage.getItem(DDL_DATABASES_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed)) return parsed.filter((item) => typeof item === 'string')
+  } catch { /* localStorage 不可用时忽略 */ }
+  return null
+}
+
+function writeLocalDdlDatabases(databases: string[]): void {
+  try { localStorage.setItem(DDL_DATABASES_STORAGE_KEY, JSON.stringify(databases)) } catch { /* 忽略 */ }
+}
 let sessionDdlDatabases: string[] | null = null
 
 /** 清理持久化值并保持用户选择顺序 */
@@ -424,29 +439,40 @@ export const useDiagramStore = defineStore('diagram', () => {
     return exportFile('ddl', targetDatabase)
   }
 
-  /** 读取上次的多数据库选择；null 表示从未保存，空数组表示用户上次清空 */
+  /** 读取上次的多数据库选择；优先宿主 storage，再 localStorage，最后会话内存 */
   async function loadDdlDatabases(): Promise<string[] | null> {
     const host = getHost()
     if (host?.storage && host.capabilities.storage !== false) {
       try {
-        return normalizeDdlDatabases(await host.storage.get(DDL_DATABASES_STORAGE_KEY))
+        const saved = normalizeDdlDatabases(await host.storage.get(DDL_DATABASES_STORAGE_KEY))
+        if (saved !== null) {
+          sessionDdlDatabases = [...saved]
+          writeLocalDdlDatabases(saved)
+          return saved
+        }
       } catch {
-        // 存储不可用时继续使用本次会话中的选择，不影响导出
+        // 宿主存储不可用时继续尝试 localStorage
       }
+    }
+    const localSaved = readLocalDdlDatabases()
+    if (localSaved !== null) {
+      sessionDdlDatabases = [...localSaved]
+      return [...localSaved]
     }
     return sessionDdlDatabases === null ? null : [...sessionDdlDatabases]
   }
 
-  /** 记住选择顺序；存储失败只影响跨会话记忆，不阻断导出 */
+  /** 记住选择顺序；宿主和 localStorage 双写，失败只影响跨会话记忆 */
   async function rememberDdlDatabases(databases: string[]): Promise<void> {
     const normalized = normalizeDdlDatabases(databases) ?? []
     sessionDdlDatabases = [...normalized]
+    writeLocalDdlDatabases(normalized)
     const host = getHost()
     if (host?.storage && host.capabilities.storage !== false) {
       try {
         await host.storage.set(DDL_DATABASES_STORAGE_KEY, normalized)
       } catch {
-        // 已保留模块内会话记忆
+        // 已保留 localStorage 和会话记忆
       }
     }
   }

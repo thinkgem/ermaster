@@ -54,11 +54,17 @@ const referenceValue = computed({
   set: (value: string) => selectReference(value),
 })
 
-/** 保留旧文件中的自定义动作，同时提供 ERMaster 常用参照动作 */
+/** 参照动作：带中文说明，实际值仍是 SQL 标准动作，便于直接生成 DDL */
 function actionOptions(current: string): SearchableOption[] {
   const values = ['RESTRICT', 'CASCADE', 'NO ACTION', 'SET NULL']
   if (current && !values.includes(current)) values.push(current)
-  return values.map((value) => ({ value, label: value }))
+  const zhLabel = (v: string): string => ({
+    RESTRICT: '限制(RESTRICT)',
+    CASCADE: '级联(CASCADE)',
+    'NO ACTION': '无动作(NO ACTION)',
+    'SET NULL': '置空(SET NULL)',
+  } as Record<string, string>)[v] ?? v
+  return values.map((value) => ({ value, label: store.zh ? zhLabel(value) : value }))
 }
 
 /** 切换父表后必须重置引用项，避免沿用另一张表的字段 id */
@@ -131,11 +137,11 @@ function save(): void {
         </select>
       </label>
       <label class="relation-dialog__field">
-        <span>ON UPDATE</span>
+        <span>{{ store.zh ? '级联更新（ON UPDATE）' : 'On update' }}</span>
         <SearchableSelect v-model="draft.onUpdateAction" :options="actionOptions(draft.onUpdateAction)" />
       </label>
       <label class="relation-dialog__field">
-        <span>ON DELETE</span>
+        <span>{{ store.zh ? '级联删除（ON DELETE）' : 'On delete' }}</span>
         <SearchableSelect v-model="draft.onDeleteAction" :options="actionOptions(draft.onDeleteAction)" />
       </label>
     </div>

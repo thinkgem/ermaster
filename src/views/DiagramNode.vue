@@ -405,14 +405,16 @@ function endDrag(): void {
   cursor: grab;
 }
 
-.diagram-node__block--over {
-  border-top: 2px solid var(--accent);
-}
-
 .diagram-node__block--group {
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--panel) 72%, var(--bg));
+}
+
+/* 拖拽插入提示：必须放在 --group 之后，确保能覆盖其 border-top/bottom */
+.diagram-node__block--over {
+  border-top: 2px solid var(--accent) !important;
+  border-bottom: 2px solid var(--accent) !important;
 }
 
 .diagram-node__group-header {

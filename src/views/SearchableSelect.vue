@@ -58,7 +58,7 @@ function openList(): void {
   activeIndex.value = Math.max(0, filteredOptions.value.findIndex((option) => option.value === model.value))
 }
 
-/** 选中选项后立即收起列表并移出焦点，避免焦点事件再次展开 */
+/** 选中选项后立即收起列表并移出焦点；setTimeout 确保 Vue 的 open=false 先渲染，再脱离焦点避免回展开 */
 function choose(value: string): void {
   const option = props.options.find((item) => item.value === value)
   if (!option || option.disabled) return
@@ -66,7 +66,8 @@ function choose(value: string): void {
   open.value = false
   query.value = ''
   emit('change', value)
-  input.value?.blur()
+  // 用 setTimeout 把 blur 推迟到下一个事件循环，避免 Vue 响应式更新与原生焦点事件竞争
+  setTimeout(() => input.value?.blur(), 0)
 }
 
 /** 支持上下方向键、Enter、Esc 和快速定位 */

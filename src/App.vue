@@ -69,7 +69,23 @@ const showExport = shallowRef(false)
 
 /** 界面主题；默认跟随宿主或系统，切换后写入宿主 storage */
 type Theme = 'light' | 'dark'
+/** 主题存储：宿主 storage 不可用时回退到 localStorage，保证浏览器预览也能跨会话记忆 */
 const THEME_STORAGE_KEY = 'erm.ui.theme'
+
+/** 安全读写 localStorage，某些浏览器隐私模式可能抛错 */
+function readLocalTheme(): Theme | null {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY)
+    if (saved === 'light' || saved === 'dark') return saved
+  } catch {
+    // localStorage 不可用时忽略
+  }
+  return null
+}
+
+function writeLocalTheme(value: Theme): void {
+  try { localStorage.setItem(THEME_STORAGE_KEY, value) } catch { /* 忽略 */ }
+}
 const theme = shallowRef<Theme>('light')
 
 /** 读取宿主主题或系统偏好，作为首次渲染的初始值 */
@@ -86,16 +102,17 @@ function applyTheme(value: Theme): void {
   document.documentElement.dataset.theme = value
 }
 
-/** 手动切换太阳/月亮，并尽量跨会话记住选择 */
+/** 手动切换太阳/月亮，并尽量跨会话记住选择（宿主 + localStorage 双写） */
 function toggleTheme(): void {
   applyTheme(theme.value === 'dark' ? 'light' : 'dark')
+  writeLocalTheme(theme.value)
   const storage = getHost()?.storage
   if (storage && getHost()?.capabilities.storage !== false) {
     void Promise.resolve(storage.set(THEME_STORAGE_KEY, theme.value)).catch(() => {})
   }
 }
 
-/** 恢复上次主题；存储不可用时保留宿主或系统主题 */
+/** 恢复上次主题；宿主 storage 不可用时回退 localStorage，再不行才用宿主或系统 */
 async function restoreTheme(): Promise<void> {
   const storage = getHost()?.storage
   if (storage && getHost()?.capabilities.storage !== false) {
@@ -103,11 +120,17 @@ async function restoreTheme(): Promise<void> {
       const saved = await storage.get(THEME_STORAGE_KEY)
       if (saved === 'light' || saved === 'dark') {
         applyTheme(saved)
+        writeLocalTheme(saved)
         return
       }
     } catch {
-      // 存储不可用时继续使用宿主或系统主题
+      // 宿主存储不可用时继续尝试 localStorage
     }
+  }
+  const localSaved = readLocalTheme()
+  if (localSaved) {
+    applyTheme(localSaved)
+    return
   }
   applyTheme(preferredTheme())
 }

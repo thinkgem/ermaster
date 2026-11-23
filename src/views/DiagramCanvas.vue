@@ -19,7 +19,6 @@ import {
   type Node,
 } from '@vue-flow/core'
 import { Background, BackgroundVariant } from '@vue-flow/background'
-import { Controls } from '@vue-flow/controls'
 import type { ElkNode } from 'elkjs'
 import { useDiagramStore } from '../stores/diagram'
 import { tableEntryRefs } from '../core/model/editor'
@@ -379,7 +378,6 @@ defineExpose({ startPlacement, cancelPlacement })
       :multi-selection-key-code="['Meta', 'Control']"
     >
       <Background :variant="BackgroundVariant.Dots" :gap="20" :size="1" />
-      <Controls :show-interactive="false" />
       <!-- 左下角画布操作：自动布局、适应整图、100%，显示当前缩放比例 -->
       <Panel position="bottom-left" class="diagram-canvas__panel">
         <button
@@ -561,17 +559,6 @@ defineExpose({ startPlacement, cancelPlacement })
 :deep(.vue-flow__edge-text) {
   fill: var(--text);
   font-size: 10px;
-}
-
-:deep(.vue-flow__controls) {
-  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
-}
-
-:deep(.vue-flow__controls-button) {
-  border-bottom-color: var(--border);
-  background: var(--panel);
-  color: var(--text);
-  fill: currentcolor;
 }
 
 /** 放置模式覆盖层：拦截所有鼠标事件，显示虚线框预览 */
