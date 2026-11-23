@@ -162,14 +162,14 @@ export function sideBetween(source: NodeGeom, target: NodeGeom): { source: Side;
       : { source: 'left', target: 'right' }
   }
 
-  // 两个方向都有距离，选距离更小的
-  if (dx <= dy) {
-    // 水平距离更小（或相等）→ left/right 连接
+  // 两个方向都有分离，选 gap 更大的方向（沿分开更远的方向连最自然）
+  if (dx >= dy) {
+    // 水平 gap >= 垂直 gap → 水平方向分开更远，选 left/right
     return tLeft > sRight
       ? { source: 'right', target: 'left' }
       : { source: 'left', target: 'right' }
   }
-  // 垂直距离更小 → top/bottom 连接
+  // 垂直 gap > 水平 gap → top/bottom
   return tTop > sBottom
     ? { source: 'bottom', target: 'top' }
     : { source: 'top', target: 'bottom' }
