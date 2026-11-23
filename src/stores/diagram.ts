@@ -21,9 +21,11 @@ import { generateSvg } from '../core/export/svg'
 import { ddlRelativePath } from '../core/export/paths'
 import { projectDiagram } from '../core/model/projector'
 import {
+  createColumnGroupElement,
   defaultIndexName,
   ensureChild,
   nextObjectId,
+  removeColumnGroup,
   writeColumnDraft,
   writeColumnGroupDraft,
   writeElementField,
@@ -455,6 +457,21 @@ export const useDiagramStore = defineStore('diagram', () => {
     })
   }
 
+  /** 新建全局字段组，保存后选中新组便于继续维护 */
+  function createColumnGroup(draft: ColumnGroupDraft): boolean {
+    return commit(zh.value ? '新增列分组' : 'Add column group', () => {
+      const id = createColumnGroupElement(model.value!, draft)
+      selection.value = { kind: 'columnGroup', id }
+      return true
+    })
+  }
+
+  /** 删除全局字段组；被表或视图引用时由核心命令拒绝并提示 */
+  function deleteColumnGroup(groupId: string): boolean {
+    return commit(zh.value ? '删除列分组' : 'Delete column group', () =>
+      removeColumnGroup(model.value!, groupId))
+  }
+
   /** 画布字段拖拽只重排普通字段块和完整组引用块 */
   function reorderTableEntries(tableId: string, entries: TableEntryRef[]): boolean {
     return commit(zh.value ? '调整字段顺序' : 'Reorder columns', () =>
@@ -828,7 +845,6 @@ export const useDiagramStore = defineStore('diagram', () => {
     hasClipboard,
     saveTable,
     saveColumn,
-    saveColumnGroup,
     reorderTableEntries,
     saveRelation,
     deleteRelation,
@@ -839,6 +855,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     moveNodes,
     resizeNode,
     saveNote,
+    saveColumnGroup,
+    createColumnGroup,
+    deleteColumnGroup,
     createNode,
     undo,
     redo,

@@ -8,6 +8,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   createColumnDraft,
+  createColumnGroupElement,
+  removeColumnGroup,
   tableEntryRefs,
   toColumnGroupDraft,
   toTableDraft,
@@ -128,5 +130,34 @@ describe('列分组与块级排序', () => {
     ])
     expect(projected.columnGroups[0].columns.map((column) => column.id)).toEqual(['31', '30'])
     expect(projected.tables[0].columns.map((column) => column.id)).toEqual(['11', '31', '30', '10'])
+  })
+
+  it('字段组管理支持新建组，并拒绝删除仍被引用的组', () => {
+    const { document, model } = loadModel()
+    const draft = { id: '', groupName: '业务字段', columns: [createColumnDraft()] }
+    draft.columns[0].physicalName = 'biz_code'
+    draft.columns[0].logicalName = '业务编码'
+
+    const id = createColumnGroupElement(model, draft)
+    const projected = projectDiagram(document)
+    const created = projected.columnGroups.find((group) => group.id === id)!
+    expect(created.groupName).toBe('业务字段')
+    expect(created.columns.map((column) => column.physicalName)).toEqual(['biz_code'])
+    // 新字段在写入时分配真实 id，并归属到新组
+    expect(created.columns[0].id).toBeTruthy()
+    expect(draft.columns[0].columnGroupId).toBe(id)
+
+    // 被表引用的组不能删除，XML 保持原样
+    const before = document.serialize()
+    expect(() => removeColumnGroup(projected, '20')).toThrow(/引用/)
+    expect(document.serialize()).toBe(before)
+
+    // 未被引用的新组可以删除
+    expect(removeColumnGroup(projected, id)).toBe(true)
+    expect(projectDiagram(document).columnGroups.some((group) => group.id === id)).toBe(false)
+
+    // 组名必填
+    expect(() => createColumnGroupElement(projectDiagram(document), { id: '', groupName: ' ', columns: [] }))
+      .toThrow(/不能为空/)
   })
 })

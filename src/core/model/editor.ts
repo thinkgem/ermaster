@@ -667,6 +667,7 @@ function writeUniqueKeyColumns(key: XmlElement, columnIds: string[], deleted: Se
 export function writeColumnGroupDraft(model: DiagramModel, draft: ColumnGroupDraft): boolean {
   const group = model.columnGroups.find((item) => item.id === draft.id)
   if (!group) throw new Error(`列分组不存在：${draft.id}`)
+  if (!draft.groupName.trim()) throw new Error('列分组名称不能为空')
   const retainedIds = new Set(draft.columns.filter((column) => column.id).map((column) => column.id))
   const removed = group.columns.filter((column) => !retainedIds.has(column.id))
   assertColumnsRemovable(model, removed)
@@ -687,6 +688,51 @@ export function writeColumnGroupDraft(model: DiagramModel, draft: ColumnGroupDra
     ordered.push(element)
   }
   reorderKnownChildren(container, ordered, new Set(['normal_column']))
+  return true
+}
+
+/**
+ * 新建全局字段组，写入 <diagram><column_groups> 并返回新组 id。
+ * 组内字段复用普通字段的字典与字段写入逻辑，保证与表内字段结构一致。
+ */
+export function createColumnGroupElement(model: DiagramModel, draft: ColumnGroupDraft): string {
+  if (!draft.groupName.trim()) throw new Error('列分组名称不能为空')
+  const id = nextObjectId(model)
+  const container = ensureChild(model.source, 'column_groups')
+  const group = createElement('column_group', [
+    createLeaf('id', id),
+    createLeaf('group_name', draft.groupName),
+    createElement('columns', []),
+  ])
+  group.parent = container
+  container.children.push(group)
+  container.text = null
+
+  const columns = ensureChild(group, 'columns')
+  for (const columnDraft of draft.columns) {
+    const columnId = nextObjectId(model)
+    columnDraft.id = columnId
+    columnDraft.columnGroupId = id
+    const element = createNormalColumn(columnId)
+    element.parent = columns
+    columns.children.push(element)
+    applyColumnDraft(model, element, columnDraft)
+  }
+  columns.text = null
+  return id
+}
+
+/** 删除未被任何表或视图引用的全局字段组；被引用时抛出校验错误 */
+export function removeColumnGroup(model: DiagramModel, groupId: string): boolean {
+  const group = model.columnGroups.find((item) => item.id === groupId)
+  if (!group) throw new Error(`列分组不存在：${groupId}`)
+  const owner = [...model.tables, ...model.views]
+    .find((item) => item.columns.some((column) => column.columnGroupId === groupId))
+  if (owner) throw new Error(`列分组仍被 ${owner.physicalName || owner.logicalName} 引用，不能删除`)
+  const container = child(model.source, 'column_groups')
+  const position = container?.children.indexOf(group.source) ?? -1
+  if (!container || position < 0) throw new Error(`列分组节点不存在：${groupId}`)
+  container.children.splice(position, 1)
   return true
 }
 

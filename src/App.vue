@@ -33,6 +33,7 @@ import TableDialog from './views/TableDialog.vue'
 import ColumnDialog from './views/ColumnDialog.vue'
 import RelationDialog from './views/RelationDialog.vue'
 import GroupDialog from './views/GroupDialog.vue'
+import ColumnGroupManagerDialog from './views/ColumnGroupManagerDialog.vue'
 import NoteDialog from './views/NoteDialog.vue'
 import SettingsDialog from './views/SettingsDialog.vue'
 
@@ -77,7 +78,7 @@ function cancelPlacement(): void {
 
 /** 根组件只协调弹窗种类和稳定 id，具体草稿由对应弹窗持有 */
 type ActiveDialog =
-  | { kind: 'help' | 'tree' | 'details' | 'settings' }
+  | { kind: 'help' | 'tree' | 'details' | 'settings' | 'columnGroups' }
   | { kind: 'table'; tableId: string }
   | { kind: 'column'; ownerId: string; columnId: string; columnGroupId?: string }
   | { kind: 'relation'; relationId: string }
@@ -471,6 +472,15 @@ function saveNote(draft: NoteDraft): void {
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h12l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 3v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 13h10M7 17h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
       </button>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.model"
+        :title="store.zh ? '字段组管理' : 'Column group manager'"
+        @click="activeDialog = { kind: 'columnGroups' }"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="10" width="16" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="17" width="16" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      </button>
       <!-- 视图/导出组 -->
       <span class="toolbar__sep"></span>
       <button
@@ -629,6 +639,11 @@ function saveNote(draft: NoteDraft): void {
         <button class="button" type="button" @click="activeDialog = null">{{ store.zh ? '关闭' : 'Close' }}</button>
       </template>
     </AppDialog>
+
+    <ColumnGroupManagerDialog
+      v-else-if="activeDialog?.kind === 'columnGroups'"
+      @close="activeDialog = null"
+    />
 
     <SettingsDialog
       v-else-if="activeDialog?.kind === 'settings'"
