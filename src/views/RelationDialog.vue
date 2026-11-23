@@ -261,13 +261,21 @@ function save(): void {
 
 .relation-dialog__foreign-key {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.4fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: 12px;
 }
 
+/* 左侧父表字段用只读框呈现，与右侧下拉框等宽同高，保证逐行对齐 */
 .relation-dialog__foreign-key > span {
+  display: flex;
+  align-items: center;
+  min-height: 33px;
+  padding: 6px 8px;
   overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
   color: var(--text);
   font-size: 12px;
   text-overflow: ellipsis;
