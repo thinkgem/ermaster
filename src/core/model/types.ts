@@ -105,6 +105,7 @@ export interface NodeGeometry {
 
 /** 组合唯一键 */
 export interface ComplexUniqueKeyModel {
+  id: string
   uniqueKeyName: string
   columnIds: string[]
   source: XmlElement
@@ -173,8 +174,10 @@ export interface RelationModel {
   name: string
   sourceTableId: string
   targetTableId: string
-  /** 被引用的列 id */
+  /** 被引用的普通列 id；主键或组合唯一键引用时为空 */
   referencedColumnId: string
+  /** 被引用的组合唯一键 id；其他引用方式时为空 */
+  referencedComplexUniqueKeyId: string
   parentCardinality: string
   childCardinality: string
   referenceForPk: boolean

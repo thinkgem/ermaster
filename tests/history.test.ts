@@ -107,7 +107,7 @@ describe('文档编辑历史', () => {
       !item.columnGroupId && !item.foreignKey && !item.referencedByRelationIds.length)!
     store.select({ kind: 'column', ownerId: table.id, columnId: column.id })
     const draft = toTableDraft(table)
-    draft.columns = draft.columns.filter((item) => item.id !== column.id)
+    draft.entries = draft.entries.filter((entry) => entry.kind !== 'column' || entry.column.id !== column.id)
     draft.physicalName = `${table.physicalName}_once`
 
     expect(store.saveTable(table.id, draft)).toBe(true)

@@ -20,6 +20,7 @@ import {
   type XmlElement,
 } from '../xml/types'
 import type {
+  ColumnGroupModel,
   ColumnModel,
   ComplexUniqueKeyModel,
   DiagramModel,
@@ -36,7 +37,8 @@ const NULLABLE_FIELDS = new Set(['length', 'decimal', 'array_dimension', 'refere
 const FIELD_ORDERS: Record<string, string[]> = {
   normal_column: [
     'word_id', 'id', 'referenced_column', 'relation', 'description', 'unique_key_name',
-    'logical_name', 'physical_name', 'type', 'length', 'decimal', 'constraint', 'default_value',
+    'logical_name', 'physical_name', 'type', 'length', 'decimal', 'unsigned', 'zerofill', 'binary',
+    'args', 'array', 'array_dimension', 'char_semantics', 'constraint', 'default_value',
     'auto_increment', 'foreign_key', 'not_null', 'primary_key', 'unique_key', 'character_set',
     'collation', 'sequence', 'auto_increment_setting',
   ],
@@ -154,6 +156,33 @@ export interface ColumnDraft {
   autoIncrementSetting: SequenceModel
 }
 
+/** 全局组编辑草稿；字段修改会影响所有引用该组的表 */
+export interface ColumnGroupDraft {
+  id: string
+  groupName: string
+  columns: ColumnDraft[]
+}
+
+/** 表内普通字段块 */
+export interface TableColumnEntryDraft {
+  kind: 'column'
+  column: ColumnDraft
+}
+
+/** 表内组引用块；同一全局组草稿由 TableDraft.groups 统一保存 */
+export interface TableGroupEntryDraft {
+  kind: 'group'
+  groupId: string
+}
+
+/** 表字段区域的有序块，组引用不会被拆成单列 */
+export type TableEntryDraft = TableColumnEntryDraft | TableGroupEntryDraft
+
+/** 画布排序使用的轻量字段块引用 */
+export type TableEntryRef =
+  | { kind: 'column'; id: string }
+  | { kind: 'group'; id: string }
+
 /** 表编辑草稿；索引和组合唯一键保留 source 以便原位更新未知 XML 字段 */
 export interface TableDraft {
   physicalName: string
@@ -162,7 +191,8 @@ export interface TableDraft {
   constraint: string
   primaryKeyName: string
   option: string
-  columns: ColumnDraft[]
+  entries: TableEntryDraft[]
+  groups: ColumnGroupDraft[]
   indexes: IndexModel[]
   complexUniqueKeys: ComplexUniqueKeyModel[]
   tableProperties: TablePropertiesModel
@@ -238,8 +268,70 @@ export function createColumnDraft(): ColumnDraft {
   }
 }
 
+/** 把全局组投影复制为独立草稿 */
+export function toColumnGroupDraft(group: ColumnGroupModel): ColumnGroupDraft {
+  return {
+    id: group.id,
+    groupName: group.groupName,
+    columns: group.columns.map(toColumnDraft),
+  }
+}
+
+/** 从表 XML 原始 columns 容器读取有序块，避免展开组后丢失边界 */
+export function tableEntryRefs(table: TableModel): TableEntryRef[] {
+  const result: TableEntryRef[] = []
+  for (const element of child(table.source, 'columns')?.children ?? []) {
+    if (element.name === 'normal_column') {
+      const id = childText(element, 'id')
+      if (id) result.push({ kind: 'column', id })
+    } else if (element.name === 'column_group') {
+      const id = (element.text ?? '').trim()
+      if (id) result.push({ kind: 'group', id })
+    }
+  }
+  return result
+}
+
+/** 展开表草稿中的普通字段和组字段，供索引、唯一键及校验使用 */
+export function tableDraftColumns(draft: TableDraft): ColumnDraft[] {
+  return draft.entries.flatMap((entry) => {
+    if (entry.kind === 'column') return [entry.column]
+    return draft.groups.find((group) => group.id === entry.groupId)?.columns ?? []
+  })
+}
+
 /** 把表投影复制为完整草稿，避免弹窗输入过程中直接修改 XML */
-export function toTableDraft(table: TableModel): TableDraft {
+export function toTableDraft(table: TableModel, columnGroups: ColumnGroupModel[] = []): TableDraft {
+  const refs = tableEntryRefs(table)
+  const normalColumns = new Map(table.columns.filter((column) => !column.columnGroupId).map((column) => [column.id, column]))
+  const availableGroups = new Map(columnGroups.map((group) => [group.id, group]))
+  const groups = new Map<string, ColumnGroupDraft>()
+  const entries: TableEntryDraft[] = []
+
+  for (const ref of refs) {
+    if (ref.kind === 'column') {
+      const column = normalColumns.get(ref.id)
+      if (column) entries.push({ kind: 'column', column: toColumnDraft(column) })
+      continue
+    }
+    entries.push({ kind: 'group', groupId: ref.id })
+    if (groups.has(ref.id)) continue
+    let group = availableGroups.get(ref.id)
+    if (!group) {
+      const columns = table.columns.filter((column) => column.columnGroupId === ref.id)
+      const source = columns[0]?.source.parent?.parent
+      if (source) {
+        group = {
+          id: ref.id,
+          groupName: childText(source, 'group_name'),
+          columns,
+          source,
+        }
+      }
+    }
+    if (group) groups.set(ref.id, toColumnGroupDraft(group))
+  }
+
   return {
     physicalName: table.physicalName,
     logicalName: table.logicalName,
@@ -247,7 +339,8 @@ export function toTableDraft(table: TableModel): TableDraft {
     constraint: table.constraint,
     primaryKeyName: table.primaryKeyName,
     option: table.option,
-    columns: table.columns.map(toColumnDraft),
+    entries,
+    groups: [...groups.values()],
     indexes: table.indexes.map((index) => ({
       ...index,
       columns: index.columns.map((column) => ({ ...column })),
@@ -261,7 +354,7 @@ export function toTableDraft(table: TableModel): TableDraft {
 }
 
 /** 深度遍历全部节点，找出未被占用的数值 id；非数值的 UUID 保持不变 */
-function nextObjectId(model: DiagramModel): string {
+export function nextObjectId(model: DiagramModel): string {
   const used = new Set<string>()
   let maximum = 0
   const visit = (element: XmlElement) => {
@@ -278,7 +371,7 @@ function nextObjectId(model: DiagramModel): string {
 }
 
 /** 确保容器存在；只追加缺失容器，不移动任何已有节点 */
-function ensureChild(parent: XmlElement, name: string): XmlElement {
+export function ensureChild(parent: XmlElement, name: string): XmlElement {
   const existing = child(parent, name)
   if (existing) return existing
   const created = createElement(name)
@@ -288,8 +381,27 @@ function ensureChild(parent: XmlElement, name: string): XmlElement {
   return created
 }
 
+/** 只重排指定类型的已知节点，未知 XML 元素保持原对象和相对顺序 */
+function reorderKnownChildren(container: XmlElement, ordered: XmlElement[], editableNames: Set<string>): void {
+  const desired = new Set(ordered)
+  const retained = container.children.filter((element) => !editableNames.has(element.name) || desired.has(element))
+  let cursor = 0
+  const next: XmlElement[] = []
+  for (const element of retained) {
+    if (editableNames.has(element.name)) {
+      const orderedElement = ordered[cursor++]
+      if (orderedElement) next.push(orderedElement)
+    } else {
+      next.push(element)
+    }
+  }
+  while (cursor < ordered.length) next.push(ordered[cursor++])
+  for (const element of next) element.parent = container
+  container.children.splice(0, container.children.length, ...next)
+}
+
 /** 新建完整 normal_column，默认值与 Java 字段对话框的空字段一致 */
-function createNormalColumn(id: string): XmlElement {
+export function createNormalColumn(id: string): XmlElement {
   const column = createElement('normal_column')
   const defaults: Array<[string, string]> = [
     ['word_id', ''], ['id', id], ['description', ''], ['unique_key_name', ''],
@@ -440,20 +552,52 @@ function writeUniqueKeyColumns(key: XmlElement, columnIds: string[], deleted: Se
   container.children.splice(0, container.children.length, ...next)
 }
 
+/** 原子回写一个全局组及其字段，新增字段保存时才分配真实 id */
+export function writeColumnGroupDraft(model: DiagramModel, draft: ColumnGroupDraft): boolean {
+  const group = model.columnGroups.find((item) => item.id === draft.id)
+  if (!group) throw new Error(`列分组不存在：${draft.id}`)
+  const retainedIds = new Set(draft.columns.filter((column) => column.id).map((column) => column.id))
+  const removed = group.columns.filter((column) => !retainedIds.has(column.id))
+  assertColumnsRemovable(model, removed)
+
+  writeElementField(group.source, 'group_name', draft.groupName)
+  const container = ensureChild(group.source, 'columns')
+  const ordered: XmlElement[] = []
+  for (const columnDraft of draft.columns) {
+    let element = group.columns.find((column) => column.id === columnDraft.id)?.source
+    if (!element) {
+      columnDraft.id = nextObjectId(model)
+      columnDraft.columnGroupId = group.id
+      element = createNormalColumn(columnDraft.id)
+      element.parent = container
+      container.children.push(element)
+    }
+    applyColumnDraft(model, element, columnDraft)
+    ordered.push(element)
+  }
+  reorderKnownChildren(container, ordered, new Set(['normal_column']))
+  return true
+}
+
 /**
- * 原子回写整张表草稿，包括普通字段增删、共享字段编辑、索引及组合唯一键。
- * 所有危险删除在写入前统一校验；store.commit 负责异常时恢复完整 XML 快照。
+ * 原子回写整张表草稿，包括普通字段、组引用、全局组草稿、索引及组合唯一键。
+ * 删除组条目只删除当前表引用；危险字段删除统一在写入前校验。
  */
 export function writeTableDraft(model: DiagramModel, tableId: string, draft: TableDraft): boolean {
   const table = model.tables.find((item) => item.id === tableId)
   if (!table) throw new Error(`表不存在：${tableId}`)
   if (!draft.physicalName.trim()) throw new Error('表物理名不能为空')
 
+  const normalDrafts = draft.entries.flatMap((entry) => entry.kind === 'column' ? [entry.column] : [])
   const currentColumns = table.columns.filter((column) => !column.columnGroupId)
-  const retainedIds = new Set(draft.columns.filter((column) => column.id && !column.columnGroupId).map((column) => column.id))
+  const retainedIds = new Set(normalDrafts.filter((column) => column.id).map((column) => column.id))
   const removed = currentColumns.filter((column) => !retainedIds.has(column.id))
   assertColumnsRemovable(model, removed)
   const deletedIds = new Set(removed.map((column) => column.id))
+  const referencedGroupIds = new Set(draft.entries.flatMap((entry) => entry.kind === 'group' ? [entry.groupId] : []))
+  for (const groupId of referencedGroupIds) {
+    if (!model.columnGroups.some((group) => group.id === groupId)) throw new Error(`列分组不存在：${groupId}`)
+  }
 
   const tableFields: Array<[string, string]> = [
     ['physical_name', draft.physicalName], ['logical_name', draft.logicalName],
@@ -472,16 +616,14 @@ export function writeTableDraft(model: DiagramModel, tableId: string, draft: Tab
   ]
   for (const [name, value] of propertyFields) writeElementField(properties, name, value)
 
-  const container = ensureChild(table.source, 'columns')
-  for (const columnDraft of draft.columns) {
-    if (columnDraft.columnGroupId) {
-      const shared = model.columnGroups.find((group) => group.id === columnDraft.columnGroupId)
-        ?.columns.find((column) => column.id === columnDraft.id)
-      if (!shared) throw new Error(`共享字段不存在：${columnDraft.id}`)
-      applyColumnDraft(model, shared.source, columnDraft)
-      continue
-    }
+  // 表内组管理只修改草稿，最外层表保存时在此统一写入全局组。
+  for (const groupDraft of draft.groups) {
+    if (referencedGroupIds.has(groupDraft.id)) writeColumnGroupDraft(model, groupDraft)
+  }
 
+  const container = ensureChild(table.source, 'columns')
+  const normalElements = new Map<ColumnDraft, XmlElement>()
+  for (const columnDraft of normalDrafts) {
     let element = currentColumns.find((column) => column.id === columnDraft.id)?.source
     if (!element) {
       columnDraft.id = nextObjectId(model)
@@ -490,13 +632,27 @@ export function writeTableDraft(model: DiagramModel, tableId: string, draft: Tab
       container.children.push(element)
     }
     applyColumnDraft(model, element, columnDraft)
+    normalElements.set(columnDraft, element)
   }
 
-  for (const column of removed) {
-    const parent = column.source.parent
-    const index = parent?.children.indexOf(column.source) ?? -1
-    if (parent && index >= 0) parent.children.splice(index, 1)
+  const groupReferences = new Map<string, XmlElement[]>()
+  for (const element of childrenOf(container, 'column_group')) {
+    const id = (element.text ?? '').trim()
+    const queue = groupReferences.get(id) ?? []
+    queue.push(element)
+    groupReferences.set(id, queue)
   }
+  const ordered: XmlElement[] = []
+  for (const entry of draft.entries) {
+    if (entry.kind === 'column') {
+      ordered.push(normalElements.get(entry.column)!)
+      continue
+    }
+    const reference = groupReferences.get(entry.groupId)?.shift() ?? createLeaf('column_group', entry.groupId)
+    reference.text = entry.groupId
+    ordered.push(reference)
+  }
+  reorderKnownChildren(container, ordered, new Set(['normal_column', 'column_group']))
 
   for (const indexDraft of draft.indexes) {
     const current = table.indexes.find((index) => index.source === indexDraft.source)
@@ -515,5 +671,52 @@ export function writeTableDraft(model: DiagramModel, tableId: string, draft: Tab
     writeElementField(current.source, 'name', keyDraft.uniqueKeyName)
     writeUniqueKeyColumns(current.source, keyDraft.columnIds, deletedIds)
   }
+  return true
+}
+
+/** 统计块引用数量，防止画布排序意外增删字段或组引用 */
+function entryCounts(entries: TableEntryRef[]): Map<string, number> {
+  const result = new Map<string, number>()
+  for (const entry of entries) {
+    const key = `${entry.kind}:${entry.id}`
+    result.set(key, (result.get(key) ?? 0) + 1)
+  }
+  return result
+}
+
+/** 画布拖放后的块级排序，只接受原有字段和组引用的重排 */
+export function writeTableEntryOrder(model: DiagramModel, tableId: string, entries: TableEntryRef[]): boolean {
+  const table = model.tables.find((item) => item.id === tableId)
+  if (!table) throw new Error(`表不存在：${tableId}`)
+  const current = tableEntryRefs(table)
+  if (current.map((entry) => `${entry.kind}:${entry.id}`).join('|') === entries.map((entry) => `${entry.kind}:${entry.id}`).join('|')) {
+    return false
+  }
+  const beforeCounts = entryCounts(current)
+  const afterCounts = entryCounts(entries)
+  if (beforeCounts.size !== afterCounts.size || [...beforeCounts].some(([key, count]) => afterCounts.get(key) !== count)) {
+    throw new Error('画布排序不能新增或删除字段与组引用')
+  }
+
+  const container = ensureChild(table.source, 'columns')
+  const normalColumns = new Map(table.columns.filter((column) => !column.columnGroupId).map((column) => [column.id, column.source]))
+  const groupReferences = new Map<string, XmlElement[]>()
+  for (const element of childrenOf(container, 'column_group')) {
+    const id = (element.text ?? '').trim()
+    const queue = groupReferences.get(id) ?? []
+    queue.push(element)
+    groupReferences.set(id, queue)
+  }
+  const ordered = entries.map((entry) => {
+    if (entry.kind === 'column') {
+      const element = normalColumns.get(entry.id)
+      if (!element) throw new Error(`字段不存在：${entry.id}`)
+      return element
+    }
+    const element = groupReferences.get(entry.id)?.shift()
+    if (!element) throw new Error(`组引用不存在：${entry.id}`)
+    return element
+  })
+  reorderKnownChildren(container, ordered, new Set(['normal_column', 'column_group']))
   return true
 }

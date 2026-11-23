@@ -1,0 +1,338 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/**
+ * 关系草稿与外键回写。
+ *
+ * 简单属性编辑只修改 relation 节点；父表、子表或引用项变化时才重绑外键，
+ * 并优先复用引用相同列的现有外键，保留用户修改和其他关系引用。
+ */
+import {
+  createNormalColumn,
+  ensureChild,
+  nextObjectId,
+  writeElementField,
+} from './editor'
+import type {
+  ColumnModel,
+  DiagramModel,
+  RelationModel,
+  TableModel,
+} from './types'
+import {
+  child,
+  childrenOf,
+  createElement,
+  createLeaf,
+  type XmlElement,
+} from '../xml/types'
+
+/** 关系引用方式，与 Java 关系对话框的候选顺序一致 */
+export type RelationReferenceKind = 'primaryKey' | 'complexUniqueKey' | 'column'
+
+/** 可编辑的关系草稿；id 为空表示新增关系 */
+export interface RelationDraft {
+  id: string
+  name: string
+  sourceTableId: string
+  targetTableId: string
+  referenceKind: RelationReferenceKind
+  referenceId: string
+  parentCardinality: string
+  childCardinality: string
+  onDeleteAction: string
+  onUpdateAction: string
+}
+
+/** 关系引用下拉选项 */
+export interface RelationReferenceOption {
+  kind: RelationReferenceKind
+  id: string
+  label: string
+  columnIds: string[]
+}
+
+/** 返回父表的 PRIMARY KEY、组合唯一键和唯一普通字段候选 */
+export function relationReferenceOptions(model: DiagramModel, tableId: string): RelationReferenceOption[] {
+  const table = model.tables.find((item) => item.id === tableId)
+  if (!table) return []
+  const options: RelationReferenceOption[] = []
+  const primaryKeys = table.columns.filter((column) => column.primaryKey && !column.columnGroupId)
+  if (primaryKeys.length > 0) {
+    options.push({
+      kind: 'primaryKey',
+      id: '',
+      label: 'PRIMARY KEY',
+      columnIds: primaryKeys.map((column) => column.id),
+    })
+  }
+  for (const key of table.complexUniqueKeys) {
+    const columns = key.columnIds.flatMap((id) => {
+      const column = table.columns.find((item) => item.id === id && !item.columnGroupId)
+      return column ? [column] : []
+    })
+    if (columns.length === 0) continue
+    options.push({
+      kind: 'complexUniqueKey',
+      id: key.id,
+      label: `${key.uniqueKeyName || key.id} (${columns.map((column) => column.physicalName).join(', ')})`,
+      columnIds: columns.map((column) => column.id),
+    })
+  }
+  for (const column of table.columns) {
+    if (!column.uniqueKey || column.columnGroupId) continue
+    options.push({
+      kind: 'column',
+      id: column.id,
+      label: `${column.logicalName} / ${column.physicalName}`,
+      columnIds: [column.id],
+    })
+  }
+  return options
+}
+
+/** 把已有关系投影复制为独立草稿 */
+export function toRelationDraft(relation: RelationModel): RelationDraft {
+  const referenceKind: RelationReferenceKind = relation.referenceForPk
+    ? 'primaryKey'
+    : relation.referencedComplexUniqueKeyId ? 'complexUniqueKey' : 'column'
+  return {
+    id: relation.id,
+    name: relation.name,
+    sourceTableId: relation.sourceTableId,
+    targetTableId: relation.targetTableId,
+    referenceKind,
+    referenceId: referenceKind === 'complexUniqueKey'
+      ? relation.referencedComplexUniqueKeyId
+      : referenceKind === 'column' ? relation.referencedColumnId : '',
+    parentCardinality: relation.parentCardinality || '1',
+    childCardinality: relation.childCardinality || '1..n',
+    onDeleteAction: relation.onDeleteAction || 'RESTRICT',
+    onUpdateAction: relation.onUpdateAction || 'RESTRICT',
+  }
+}
+
+/** 创建新增关系草稿，默认选择第一张有引用候选的父表 */
+export function createRelationDraft(model: DiagramModel): RelationDraft {
+  const source = model.tables.find((table) => relationReferenceOptions(model, table.id).length > 0)
+    ?? model.tables[0]
+  const target = model.tables.find((table) => table.id !== source?.id) ?? source
+  const reference = source ? relationReferenceOptions(model, source.id)[0] : undefined
+  return {
+    id: '',
+    name: '',
+    sourceTableId: source?.id ?? '',
+    targetTableId: target?.id ?? '',
+    referenceKind: reference?.kind ?? 'primaryKey',
+    referenceId: reference?.id ?? '',
+    parentCardinality: '1',
+    childCardinality: '1..n',
+    onDeleteAction: 'RESTRICT',
+    onUpdateAction: 'RESTRICT',
+  }
+}
+
+/** 按草稿引用方式解析父表字段，组合键保持其字段顺序 */
+function referencedColumns(table: TableModel, draft: RelationDraft): ColumnModel[] {
+  if (draft.referenceKind === 'primaryKey') {
+    return table.columns.filter((column) => column.primaryKey && !column.columnGroupId)
+  }
+  if (draft.referenceKind === 'complexUniqueKey') {
+    const key = table.complexUniqueKeys.find((item) => item.id === draft.referenceId)
+    if (!key) throw new Error(`组合唯一键不存在：${draft.referenceId}`)
+    return key.columnIds.map((id) => {
+      const column = table.columns.find((item) => item.id === id && !item.columnGroupId)
+      if (!column) throw new Error(`组合唯一键字段不存在：${id}`)
+      return column
+    })
+  }
+  const column = table.columns.find((item) => item.id === draft.referenceId && !item.columnGroupId)
+  if (!column) throw new Error(`引用字段不存在：${draft.referenceId}`)
+  return [column]
+}
+
+/** 回写关系自身的全部已知属性，保留折点、颜色和未知 XML 节点 */
+function writeSimpleFields(element: XmlElement, draft: RelationDraft): boolean {
+  const fields: Array<[string, string | boolean]> = [
+    ['source', draft.sourceTableId],
+    ['target', draft.targetTableId],
+    ['name', draft.name],
+    ['parent_cardinality', draft.parentCardinality],
+    ['child_cardinality', draft.childCardinality],
+    ['on_delete_action', draft.onDeleteAction],
+    ['on_update_action', draft.onUpdateAction],
+    ['reference_for_pk', draft.referenceKind === 'primaryKey'],
+    ['referenced_column', draft.referenceKind === 'column' ? draft.referenceId : ''],
+    ['referenced_complex_unique_key', draft.referenceKind === 'complexUniqueKey' ? draft.referenceId : ''],
+  ]
+  let changed = false
+  for (const [name, value] of fields) changed = writeElementField(element, name, value) || changed
+  return changed
+}
+
+/** 新建关系节点并挂载到子表 connections，方向固定为父表到子表 */
+function createRelationElement(model: DiagramModel, target: TableModel, draft: RelationDraft): XmlElement {
+  const relation = createElement('relation')
+  relation.parent = ensureChild(target.source, 'connections')
+  writeElementField(relation, 'id', nextObjectId(model))
+  writeElementField(relation, 'source', draft.sourceTableId)
+  writeElementField(relation, 'target', draft.targetTableId)
+  for (const name of ['source_xp', 'source_yp', 'target_xp', 'target_yp']) {
+    writeElementField(relation, name, -1)
+  }
+  const color = createElement('color', [
+    createLeaf('r', '0'),
+    createLeaf('g', '0'),
+    createLeaf('b', '0'),
+  ])
+  color.parent = relation
+  relation.children.push(color)
+  relation.parent.children.push(relation)
+  draft.id = child(relation, 'id')?.text ?? ''
+  return relation
+}
+
+/** 根据被引用字段新建外键，复制名称、约束和 TypeData，但不绑定词典 */
+function createForeignKeyColumn(
+  model: DiagramModel,
+  target: TableModel,
+  referenced: ColumnModel,
+  relationId: string,
+): void {
+  const container = ensureChild(target.source, 'columns')
+  const column = createNormalColumn(nextObjectId(model))
+  const wordId = child(column, 'word_id')
+  if (wordId) column.children.splice(column.children.indexOf(wordId), 1)
+  const fields: Array<[string, string | boolean]> = [
+    ['referenced_column', referenced.id],
+    ['relation', relationId],
+    ['physical_name', referenced.physicalName],
+    ['logical_name', referenced.logicalName],
+    ['description', referenced.description],
+    ['type', referenced.typeId],
+    ['length', referenced.length],
+    ['decimal', referenced.decimal],
+    ['unsigned', referenced.unsigned],
+    ['zerofill', referenced.zerofill],
+    ['binary', referenced.binary],
+    ['args', referenced.args],
+    ['array', referenced.array],
+    ['array_dimension', referenced.arrayDimension],
+    ['char_semantics', referenced.charSemantics],
+    ['default_value', referenced.defaultValue],
+    ['constraint', referenced.constraint],
+    ['unique_key_name', referenced.uniqueKeyName],
+    ['not_null', referenced.notNull],
+    ['primary_key', false],
+    ['unique_key', referenced.uniqueKey],
+    ['auto_increment', false],
+    ['foreign_key', true],
+    ['character_set', referenced.characterSet],
+    ['collation', referenced.collation],
+  ]
+  for (const [name, value] of fields) writeElementField(column, name, value)
+  column.parent = container
+  container.children.push(column)
+}
+
+/** 从共享外键移除当前关系；仅删除完全由当前关系独占的外键字段 */
+function detachRelation(column: ColumnModel, relationId: string): void {
+  const element = column.source
+  const parent = element.parent
+  if (column.relationIds.length <= 1) {
+    const index = parent?.children.indexOf(element) ?? -1
+    if (parent && index >= 0) parent.children.splice(index, 1)
+    return
+  }
+
+  const relationIndex = column.relationIds.indexOf(relationId)
+  const relationElements = childrenOf(element, 'relation')
+  const relationElement = relationElements[relationIndex]
+    ?? relationElements.find((item) => item.text === relationId)
+  if (relationElement) element.children.splice(element.children.indexOf(relationElement), 1)
+
+  // ERMaster 的两个列表通常一一对应；数量一致时可安全移除同位置引用。
+  if (column.referencedColumnIds.length === column.relationIds.length && relationIndex >= 0) {
+    const referencedElement = childrenOf(element, 'referenced_column')[relationIndex]
+    if (referencedElement) element.children.splice(element.children.indexOf(referencedElement), 1)
+  }
+}
+
+/** 将关系节点移到新的子表 connections；同表改绑不改变节点位置 */
+function moveRelation(relation: RelationModel, target: TableModel): void {
+  const element = relation.source
+  const oldConnections = element.parent
+  const newConnections = ensureChild(target.source, 'connections')
+  if (oldConnections === newConnections) return
+  const index = oldConnections?.children.indexOf(element) ?? -1
+  if (oldConnections && index >= 0) oldConnections.children.splice(index, 1)
+  element.parent = newConnections
+  newConnections.children.push(element)
+}
+
+/** 重绑外键：同目标表中按 referenced_column 复用，其余外键只解除当前关系 */
+function rebindForeignKeys(
+  model: DiagramModel,
+  relation: RelationModel,
+  oldTarget: TableModel,
+  newTarget: TableModel,
+  references: ColumnModel[],
+): void {
+  const existing = oldTarget.columns.filter((column) =>
+    !column.columnGroupId && column.relationIds.includes(relation.id),
+  )
+  const reused = new Set<string>()
+  const missing: ColumnModel[] = []
+
+  for (const referenced of references) {
+    const match = oldTarget.id === newTarget.id
+      ? existing.find((column) => !reused.has(column.id) && column.referencedColumnIds.includes(referenced.id))
+      : undefined
+    if (match) reused.add(match.id)
+    else missing.push(referenced)
+  }
+
+  for (const column of existing) {
+    if (!reused.has(column.id)) detachRelation(column, relation.id)
+  }
+  for (const referenced of missing) createForeignKeyColumn(model, newTarget, referenced, relation.id)
+}
+
+/**
+ * 原子回写关系草稿。新增或改绑返回 true；纯属性保存按实际文本变化返回布尔值。
+ * store.commit 在任一校验或写入异常时恢复完整 XML 快照。
+ */
+export function writeRelationDraft(model: DiagramModel, draft: RelationDraft): boolean {
+  const source = model.tables.find((table) => table.id === draft.sourceTableId)
+  const target = model.tables.find((table) => table.id === draft.targetTableId)
+  if (!source) throw new Error(`父表不存在：${draft.sourceTableId}`)
+  if (!target) throw new Error(`子表不存在：${draft.targetTableId}`)
+  const references = referencedColumns(source, draft)
+  if (references.length === 0) throw new Error('引用项至少需要一个字段')
+
+  const relation = draft.id ? model.relations.find((item) => item.id === draft.id) : undefined
+  if (draft.id && !relation) throw new Error(`关系不存在：${draft.id}`)
+  if (!relation) {
+    const element = createRelationElement(model, target, draft)
+    writeSimpleFields(element, draft)
+    for (const referenced of references) createForeignKeyColumn(model, target, referenced, draft.id)
+    return true
+  }
+
+  const current = toRelationDraft(relation)
+  const structureChanged = current.sourceTableId !== draft.sourceTableId
+    || current.targetTableId !== draft.targetTableId
+    || current.referenceKind !== draft.referenceKind
+    || current.referenceId !== draft.referenceId
+  if (!structureChanged) return writeSimpleFields(relation.source, draft)
+
+  const oldTarget = model.tables.find((table) => table.id === relation.targetTableId)
+  if (!oldTarget) throw new Error(`原子表不存在：${relation.targetTableId}`)
+  writeSimpleFields(relation.source, draft)
+  moveRelation(relation, target)
+  rebindForeignKeys(model, relation, oldTarget, target, references)
+  return true
+}

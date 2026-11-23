@@ -253,6 +253,7 @@ function projectTable(element: XmlElement, context: ProjectContext): TableModel 
     columns: projectColumns(child(element, 'columns'), context),
     indexes: projectIndexes(element, context),
     complexUniqueKeys: (child(element, 'complex_unique_key_list')?.children ?? []).map((uniqueKey) => ({
+      id: childText(uniqueKey, 'id'),
       uniqueKeyName: nil(childText(uniqueKey, 'name')),
       columnIds: (child(uniqueKey, 'columns')?.children ?? []).map((column) => childText(column, 'id')),
       source: uniqueKey,
@@ -300,6 +301,7 @@ function projectRelations(element: XmlElement, into: Map<string, RelationModel>)
       sourceTableId: childText(relation, 'source'),
       targetTableId: childText(relation, 'target'),
       referencedColumnId: nil(childText(relation, 'referenced_column')),
+      referencedComplexUniqueKeyId: nil(childText(relation, 'referenced_complex_unique_key')),
       parentCardinality: nil(childText(relation, 'parent_cardinality')),
       childCardinality: nil(childText(relation, 'child_cardinality')),
       referenceForPk: bool(relation, 'reference_for_pk'),
@@ -404,23 +406,28 @@ export function projectDiagram(document: ErmDocument): DiagramModel {
 
   const sequences = childrenOf(child(document.root, 'sequence_set') ?? document.root, 'sequence').map((element) => projectSequence(element))
 
-  // 第二遍：把关系中的节点/列 id 翻译成物理名，便于 UI 直接展示
+  // 第二遍：把关系中的节点/列 id 翻译成物理名，并标记全部被引用键。
   const tableById = new Map(tables.map((table) => [table.id, table]))
   for (const relation of relations.values()) {
     // 连接线的 source 是父表（被引用侧），target 是子表（外键侧）
-    relation.sourceTable = tableById.get(relation.sourceTableId)?.physicalName ?? ''
-    relation.targetTable = tableById.get(relation.targetTableId)?.physicalName ?? ''
     const source = tableById.get(relation.sourceTableId)
-    relation.referencedColumn = source?.columns.find((column) => column.id === relation.referencedColumnId)?.physicalName ?? ''
-  }
-
-  // 被引用键与主键、外键是不同的显示语义，不能通过修改键标志伪造。
-  for (const relation of relations.values()) {
-    if (!relation.referencedColumnId) continue
-    for (const table of tables) {
-      const column = table.columns.find((item) => item.id === relation.referencedColumnId)
-      if (column) column.referencedByRelationIds.push(relation.id)
+    relation.sourceTable = source?.physicalName ?? ''
+    relation.targetTable = tableById.get(relation.targetTableId)?.physicalName ?? ''
+    let referencedColumns: ColumnModel[] = []
+    if (relation.referenceForPk) {
+      referencedColumns = source?.columns.filter((column) => column.primaryKey && !column.columnGroupId) ?? []
+    } else if (relation.referencedComplexUniqueKeyId) {
+      const key = source?.complexUniqueKeys.find((item) => item.id === relation.referencedComplexUniqueKeyId)
+      referencedColumns = key?.columnIds.flatMap((id) => {
+        const column = source?.columns.find((item) => item.id === id)
+        return column ? [column] : []
+      }) ?? []
+    } else if (relation.referencedColumnId) {
+      const column = source?.columns.find((item) => item.id === relation.referencedColumnId)
+      if (column) referencedColumns = [column]
     }
+    relation.referencedColumn = referencedColumns.map((column) => column.physicalName).join(', ')
+    for (const column of referencedColumns) column.referencedByRelationIds.push(relation.id)
   }
 
   return {

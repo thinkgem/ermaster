@@ -21,14 +21,22 @@ import { generateSvg } from '../core/export/svg'
 import { projectDiagram } from '../core/model/projector'
 import {
   writeColumnDraft,
+  writeColumnGroupDraft,
   writeElementField,
   writeNodePositions,
   writeTableDraft,
+  writeTableEntryOrder,
   type ColumnDraft,
+  type ColumnGroupDraft,
   type ElementFieldOptions,
   type NodePosition,
   type TableDraft,
+  type TableEntryRef,
 } from '../core/model/editor'
+import {
+  writeRelationDraft,
+  type RelationDraft,
+} from '../core/model/relation-editor'
 import type { DiagramModel } from '../core/model/types'
 import {
   toSettingsDraft,
@@ -223,6 +231,30 @@ export const useDiagramStore = defineStore('diagram', () => {
   /** 画布直接编辑已有字段时一次提交字段及词典修改 */
   function saveColumn(ownerId: string, draft: ColumnDraft): boolean {
     return commit(zh.value ? '编辑字段' : 'Edit column', () => writeColumnDraft(model.value!, ownerId, draft))
+  }
+
+  /** 独立组管理一次提交组名、字段与组内顺序 */
+  function saveColumnGroup(draft: ColumnGroupDraft): boolean {
+    return commit(zh.value ? '编辑列分组' : 'Edit column group', () => {
+      const changed = writeColumnGroupDraft(model.value!, draft)
+      if (changed) selection.value = { kind: 'columnGroup', id: draft.id }
+      return changed
+    })
+  }
+
+  /** 画布字段拖拽只重排普通字段块和完整组引用块 */
+  function reorderTableEntries(tableId: string, entries: TableEntryRef[]): boolean {
+    return commit(zh.value ? '调整字段顺序' : 'Reorder columns', () =>
+      writeTableEntryOrder(model.value!, tableId, entries))
+  }
+
+  /** 新增或编辑关系及其外键，一次保存只产生一条历史 */
+  function saveRelation(draft: RelationDraft): boolean {
+    return commit(zh.value ? '编辑关系' : 'Edit relation', () => {
+      const changed = writeRelationDraft(model.value!, draft)
+      if (changed) selection.value = { kind: 'relation', id: draft.id }
+      return changed
+    })
   }
 
   /** 为设置弹窗创建独立草稿 */
@@ -477,6 +509,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     editElement,
     saveTable,
     saveColumn,
+    saveColumnGroup,
+    reorderTableEntries,
+    saveRelation,
     createSettingsDraft,
     saveSettings,
     moveNodes,

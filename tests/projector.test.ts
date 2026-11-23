@@ -68,11 +68,13 @@ describe('core.erm 投影', () => {
     const ids = model.relations.map((relation) => relation.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(model.relations.every((relation) => relation.sourceTableId && relation.targetTableId)).toBe(true)
+    const directRelation = model.relations.find((relation) => relation.referencedColumnId
+      && model.tables.some((table) => table.columns.some((column) => column.id === relation.referencedColumnId
+        && column.referencedByRelationIds.includes(relation.id))))
+    expect(directRelation).toBeDefined()
     const referenced = model.tables.flatMap((table) => table.columns)
-      .find((column) => column.referencedByRelationIds.length > 0)
-    expect(referenced).toBeDefined()
-    expect(model.relations.some((relation) => relation.id === referenced!.referencedByRelationIds[0]
-      && relation.referencedColumnId === referenced!.id)).toBe(true)
+      .find((column) => column.id === directRelation!.referencedColumnId)
+    expect(referenced?.referencedByRelationIds).toContain(directRelation!.id)
   })
 
   it('无词典列保留自身长度、小数位和 TypeData', () => {

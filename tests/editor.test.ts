@@ -102,7 +102,7 @@ describe('表与字段草稿编辑', () => {
     const column = createColumnDraft()
     column.physicalName = 'added_by_test'
     column.logicalName = '测试新增字段'
-    draft.columns.push(column)
+    draft.entries.push({ kind: 'column', column })
     const oldWordCount = model.words.length
     const oldIds = new Set([
       ...model.tables.flatMap((item) => item.columns.map((item) => item.id)),
@@ -129,7 +129,7 @@ describe('表与字段草稿编辑', () => {
     const removed = table.columns.find((column) =>
       !column.columnGroupId && !column.foreignKey && !column.referencedByRelationIds.length)!
     const draft = toTableDraft(table)
-    draft.columns = draft.columns.filter((column) => column.id !== removed.id)
+    draft.entries = draft.entries.filter((entry) => entry.kind !== 'column' || entry.column.id !== removed.id)
     writeTableDraft(model, table.id, draft)
     expect(projectDiagram(document).tables.find((item) => item.id === table.id)!
       .columns.some((column) => column.id === removed.id)).toBe(false)
@@ -140,7 +140,7 @@ describe('表与字段草稿编辑', () => {
       .find((child) => child.name === 'id')?.text)
       ?? model.tables.find((item) => item.columns.some((column) => column.id === dependent.id))!
     const blockedDraft = toTableDraft(owner)
-    blockedDraft.columns = blockedDraft.columns.filter((column) => column.id !== dependent.id)
+    blockedDraft.entries = blockedDraft.entries.filter((entry) => entry.kind !== 'column' || entry.column.id !== dependent.id)
     const before = document.serialize()
     expect(() => writeTableDraft(model, owner.id, blockedDraft)).toThrow(/关系/)
     expect(document.serialize()).toBe(before)

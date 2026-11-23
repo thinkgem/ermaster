@@ -1,0 +1,209 @@
+/**
+ * Copyright (c) 2013-Now `https://jeesite.com` All rights reserved.
+ * No deletion without permission, or be held responsible to law.
+ * @author ThinkGem
+ */
+
+/** 关系编辑回归：外键生成、组合键、共享引用和目标表改绑 */
+import { describe, expect, it } from 'vitest'
+import {
+  createRelationDraft,
+  toRelationDraft,
+  writeRelationDraft,
+} from '../src/core/model/relation-editor'
+import { projectDiagram } from '../src/core/model/projector'
+import { ErmDocument } from '../src/core/parser/erm-document'
+import { createLeaf } from '../src/core/xml/types'
+
+/** 创建包含主键、唯一字段、组合唯一键和两张子表的最小模型 */
+function loadModel() {
+  const document = ErmDocument.parse(`<?xml version="1.0" encoding="UTF-8"?>
+<diagram>
+  <settings><database>MySQL</database></settings>
+  <contents>
+    <table>
+      <id>1</id><physical_name>parent</physical_name><logical_name>父表</logical_name>
+      <columns>
+        <normal_column>
+          <id>10</id><physical_name>id</physical_name><logical_name>编号</logical_name>
+          <type>integer</type><unsigned>true</unsigned><not_null>true</not_null>
+          <primary_key>true</primary_key><unique_key>true</unique_key><constraint>pk_parent</constraint>
+        </normal_column>
+        <normal_column>
+          <id>11</id><physical_name>code</physical_name><logical_name>编码</logical_name>
+          <type>varchar(n)</type><length>32</length><unique_key>true</unique_key>
+        </normal_column>
+        <normal_column>
+          <id>12</id><physical_name>tenant_id</physical_name><logical_name>租户</logical_name>
+          <type>integer</type>
+        </normal_column>
+      </columns>
+      <complex_unique_key_list>
+        <complex_unique_key>
+          <id>20</id><name>uq_code_tenant</name>
+          <columns><column><id>11</id></column><column><id>12</id></column></columns>
+        </complex_unique_key>
+      </complex_unique_key_list>
+      <unknown_parent><keep>yes</keep></unknown_parent>
+    </table>
+    <table>
+      <id>2</id><physical_name>child</physical_name><logical_name>子表</logical_name>
+      <columns><normal_column>
+        <id>30</id><physical_name>keep_me</physical_name><logical_name>普通字段</logical_name><type>integer</type>
+      </normal_column></columns>
+    </table>
+    <table>
+      <id>3</id><physical_name>other_child</physical_name><logical_name>另一子表</logical_name>
+      <columns></columns>
+    </table>
+  </contents>
+</diagram>`)
+  return { document, model: projectDiagram(document) }
+}
+
+/** 创建父表到第一张 child 表的主键关系草稿 */
+function primaryDraft(model: ReturnType<typeof projectDiagram>) {
+  const draft = createRelationDraft(model)
+  draft.sourceTableId = '1'
+  draft.targetTableId = '2'
+  draft.referenceKind = 'primaryKey'
+  draft.referenceId = ''
+  return draft
+}
+
+describe('关系编辑', () => {
+  it('新增主键关系时生成继承名称和 TypeData 的外键，并保留未知节点', () => {
+    const { document, model } = loadModel()
+    const draft = primaryDraft(model)
+    draft.name = 'fk_child_parent'
+
+    expect(writeRelationDraft(model, draft)).toBe(true)
+    expect(draft.id).not.toBe('')
+    const projected = projectDiagram(document)
+    const relation = projected.relations.find((item) => item.id === draft.id)!
+    const child = projected.tables.find((table) => table.id === '2')!
+    const foreignKey = child.columns.find((column) => column.relationIds.includes(draft.id))!
+    expect(relation).toMatchObject({
+      sourceTableId: '1', targetTableId: '2', referenceForPk: true,
+      referencedColumn: 'id', name: 'fk_child_parent',
+    })
+    expect(foreignKey).toMatchObject({
+      physicalName: 'id', logicalName: '编号', typeId: 'integer',
+      unsigned: true, notNull: true, primaryKey: false, foreignKey: true,
+      referencedColumnIds: ['10'], relationIds: [draft.id], wordId: '',
+    })
+    expect(child.columns.find((column) => column.id === '30')?.physicalName).toBe('keep_me')
+    const unknown = projected.tables[0].source.children.find((element) => element.name === 'unknown_parent')
+    expect(unknown?.children.find((element) => element.name === 'keep')?.text).toBe('yes')
+    expect(projected.tables[0].columns[0].referencedByRelationIds).toContain(draft.id)
+  })
+
+  it('仅编辑名称和基数不会重建外键字段', () => {
+    const { document, model } = loadModel()
+    const draft = primaryDraft(model)
+    writeRelationDraft(model, draft)
+    let projected = projectDiagram(document)
+    const relation = projected.relations[0]
+    const foreignElement = projected.tables.find((table) => table.id === '2')!
+      .columns.find((column) => column.relationIds.includes(draft.id))!.source
+    const editing = toRelationDraft(relation)
+    editing.name = 'renamed'
+    editing.childCardinality = '0..1'
+    editing.onDeleteAction = 'CASCADE'
+
+    expect(writeRelationDraft(projected, editing)).toBe(true)
+    projected = projectDiagram(document)
+    const foreignKey = projected.tables.find((table) => table.id === '2')!
+      .columns.find((column) => column.relationIds.includes(draft.id))!
+    expect(foreignKey.source).toBe(foreignElement)
+    expect(projected.relations[0]).toMatchObject({
+      name: 'renamed', childCardinality: '0..1', onDeleteAction: 'CASCADE',
+    })
+  })
+
+  it('切换到组合唯一键时复用匹配外键并补齐其他组合字段', () => {
+    const { document, model } = loadModel()
+    const draft = primaryDraft(model)
+    draft.referenceKind = 'column'
+    draft.referenceId = '11'
+    writeRelationDraft(model, draft)
+    let projected = projectDiagram(document)
+    const originalCodeKey = projected.tables.find((table) => table.id === '2')!
+      .columns.find((column) => column.referencedColumnIds.includes('11'))!
+
+    const editing = toRelationDraft(projected.relations[0])
+    editing.referenceKind = 'complexUniqueKey'
+    editing.referenceId = '20'
+    writeRelationDraft(projected, editing)
+    projected = projectDiagram(document)
+    const relation = projected.relations[0]
+    const child = projected.tables.find((table) => table.id === '2')!
+    const relationColumns = child.columns.filter((column) => column.relationIds.includes(relation.id))
+    expect(relation).toMatchObject({
+      referenceForPk: false, referencedComplexUniqueKeyId: '20', referencedColumn: 'code, tenant_id',
+    })
+    expect(relationColumns.map((column) => column.referencedColumnIds)).toEqual([['11'], ['12']])
+    expect(relationColumns[0].id).toBe(originalCodeKey.id)
+    expect(projected.tables[0].columns[1].referencedByRelationIds).toContain(relation.id)
+    expect(projected.tables[0].columns[2].referencedByRelationIds).toContain(relation.id)
+  })
+
+  it('改绑引用时保留共享外键的其他关系，并且绝不删除普通字段', () => {
+    const { document, model } = loadModel()
+    const first = primaryDraft(model)
+    first.referenceKind = 'column'
+    first.referenceId = '11'
+    writeRelationDraft(model, first)
+    let projected = projectDiagram(document)
+    const second = createRelationDraft(projected)
+    second.sourceTableId = '1'
+    second.targetTableId = '2'
+    second.referenceKind = 'column'
+    second.referenceId = '11'
+    writeRelationDraft(projected, second)
+
+    // 构造一个同时服务两条关系的共享外键，模拟 Java 中重复引用同一父列的情况。
+    projected = projectDiagram(document)
+    const child = projected.tables.find((table) => table.id === '2')!
+    const shared = child.columns.find((column) => column.relationIds.includes(first.id))!
+    const duplicate = child.columns.find((column) => column.relationIds.includes(second.id))!
+    const secondReference = createLeaf('relation', second.id)
+    secondReference.parent = shared.source
+    shared.source.children.push(secondReference)
+    duplicate.source.parent!.children.splice(duplicate.source.parent!.children.indexOf(duplicate.source), 1)
+
+    projected = projectDiagram(document)
+    const editing = toRelationDraft(projected.relations.find((relation) => relation.id === first.id)!)
+    editing.referenceKind = 'primaryKey'
+    editing.referenceId = ''
+    writeRelationDraft(projected, editing)
+
+    projected = projectDiagram(document)
+    const nextChild = projected.tables.find((table) => table.id === '2')!
+    const retained = nextChild.columns.find((column) => column.id === shared.id)!
+    expect(retained.relationIds).toEqual([second.id])
+    expect(retained.referencedColumnIds).toEqual(['11'])
+    expect(nextChild.columns.some((column) => column.id === '30')).toBe(true)
+    expect(nextChild.columns.some((column) => column.relationIds.includes(first.id)
+      && column.referencedColumnIds.includes('10'))).toBe(true)
+  })
+
+  it('改绑子表时移动关系节点并只在新子表创建外键', () => {
+    const { document, model } = loadModel()
+    const draft = primaryDraft(model)
+    writeRelationDraft(model, draft)
+    const projected = projectDiagram(document)
+    const editing = toRelationDraft(projected.relations[0])
+    editing.targetTableId = '3'
+
+    writeRelationDraft(projected, editing)
+    const next = projectDiagram(document)
+    const oldChild = next.tables.find((table) => table.id === '2')!
+    const newChild = next.tables.find((table) => table.id === '3')!
+    expect(oldChild.columns.map((column) => column.id)).toEqual(['30'])
+    expect(newChild.columns.some((column) => column.relationIds.includes(draft.id)
+      && column.referencedColumnIds.includes('10'))).toBe(true)
+    expect(next.relations[0].source.parent?.parent).toBe(newChild.source)
+    expect(next.tables[0].columns.some((column) => column.id === '30')).toBe(false)
+  })
+})
