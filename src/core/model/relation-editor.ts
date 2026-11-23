@@ -41,6 +41,8 @@ export interface RelationDraft {
   targetTableId: string
   referenceKind: RelationReferenceKind
   referenceId: string
+  /** 与引用字段顺序一一对应的子表字段 id；空字符串表示新建外键字段 */
+  foreignKeyColumnIds: string[]
   parentCardinality: string
   childCardinality: string
   onDeleteAction: string
@@ -94,12 +96,32 @@ export function relationReferenceOptions(model: DiagramModel, tableId: string): 
   return options
 }
 
-/** 把已有关系投影复制为独立草稿 */
-export function toRelationDraft(relation: RelationModel): RelationDraft {
+/** 按引用字段顺序查找当前关系已经使用的子表外键字段 */
+function currentForeignKeyColumnIds(
+  model: DiagramModel,
+  relation: RelationModel,
+  references: ColumnModel[],
+): string[] {
+  const target = model.tables.find((table) => table.id === relation.targetTableId)
+  const existing = target?.columns.filter((column) =>
+    !column.columnGroupId && column.relationIds.includes(relation.id),
+  ) ?? []
+  const reused = new Set<string>()
+  return references.map((referenced) => {
+    const match = existing.find((column) =>
+      !reused.has(column.id) && column.referencedColumnIds.includes(referenced.id),
+    )
+    if (match) reused.add(match.id)
+    return match?.id ?? ''
+  })
+}
+
+/** 把已有关系投影复制为独立草稿，并保留每个引用字段当前绑定的外键 */
+export function toRelationDraft(model: DiagramModel, relation: RelationModel): RelationDraft {
   const referenceKind: RelationReferenceKind = relation.referenceForPk
     ? 'primaryKey'
     : relation.referencedComplexUniqueKeyId ? 'complexUniqueKey' : 'column'
-  return {
+  const draft: RelationDraft = {
     id: relation.id,
     name: relation.name,
     sourceTableId: relation.sourceTableId,
@@ -108,11 +130,15 @@ export function toRelationDraft(relation: RelationModel): RelationDraft {
     referenceId: referenceKind === 'complexUniqueKey'
       ? relation.referencedComplexUniqueKeyId
       : referenceKind === 'column' ? relation.referencedColumnId : '',
+    foreignKeyColumnIds: [],
     parentCardinality: relation.parentCardinality || '1',
     childCardinality: relation.childCardinality || '1..n',
     onDeleteAction: relation.onDeleteAction || 'RESTRICT',
     onUpdateAction: relation.onUpdateAction || 'RESTRICT',
   }
+  const source = model.tables.find((table) => table.id === relation.sourceTableId)
+  if (source) draft.foreignKeyColumnIds = currentForeignKeyColumnIds(model, relation, referencedColumns(source, draft))
+  return draft
 }
 
 /** 创建新增关系草稿，默认选择第一张有引用候选的父表 */
@@ -121,18 +147,22 @@ export function createRelationDraft(model: DiagramModel): RelationDraft {
     ?? model.tables[0]
   const target = model.tables.find((table) => table.id !== source?.id) ?? source
   const reference = source ? relationReferenceOptions(model, source.id)[0] : undefined
-  return {
+  const draft: RelationDraft = {
     id: '',
     name: '',
     sourceTableId: source?.id ?? '',
     targetTableId: target?.id ?? '',
     referenceKind: reference?.kind ?? 'primaryKey',
     referenceId: reference?.id ?? '',
+    foreignKeyColumnIds: [],
     parentCardinality: '1',
     childCardinality: '1..n',
     onDeleteAction: 'RESTRICT',
     onUpdateAction: 'RESTRICT',
   }
+  // 新增关系默认全部为每个引用字段新建外键，与 ERMaster 新建关系一致。
+  if (source) draft.foreignKeyColumnIds = referencedColumns(source, draft).map(() => '')
+  return draft
 }
 
 /** 按草稿引用方式解析父表字段，组合键保持其字段顺序 */
@@ -152,6 +182,42 @@ function referencedColumns(table: TableModel, draft: RelationDraft): ColumnModel
   const column = table.columns.find((item) => item.id === draft.referenceId && !item.columnGroupId)
   if (!column) throw new Error(`引用字段不存在：${draft.referenceId}`)
   return [column]
+}
+
+/** 沿外键引用链找到根字段，候选规则与 ERMaster getRootReferencedColumn 一致 */
+function rootReferencedColumnId(model: DiagramModel, column: ColumnModel): string {
+  const columns = model.tables.flatMap((table) => table.columns)
+  const seen = new Set<string>([column.id])
+  let current = column
+  while (current.referencedColumnIds[0]) {
+    const referenced = columns.find((item) => item.id === current.referencedColumnIds[0])
+    if (!referenced || seen.has(referenced.id)) break
+    seen.add(referenced.id)
+    current = referenced
+  }
+  return current.id
+}
+
+/**
+ * 返回可映射到指定引用字段的子表字段。
+ * 普通字段均可选择；已有外键必须与引用字段具有相同根引用，复刻
+ * RelationByExistingColumnsDialog 的 candidateForeignKeyColumns / referencedMap 规则。
+ */
+export function relationForeignKeyColumns(
+  model: DiagramModel,
+  targetTableId: string,
+  referencedColumnId: string,
+): ColumnModel[] {
+  const target = model.tables.find((table) => table.id === targetTableId)
+  const referenced = model.tables.flatMap((table) => table.columns)
+    .find((column) => column.id === referencedColumnId)
+  if (!target || !referenced) return []
+  const rootId = rootReferencedColumnId(model, referenced)
+  return target.columns.filter((column) => {
+    if (column.columnGroupId) return false
+    if (!column.foreignKey) return true
+    return rootReferencedColumnId(model, column) === rootId
+  })
 }
 
 /** 回写关系自身的全部已知属性，保留折点、颜色和未知 XML 节点 */
@@ -299,33 +365,85 @@ function moveRelation(relation: RelationModel, target: TableModel): void {
   newConnections.children.push(element)
 }
 
-/** 重绑外键：同目标表中按 referenced_column 复用，其余外键只解除当前关系 */
+/** 在字段上追加一组引用；同名字段已存在时保持引用链的顺序追加 */
+function appendReference(element: XmlElement, name: 'referenced_column' | 'relation', value: string): void {
+  const siblings = childrenOf(element, name)
+  if (siblings.length === 0) {
+    writeElementField(element, name, value)
+    return
+  }
+  const leaf = createLeaf(name, value)
+  leaf.parent = element
+  const last = siblings[siblings.length - 1]
+  element.children.splice(element.children.indexOf(last) + 1, 0, leaf)
+  element.text = null
+}
+
+/** 把子表已有字段绑定为当前关系的外键，保留其他关系引用及字段自身名称 */
+function attachForeignKey(
+  column: ColumnModel,
+  referenced: ColumnModel,
+  relationId: string,
+  notNull: boolean,
+): void {
+  const element = column.source
+  const wasNormalColumn = column.referencedColumnIds.length === 0 && column.relationIds.length === 0
+  if (column.relationIds.includes(relationId)) detachRelation(column, relationId, true)
+
+  // ERMaster addReference 会把普通字段原名称保存为外键覆盖名，再解除词典绑定。
+  if (wasNormalColumn) {
+    writeElementField(element, 'physical_name', column.physicalName === referenced.physicalName ? '' : column.physicalName)
+    writeElementField(element, 'logical_name', column.logicalName === referenced.logicalName ? '' : column.logicalName)
+    writeElementField(element, 'description', column.description === referenced.description ? '' : column.description)
+  }
+  const wordId = child(element, 'word_id')
+  if (wordId) element.children.splice(element.children.indexOf(wordId), 1)
+  appendReference(element, 'referenced_column', referenced.id)
+  appendReference(element, 'relation', relationId)
+  writeElementField(element, 'foreign_key', true)
+  writeElementField(element, 'not_null', notNull)
+}
+
+/**
+ * 按草稿显式指定的子表字段重绑外键；空 id 新建字段。
+ * 未被继续使用的旧外键解除当前关系，共享字段的其他关系保持不变。
+ */
 function rebindForeignKeys(
   model: DiagramModel,
   relation: RelationModel,
   oldTarget: TableModel,
   newTarget: TableModel,
   references: ColumnModel[],
+  foreignKeyColumnIds: string[],
   notNull: boolean,
 ): void {
+  const selected = new Set<string>()
+  const assignments = references.map((referenced, index) => {
+    const columnId = foreignKeyColumnIds[index] ?? ''
+    if (!columnId) return { referenced, column: undefined }
+    if (selected.has(columnId)) throw new Error('每个引用字段必须选择不同的外键字段')
+    selected.add(columnId)
+    const column = newTarget.columns.find((item) => item.id === columnId && !item.columnGroupId)
+    if (!column) throw new Error(`子表外键字段不存在：${columnId}`)
+    return { referenced, column }
+  })
+
   const existing = oldTarget.columns.filter((column) =>
     !column.columnGroupId && column.relationIds.includes(relation.id),
   )
-  const reused = new Set<string>()
-  const missing: ColumnModel[] = []
-
-  for (const referenced of references) {
-    const match = oldTarget.id === newTarget.id
-      ? existing.find((column) => !reused.has(column.id) && column.referencedColumnIds.includes(referenced.id))
-      : undefined
-    if (match) reused.add(match.id)
-    else missing.push(referenced)
-  }
-
   for (const column of existing) {
-    if (!reused.has(column.id)) detachRelation(column, relation.id)
+    if (!selected.has(column.id)) detachRelation(column, relation.id)
   }
-  for (const referenced of missing) createForeignKeyColumn(model, newTarget, referenced, relation.id, notNull)
+
+  for (const { referenced, column } of assignments) {
+    if (!column) {
+      createForeignKeyColumn(model, newTarget, referenced, relation.id, notNull)
+      continue
+    }
+    const relationIndex = column.relationIds.indexOf(relation.id)
+    if (relationIndex >= 0 && column.referencedColumnIds[relationIndex] === referenced.id) continue
+    attachForeignKey(column, referenced, relation.id, notNull)
+  }
 }
 
 /**
@@ -358,17 +476,34 @@ export function writeRelationDraft(model: DiagramModel, draft: RelationDraft): b
   const relation = draft.id ? model.relations.find((item) => item.id === draft.id) : undefined
   if (draft.id && !relation) throw new Error(`关系不存在：${draft.id}`)
   if (!relation) {
+    const selected = new Set<string>()
+    for (const columnId of draft.foreignKeyColumnIds) {
+      if (!columnId) continue
+      if (selected.has(columnId)) throw new Error('每个引用字段必须选择不同的外键字段')
+      selected.add(columnId)
+    }
     const element = createRelationElement(model, target, draft)
     writeSimpleFields(element, draft)
-    for (const referenced of references) createForeignKeyColumn(model, target, referenced, draft.id, draft.parentCardinality === '1')
+    for (const [index, referenced] of references.entries()) {
+      const columnId = draft.foreignKeyColumnIds[index] ?? ''
+      if (!columnId) {
+        createForeignKeyColumn(model, target, referenced, draft.id, draft.parentCardinality === '1')
+        continue
+      }
+      const column = target.columns.find((item) => item.id === columnId && !item.columnGroupId)
+      if (!column) throw new Error(`子表外键字段不存在：${columnId}`)
+      attachForeignKey(column, referenced, draft.id, draft.parentCardinality === '1')
+    }
     return true
   }
 
-  const current = toRelationDraft(relation)
+  const current = toRelationDraft(model, relation)
   const structureChanged = current.sourceTableId !== draft.sourceTableId
     || current.targetTableId !== draft.targetTableId
     || current.referenceKind !== draft.referenceKind
     || current.referenceId !== draft.referenceId
+    || current.foreignKeyColumnIds.length !== draft.foreignKeyColumnIds.length
+    || current.foreignKeyColumnIds.some((id, index) => id !== draft.foreignKeyColumnIds[index])
   if (!structureChanged) {
     const fieldsChanged = writeSimpleFields(relation.source, draft)
     // 父表基数变化时同步已存在外键的必填，与 ERMaster 行为一致
@@ -380,7 +515,15 @@ export function writeRelationDraft(model: DiagramModel, draft: RelationDraft): b
   if (!oldTarget) throw new Error(`原子表不存在：${relation.targetTableId}`)
   writeSimpleFields(relation.source, draft)
   moveRelation(relation, target)
-  rebindForeignKeys(model, relation, oldTarget, target, references, draft.parentCardinality === '1')
+  rebindForeignKeys(
+    model,
+    relation,
+    oldTarget,
+    target,
+    references,
+    draft.foreignKeyColumnIds,
+    draft.parentCardinality === '1',
+  )
   syncForeignKeyNotNull(target, relation.id, draft.parentCardinality)
   return true
 }

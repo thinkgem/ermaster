@@ -257,7 +257,13 @@ function handleDeleteKey(event: KeyboardEvent): void {
   const sel = store.selection
   if (sel.kind !== 'relation') return
   event.preventDefault()
-  pendingDeleteRelationId.value = sel.id
+  requestDeleteRelation(sel.id)
+}
+
+/** 从画布快捷键或关系编辑弹窗发起删除，统一复用外键处理确认框 */
+function requestDeleteRelation(relationId: string): void {
+  activeDialog.value = null
+  pendingDeleteRelationId.value = relationId
 }
 
 /** 确认删除关系：removeColumns 决定是否同时删除外键字段，否则保留字段 */
@@ -623,6 +629,7 @@ function saveNote(draft: NoteDraft): void {
       :relation="editingRelation"
       @close="activeDialog = null"
       @save="saveRelation"
+      @delete="requestDeleteRelation(activeDialog.relationId)"
     />
 
     <ColumnDialog

@@ -107,7 +107,7 @@ describe('关系编辑', () => {
     const relation = projected.relations[0]
     const foreignElement = projected.tables.find((table) => table.id === '2')!
       .columns.find((column) => column.relationIds.includes(draft.id))!.source
-    const editing = toRelationDraft(relation)
+    const editing = toRelationDraft(projected, relation)
     editing.name = 'renamed'
     editing.childCardinality = '0..1'
     editing.onDeleteAction = 'CASCADE'
@@ -132,7 +132,7 @@ describe('关系编辑', () => {
     const originalCodeKey = projected.tables.find((table) => table.id === '2')!
       .columns.find((column) => column.referencedColumnIds.includes('11'))!
 
-    const editing = toRelationDraft(projected.relations[0])
+    const editing = toRelationDraft(projected, projected.relations[0])
     editing.referenceKind = 'complexUniqueKey'
     editing.referenceId = '20'
     writeRelationDraft(projected, editing)
@@ -174,9 +174,10 @@ describe('关系编辑', () => {
     duplicate.source.parent!.children.splice(duplicate.source.parent!.children.indexOf(duplicate.source), 1)
 
     projected = projectDiagram(document)
-    const editing = toRelationDraft(projected.relations.find((relation) => relation.id === first.id)!)
+    const editing = toRelationDraft(projected, projected.relations.find((relation) => relation.id === first.id)!)
     editing.referenceKind = 'primaryKey'
     editing.referenceId = ''
+    editing.foreignKeyColumnIds = ['']
     writeRelationDraft(projected, editing)
 
     projected = projectDiagram(document)
@@ -194,8 +195,9 @@ describe('关系编辑', () => {
     const draft = primaryDraft(model)
     writeRelationDraft(model, draft)
     const projected = projectDiagram(document)
-    const editing = toRelationDraft(projected.relations[0])
+    const editing = toRelationDraft(projected, projected.relations[0])
     editing.targetTableId = '3'
+    editing.foreignKeyColumnIds = ['']
 
     writeRelationDraft(projected, editing)
     const next = projectDiagram(document)
@@ -206,6 +208,62 @@ describe('关系编辑', () => {
       && column.referencedColumnIds.includes('10'))).toBe(true)
     expect(next.relations[0].source.parent?.parent).toBe(newChild.source)
     expect(next.tables[0].columns.some((column) => column.id === '30')).toBe(false)
+  })
+})
+
+describe('选择已有外键字段', () => {
+  it('新增关系可复用子表普通字段，不再创建重复外键', () => {
+    const { document, model } = loadModel()
+    const draft = primaryDraft(model)
+    draft.foreignKeyColumnIds = ['30']
+
+    expect(writeRelationDraft(model, draft)).toBe(true)
+    const projected = projectDiagram(document)
+    const child = projected.tables.find((table) => table.id === '2')!
+    expect(child.columns).toHaveLength(1)
+    expect(child.columns[0]).toMatchObject({
+      id: '30', physicalName: 'keep_me', logicalName: '普通字段',
+      referencedColumnIds: ['10'], relationIds: [draft.id],
+      foreignKey: true, notNull: true, wordId: '',
+    })
+  })
+
+  it('已有外键可服务多条关系，删除其中一条仍保留其他引用', () => {
+    const { document, model } = loadModel()
+    const first = primaryDraft(model)
+    writeRelationDraft(model, first)
+    let projected = projectDiagram(document)
+    const foreignKeyId = projected.tables.find((table) => table.id === '2')!
+      .columns.find((column) => column.relationIds.includes(first.id))!.id
+
+    const second = createRelationDraft(projected)
+    second.sourceTableId = '1'
+    second.targetTableId = '2'
+    second.referenceKind = 'primaryKey'
+    second.referenceId = ''
+    second.foreignKeyColumnIds = [foreignKeyId]
+    writeRelationDraft(projected, second)
+
+    projected = projectDiagram(document)
+    const shared = projected.tables.find((table) => table.id === '2')!
+      .columns.find((column) => column.id === foreignKeyId)!
+    expect(shared.relationIds).toEqual([first.id, second.id])
+    expect(shared.referencedColumnIds).toEqual(['10', '10'])
+
+    expect(deleteRelation(projected, second.id, true)).toBe(true)
+    const retained = projectDiagram(document).tables.find((table) => table.id === '2')!
+      .columns.find((column) => column.id === foreignKeyId)!
+    expect(retained.relationIds).toEqual([first.id])
+    expect(retained.referencedColumnIds).toEqual(['10'])
+  })
+
+  it('组合键的每个引用字段必须选择不同的子表字段', () => {
+    const { model } = loadModel()
+    const draft = primaryDraft(model)
+    draft.referenceKind = 'complexUniqueKey'
+    draft.referenceId = '20'
+    draft.foreignKeyColumnIds = ['30', '30']
+    expect(() => writeRelationDraft(model, draft)).toThrow('每个引用字段必须选择不同的外键字段')
   })
 })
 
@@ -221,7 +279,7 @@ describe('父表基数与外键必填', () => {
     expect(notNullOf()).toBe(true)
     // 仅修改父表基数为 0..1，外键应同步变为可空
     const projected = projectDiagram(document)
-    const edit = toRelationDraft(projected.relations.find((r) => r.id === draft.id)!)
+    const edit = toRelationDraft(projected, projected.relations.find((r) => r.id === draft.id)!)
     edit.parentCardinality = '0..1'
     writeRelationDraft(projected, edit)
     expect(notNullOf()).toBe(false)
