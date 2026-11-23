@@ -238,11 +238,12 @@ function createForeignKeyColumn(
   container.children.push(column)
 }
 
-/** 从共享外键移除当前关系；仅删除完全由当前关系独占的外键字段 */
-function detachRelation(column: ColumnModel, relationId: string): void {
+/** 从共享外键移除当前关系；仅删除完全由当前关系独占的外键字段。
+ * keepColumn=true 时保留字段本身，仅解除其与当前关系的关联（字段转为普通字段）。 */
+function detachRelation(column: ColumnModel, relationId: string, keepColumn = false): void {
   const element = column.source
   const parent = element.parent
-  if (column.relationIds.length <= 1) {
+  if (column.relationIds.length <= 1 && !keepColumn) {
     const index = parent?.children.indexOf(element) ?? -1
     if (parent && index >= 0) parent.children.splice(index, 1)
     return
@@ -259,6 +260,30 @@ function detachRelation(column: ColumnModel, relationId: string): void {
     const referencedElement = childrenOf(element, 'referenced_column')[relationIndex]
     if (referencedElement) element.children.splice(element.children.indexOf(referencedElement), 1)
   }
+
+  // 保留字段且不再属于任何关系：清除外键标记，转为普通字段
+  if (keepColumn && column.relationIds.length <= 1) writeElementField(element, 'foreign_key', false)
+}
+
+/**
+ * 删除关系节点，并按需处理子表外键字段。
+ * removeColumns=true：独占外键字段一并删除（被多个关系共享的字段仅解除当前关系引用）；
+ * removeColumns=false：保留字段，仅解除其与当前关系的关联（字段转为普通字段）。
+ * store.commit 在写入异常时恢复完整 XML 快照。
+ */
+export function deleteRelation(model: DiagramModel, relationId: string, removeColumns: boolean): boolean {
+  const relation = model.relations.find((item) => item.id === relationId)
+  if (!relation) return false
+  const target = model.tables.find((table) => table.id === relation.targetTableId)
+  if (target) {
+    const foreignKeys = target.columns.filter((column) => !column.columnGroupId && column.relationIds.includes(relationId))
+    for (const column of foreignKeys) detachRelation(column, relationId, !removeColumns)
+  }
+  const element = relation.source
+  const parent = element.parent
+  const index = parent?.children.indexOf(element) ?? -1
+  if (parent && index >= 0) parent.children.splice(index, 1)
+  return true
 }
 
 /** 将关系节点移到新的子表 connections；同表改绑不改变节点位置 */

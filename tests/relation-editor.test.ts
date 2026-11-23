@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createRelationDraft,
+  deleteRelation,
   toRelationDraft,
   writeRelationDraft,
 } from '../src/core/model/relation-editor'
@@ -205,5 +206,41 @@ describe('关系编辑', () => {
       && column.referencedColumnIds.includes('10'))).toBe(true)
     expect(next.relations[0].source.parent?.parent).toBe(newChild.source)
     expect(next.tables[0].columns.some((column) => column.id === '30')).toBe(false)
+  })
+})
+
+describe('删除关系', () => {
+  it('删除外键字段：独占外键随关系一起删除', () => {
+    const { document, model } = loadModel()
+    const draft = primaryDraft(model)
+    writeRelationDraft(model, draft)
+    const projected = projectDiagram(document)
+    const child = projected.tables.find((table) => table.id === '2')!
+    expect(child.columns.some((column) => column.relationIds.includes(draft.id))).toBe(true)
+
+    expect(deleteRelation(projected, draft.id, true)).toBe(true)
+    const next = projectDiagram(document)
+    expect(next.relations).toHaveLength(0)
+    const nextChild = next.tables.find((table) => table.id === '2')!
+    expect(nextChild.columns.some((column) => column.relationIds.includes(draft.id))).toBe(false)
+    // 独占外键字段被删除，只剩原有的普通字段 keep_me
+    expect(nextChild.columns.map((column) => column.id)).toEqual(['30'])
+  })
+
+  it('保留外键字段：仅删除关系，字段保留并转为普通字段', () => {
+    const { document, model } = loadModel()
+    const draft = primaryDraft(model)
+    writeRelationDraft(model, draft)
+    const projected = projectDiagram(document)
+    const before = projected.tables.find((table) => table.id === '2')!.columns.length
+
+    expect(deleteRelation(projected, draft.id, false)).toBe(true)
+    const next = projectDiagram(document)
+    expect(next.relations).toHaveLength(0)
+    const nextChild = next.tables.find((table) => table.id === '2')!
+    // 字段数量不变（外键字段保留），但都不再关联任何关系、不再是外键
+    expect(nextChild.columns.length).toBe(before)
+    expect(nextChild.columns.every((column) => column.relationIds.length === 0)).toBe(true)
+    expect(nextChild.columns.every((column) => !column.foreignKey)).toBe(true)
   })
 })

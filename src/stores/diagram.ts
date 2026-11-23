@@ -41,6 +41,7 @@ import {
 } from '../core/model/editor'
 import {
   writeRelationDraft,
+  deleteRelation as applyDeleteRelation,
   type RelationDraft,
 } from '../core/model/relation-editor'
 import { assignRelationOffsets } from '../core/model/relation-layout'
@@ -451,6 +452,18 @@ export const useDiagramStore = defineStore('diagram', () => {
     })
   }
 
+  /** 删除关系；removeColumns 为 true 时同时删除独占外键字段，否则保留字段转为普通字段 */
+  function deleteRelation(relationId: string, removeColumns: boolean): boolean {
+    return commit(zh.value ? '删除关系' : 'Delete relation', () => {
+      const changed = applyDeleteRelation(model.value!, relationId, removeColumns)
+      const sel = selection.value
+      if (changed && sel.kind === 'relation' && sel.id === relationId) {
+        selection.value = { kind: 'diagram' }
+      }
+      return changed
+    })
+  }
+
   /** 为画布上的关系线重新分配连接点百分比（散开多条线，避免交叉） */
   function assignRelationOffsetsAction(): boolean {
     if (!document.value || !model.value) return false
@@ -768,6 +781,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     saveColumnGroup,
     reorderTableEntries,
     saveRelation,
+    deleteRelation,
     assignRelationOffsetsAction,
     createSettingsDraft,
     saveSettings,

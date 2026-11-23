@@ -216,7 +216,13 @@ onUnmounted(() => {
 /** Cmd/Ctrl+A 全选节点；C/V 复制粘贴；Z/Y/D 撤销重做复制；
  * 输入框内拦截 A/C/V/Z/Y 防止浏览器原生行为冲突 */
 function handleHistoryShortcut(event: KeyboardEvent): void {
-  if (!store.model || (!event.metaKey && !event.ctrlKey) || event.altKey) return
+  if (!store.model) return
+  // Delete/Backspace 删除选中的关系线（无需 Cmd/Ctrl）
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    handleDeleteKey(event)
+    return
+  }
+  if ((!event.metaKey && !event.ctrlKey) || event.altKey) return
   const key = event.key.toLowerCase()
   // 输入框/下拉里只拦截 Z/Y/D（防止浏览器打开书签/另存为），A/C/V 放行给原生
   const tag = (event.target as HTMLElement)?.tagName
@@ -238,6 +244,27 @@ function handleHistoryShortcut(event: KeyboardEvent): void {
   else if (key === 'y' || (key === 'z' && event.shiftKey)) store.redo()
   else if (key === 'z') store.undo()
   else if (key === 'd') store.duplicateNode()
+}
+
+/** 待确认删除的关系 id；非空时显示"是否同时删除外键字段"确认框 */
+const pendingDeleteRelationId = shallowRef<string | null>(null)
+
+/** Delete/Backspace 删除选中的关系线；输入框或有弹窗时不拦截 */
+function handleDeleteKey(event: KeyboardEvent): void {
+  const tag = (event.target as HTMLElement)?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+  if (activeDialog.value || pendingDeleteRelationId.value) return
+  const sel = store.selection
+  if (sel.kind !== 'relation') return
+  event.preventDefault()
+  pendingDeleteRelationId.value = sel.id
+}
+
+/** 确认删除关系：removeColumns 决定是否同时删除外键字段，否则保留字段 */
+function confirmDeleteRelation(removeColumns: boolean): void {
+  const id = pendingDeleteRelationId.value
+  pendingDeleteRelationId.value = null
+  if (id) store.deleteRelation(id, removeColumns)
 }
 
 /** 打开文件：宿主 fileTransfer 或浏览器降级，由 store 统一处理 */
@@ -624,6 +651,25 @@ function saveNote(draft: NoteDraft): void {
       @close="activeDialog = null"
       @save="saveNote"
     />
+
+    <!-- 删除关系确认：两个选项都删除关系，区别在是否同时删除外键字段；关闭则中止 -->
+    <AppDialog
+      v-if="pendingDeleteRelationId"
+      :title="store.zh ? '删除关系' : 'Delete relation'"
+      width="440px"
+      @close="pendingDeleteRelationId = null"
+    >
+      <p>{{ store.zh ? '确定删除这条关系线条吗？是否同时删除其外键字段？' : 'Delete this relation? Also delete its foreign key columns?' }}</p>
+      <p class="muted">
+        {{ store.zh
+          ? '「删除外键字段」会一并移除该关系独占的外键字段（被其他关系共享的字段仅解除关联）；「保留外键字段」仅删除关系，字段保留并转为普通字段。'
+          : '"Delete FK columns" removes foreign key columns owned solely by this relation (shared columns are only unlinked); "Keep FK columns" deletes only the relation and keeps columns as normal fields.' }}
+      </p>
+      <template #footer>
+        <button class="button" type="button" @click="confirmDeleteRelation(false)">{{ store.zh ? '保留外键字段' : 'Keep FK columns' }}</button>
+        <button class="button button--primary" type="button" @click="confirmDeleteRelation(true)">{{ store.zh ? '删除外键字段' : 'Delete FK columns' }}</button>
+      </template>
+    </AppDialog>
   </div>
 </template>
 
