@@ -137,7 +137,7 @@ function requestClose(): void {
   gap: 4px;
 }
 
-/* 标题栏删除图标：默认弱化，悬浮才显示危险色，避免误触 */
+/* 标题栏删除图标：默认即红色，保证破坏性操作足够醒目 */
 .app-dialog__danger {
   display: inline-flex;
   align-items: center;
@@ -147,12 +147,12 @@ function requestClose(): void {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--muted);
+  color: var(--danger, #d14343);
   cursor: pointer;
 }
 
 .app-dialog__danger:hover {
-  background: var(--hover);
+  background: var(--danger-bg);
   color: var(--danger, #d14343);
 }
 
