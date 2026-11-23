@@ -410,6 +410,11 @@ function endDrag(): void {
   background: color-mix(in srgb, var(--panel) 72%, var(--bg));
 }
 
+/* 两个 group 相邻时，后面那个的上边框去掉，避免 1px + 1px 叠加变粗 */
+.diagram-node__block--group + .diagram-node__block--group {
+  border-top-color: transparent;
+}
+
 /* 拖拽插入提示：只在上面显示蓝色横线 */
 .diagram-node__block--over {
   border-top: 2px solid var(--accent) !important;
