@@ -168,7 +168,10 @@ function save(): void {
   <AppDialog
     :title="relation ? (store.zh ? '编辑关系' : 'Edit relation') : (store.zh ? '新增关系' : 'New relation')"
     width="760px"
+    :deletable="Boolean(relation)"
+    :delete-title="store.zh ? '删除关系' : 'Delete relation'"
     @close="emit('close')"
+    @delete="emit('delete')"
   >
     <div class="relation-dialog__form">
       <label class="relation-dialog__field relation-dialog__field--wide">
@@ -222,8 +225,6 @@ function save(): void {
     <p v-if="validationError || store.error" class="relation-dialog__error">{{ validationError || store.error }}</p>
 
     <template #footer>
-      <button v-if="relation" class="button relation-dialog__delete" type="button" @click="emit('delete')">{{ store.zh ? '删除' : 'Delete' }}</button>
-      <span class="relation-dialog__footer-spacer"></span>
       <button class="button" type="button" @click="emit('close')">{{ store.zh ? '取消' : 'Cancel' }}</button>
       <button class="button button--primary" type="button" @click="save">{{ store.zh ? '确定' : 'OK' }}</button>
     </template>
@@ -271,14 +272,6 @@ function save(): void {
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.relation-dialog__delete {
-  color: var(--danger);
-}
-
-.relation-dialog__footer-spacer {
-  flex: 1;
 }
 
 .relation-dialog__error {

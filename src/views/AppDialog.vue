@@ -12,13 +12,19 @@ const props = withDefaults(defineProps<{
   title: string
   width?: string
   closeDisabled?: boolean
+  /** 是否在标题栏显示删除图标：破坏性操作远离页脚主按钮，降低误触 */
+  deletable?: boolean
+  deleteTitle?: string
 }>(), {
   width: '720px',
   closeDisabled: false,
+  deletable: false,
+  deleteTitle: '删除',
 })
 
 const emit = defineEmits<{
   close: []
+  delete: []
 }>()
 
 defineSlots<{
@@ -50,7 +56,19 @@ function requestClose(): void {
     >
       <header class="app-dialog__header">
         <h2 class="app-dialog__title">{{ title }}</h2>
-        <button class="app-dialog__close" type="button" :disabled="closeDisabled" aria-label="关闭" @click="requestClose">×</button>
+        <div class="app-dialog__header-actions">
+          <button
+            v-if="deletable"
+            class="app-dialog__danger"
+            type="button"
+            :title="deleteTitle"
+            :aria-label="deleteTitle"
+            @click="emit('delete')"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+          <button class="app-dialog__close" type="button" :disabled="closeDisabled" aria-label="关闭" @click="requestClose">×</button>
+        </div>
       </header>
       <div class="app-dialog__body"><slot /></div>
       <footer v-if="$slots.footer" class="app-dialog__footer"><slot name="footer" /></footer>
@@ -98,6 +116,37 @@ function requestClose(): void {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
+}
+
+.app-dialog__header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 标题栏删除图标：默认弱化，悬浮才显示危险色，避免误触 */
+.app-dialog__danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.app-dialog__danger:hover {
+  background: var(--hover);
+  color: var(--danger, #d14343);
+}
+
+.app-dialog__danger svg {
+  width: 16px;
+  height: 16px;
 }
 
 .app-dialog__close {

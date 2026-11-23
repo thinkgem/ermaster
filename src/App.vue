@@ -624,17 +624,13 @@ function saveNote(draft: NoteDraft): void {
       v-if="activeDialog?.kind === 'details'"
       :title="store.zh ? '对象详情' : 'Object details'"
       width="1080px"
+      :deletable="Boolean(deletableDetailSelection)"
+      :delete-title="store.zh ? '删除对象' : 'Delete object'"
       @close="activeDialog = null"
+      @delete="deletableDetailSelection && requestDeleteNode(deletableDetailSelection.kind, deletableDetailSelection.id)"
     >
       <DetailPanel />
       <template #footer>
-        <button
-          v-if="deletableDetailSelection"
-          class="button app__delete"
-          type="button"
-          @click="requestDeleteNode(deletableDetailSelection.kind, deletableDetailSelection.id)"
-        >{{ store.zh ? '删除' : 'Delete' }}</button>
-        <span class="app__footer-spacer"></span>
         <button class="button" type="button" @click="activeDialog = null">{{ store.zh ? '关闭' : 'Close' }}</button>
       </template>
     </AppDialog>
@@ -875,14 +871,6 @@ function saveNote(draft: NoteDraft): void {
 .toolbar__host {
   font-size: 11px;
   padding: 0 4px;
-}
-
-.app__delete {
-  color: var(--danger);
-}
-
-.app__footer-spacer {
-  flex: 1;
 }
 
 .banner {

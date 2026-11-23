@@ -342,7 +342,10 @@ function save(): void {
   <AppDialog
     :title="`${store.zh ? '表编辑' : 'Edit table'}：${table.logicalName || table.physicalName}`"
     width="1080px"
+    deletable
+    :delete-title="store.zh ? '删除表' : 'Delete table'"
     @close="emit('close')"
+    @delete="emit('delete')"
   >
     <div class="table-dialog__tabs" role="tablist">
       <button
@@ -552,8 +555,6 @@ function save(): void {
     />
 
     <template #footer>
-      <button class="button table-dialog__delete" type="button" @click="emit('delete')">{{ store.zh ? '删除' : 'Delete' }}</button>
-      <span class="table-dialog__footer-spacer"></span>
       <button class="button" type="button" @click="emit('close')">{{ store.zh ? '取消' : 'Cancel' }}</button>
       <button class="button button--primary" type="button" @click="save">{{ store.zh ? '确定' : 'OK' }}</button>
     </template>
@@ -842,10 +843,6 @@ function save(): void {
 
 .table-dialog__delete {
   color: var(--danger);
-}
-
-.table-dialog__footer-spacer {
-  flex: 1;
 }
 
 .table-dialog__error {
