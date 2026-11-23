@@ -6,7 +6,7 @@
 
 <!-- 可输入过滤的单选框；选中值始终使用稳定的 option.value -->
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
+import { computed, onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 
 /** 下拉选项，keywords 可提供额外搜索文本 */
 export interface SearchableOption {
@@ -36,9 +36,12 @@ const emit = defineEmits<{
 
 const root = useTemplateRef<HTMLElement>('root')
 const input = useTemplateRef<HTMLInputElement>('input')
+const menu = useTemplateRef<HTMLElement>('menu')
 const open = shallowRef(false)
 const query = shallowRef('')
 const activeIndex = shallowRef(0)
+/** 菜单使用 fixed 定位渲染到 body，避免被对话框等滚动容器的 overflow 裁剪 */
+const menuStyle = shallowRef<Record<string, string>>({})
 
 /** 选中后暂时屏蔽 openList，防止 click 冒泡到 input 或浏览器 focus 把下拉再次打开 */
 let suppressOpenUntil = 0
@@ -51,6 +54,39 @@ const filteredOptions = computed(() => {
   return props.options.filter((option) =>
     `${option.label} ${option.value} ${option.keywords ?? ''}`.toLocaleLowerCase().includes(keyword),
   )
+})
+
+/** 根据输入框位置计算菜单坐标；下方空间不足时向上展开 */
+function updateMenuPosition(): void {
+  const control = root.value?.querySelector<HTMLElement>('.search-select__control')
+  if (!control) return
+  const rect = control.getBoundingClientRect()
+  const gap = 3
+  const margin = 8
+  const spaceBelow = window.innerHeight - rect.bottom - margin
+  const spaceAbove = rect.top - margin
+  const openUp = spaceBelow < Math.min(160, spaceAbove)
+  const available = Math.max(80, openUp ? spaceAbove : spaceBelow)
+  const style: Record<string, string> = {
+    left: `${rect.left}px`,
+    width: `${rect.width}px`,
+    maxHeight: `${Math.min(240, available)}px`,
+  }
+  if (openUp) style.bottom = `${window.innerHeight - rect.top + gap}px`
+  else style.top = `${rect.bottom + gap}px`
+  menuStyle.value = style
+}
+
+/** 展开状态变化时同步监听滚动与窗口尺寸，保证菜单始终跟随输入框 */
+watch(open, (value) => {
+  if (value) {
+    updateMenuPosition()
+    window.addEventListener('resize', updateMenuPosition)
+    window.addEventListener('scroll', updateMenuPosition, true)
+  } else {
+    window.removeEventListener('resize', updateMenuPosition)
+    window.removeEventListener('scroll', updateMenuPosition, true)
+  }
 })
 
 /** 打开列表并全选已有文本，便于直接输入新关键词；choose 后的短暂时间内屏蔽 */
@@ -107,16 +143,25 @@ function clear(): void {
   input.value?.focus()
 }
 
-/** 点击组件外部时收起，不改动已选值 */
+/** 点击组件或菜单外部时收起，不改动已选值 */
 function handleOutside(event: PointerEvent): void {
-  if (!root.value?.contains(event.target as globalThis.Node)) {
-    open.value = false
-    query.value = ''
-  }
+  const target = event.target as globalThis.Node
+  if (root.value?.contains(target) || menu.value?.contains(target)) return
+  open.value = false
+  query.value = ''
+}
+
+/** 移除展开期间注册的窗口监听，避免组件销毁后泄漏 */
+function removePositionListeners(): void {
+  window.removeEventListener('resize', updateMenuPosition)
+  window.removeEventListener('scroll', updateMenuPosition, true)
 }
 
 onMounted(() => document.addEventListener('pointerdown', handleOutside))
-onUnmounted(() => document.removeEventListener('pointerdown', handleOutside))
+onUnmounted(() => {
+  document.removeEventListener('pointerdown', handleOutside)
+  removePositionListeners()
+})
 </script>
 
 <template>
@@ -147,22 +192,24 @@ onUnmounted(() => document.removeEventListener('pointerdown', handleOutside))
         @click="clear"
       >×</button>
     </div>
-    <div v-if="open" class="search-select__menu" role="listbox">
-      <button
-        v-for="(option, index) in filteredOptions"
-        :key="option.value || '__empty__'"
-        class="search-select__option"
-        :class="{ 'search-select__option--active': index === activeIndex, 'search-select__option--selected': option.value === model }"
-        type="button"
-        role="option"
-        :aria-selected="option.value === model"
-        :disabled="option.disabled"
-        @mousedown.prevent
-        @mouseenter="activeIndex = index"
-        @click="choose(option.value)"
-      >{{ option.label }}</button>
-      <div v-if="filteredOptions.length === 0" class="search-select__empty">没有匹配项</div>
-    </div>
+    <Teleport to="body">
+      <div v-if="open" ref="menu" class="search-select__menu" :style="menuStyle" role="listbox">
+        <button
+          v-for="(option, index) in filteredOptions"
+          :key="option.value || '__empty__'"
+          class="search-select__option"
+          :class="{ 'search-select__option--active': index === activeIndex, 'search-select__option--selected': option.value === model }"
+          type="button"
+          role="option"
+          :aria-selected="option.value === model"
+          :disabled="option.disabled"
+          @mousedown.prevent
+          @mouseenter="activeIndex = index"
+          @click="choose(option.value)"
+        >{{ option.label }}</button>
+        <div v-if="filteredOptions.length === 0" class="search-select__empty">没有匹配项</div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -196,13 +243,11 @@ onUnmounted(() => document.removeEventListener('pointerdown', handleOutside))
   font-size: 17px;
 }
 
+/* 菜单渲染到 body 并使用 fixed 定位，避免被对话框等 overflow 容器裁剪 */
 .search-select__menu {
-  position: absolute;
-  z-index: 150;
-  top: calc(100% + 3px);
-  right: 0;
-  left: 0;
-  max-height: 240px;
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
   overflow: auto;
   padding: 3px;
   border: 1px solid var(--border);
