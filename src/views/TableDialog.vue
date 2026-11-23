@@ -450,7 +450,15 @@ function save(): void {
           </label>
           <label class="table-dialog__field table-dialog__field--wide"><span>{{ store.zh ? '描述' : 'Description' }}</span><input v-model="index.description" class="input" /></label>
           <div class="table-dialog__checks table-dialog__field--wide">
-            <label><input v-model="index.nonUnique" type="checkbox" /> {{ store.zh ? '非唯一 (NON UNIQUE)' : 'NON UNIQUE' }}</label>
+            <!-- 界面按“唯一”勾选，写回时取反到 non_unique；新建索引默认不勾选（非唯一） -->
+            <label>
+              <input
+                type="checkbox"
+                :checked="!index.nonUnique"
+                @change="index.nonUnique = !($event.target as HTMLInputElement).checked"
+              />
+              {{ store.zh ? '唯一 (UNIQUE)' : 'UNIQUE' }}
+            </label>
             <label><input v-model="index.fullText" type="checkbox" /> {{ store.zh ? '全文索引 (FULL TEXT)' : 'FULL TEXT' }}</label>
           </div>
         </div>
