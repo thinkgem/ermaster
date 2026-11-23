@@ -63,6 +63,8 @@ export interface ColumnModel {
   referencedColumnIds: string[]
   /** 产生该外键列的关系 id 列表 */
   relationIds: string[]
+  /** 引用此列的关系 id 列表，用于画布突出显示被引用键 */
+  referencedByRelationIds: string[]
   /** 自动增量的序列参数；普通列通常为空元素 */
   autoIncrementSetting: SequenceModel
   source: XmlElement
@@ -185,6 +187,8 @@ export interface RelationModel {
 
 /** 序列 */
 export interface SequenceModel {
+  /** 全局序列使用 XML id；列内自增设置没有独立 id 时为空 */
+  id: string
   name: string
   schema: string
   increment: string
@@ -212,6 +216,8 @@ export interface ColumnGroupModel {
 
 /** 整个图的只读投影 */
 export interface DiagramModel {
+  /** 根 XML 节点，供创建词典及设置等全局对象时使用 */
+  source: XmlElement
   database: string
   tables: TableModel[]
   views: ViewModel[]

@@ -1,0 +1,67 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { useDiagramStore } from '../src/stores/diagram'
+import { toSettingsDraft } from '../src/core/model/settings'
+
+/** 读取真实 Java ERMaster 样本 */
+function fixture(name: string): string {
+  return readFileSync(resolve(process.cwd(), 'fixtures', `${name}.erm`), 'utf-8')
+}
+
+describe('ERM 全局设置', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('草稿编辑不影响文档，保存只产生一条历史并可完整撤销', () => {
+    const original = fixture('core')
+    const store = useDiagramStore()
+    store.loadText('core.erm', original)
+    const draft = store.createSettingsDraft()
+    expect(draft.page.paperSize).toBe('A4 210 x 297 mm')
+    expect(draft.database).toBe('StandardSQL')
+
+    draft.page.directionHorizontal = false
+    draft.page.scale = '125'
+    draft.page.paperSize = 'B0 1000 x 1414 mm'
+    draft.page.topMargin = '45'
+    draft.page.leftMargin = '50'
+    draft.page.bottomMargin = '55'
+    draft.page.rightMargin = '60'
+    draft.database = 'MySQL'
+    draft.ddlTarget.createForeignKey = true
+    draft.ddlTarget.commentReplaceLineFeed = true
+    draft.ddlTarget.commentReplaceString = '<br>'
+    draft.excelUseLogicalName = false
+
+    // 模拟取消：只修改本地草稿，文档和保存基线均不变化
+    expect(store.document!.serialize()).toBe(original)
+    expect(store.dirty).toBe(false)
+
+    expect(store.saveSettings(draft)).toBe(true)
+    const edited = store.document!.serialize()
+    const saved = toSettingsDraft(store.document!)
+    expect(saved.page).toEqual(draft.page)
+    expect(saved.database).toBe('MySQL')
+    expect(saved.ddlTarget.createForeignKey).toBe(true)
+    expect(saved.ddlTarget.commentReplaceLineFeed).toBe(true)
+    expect(saved.ddlTarget.commentReplaceString).toBe('<br>')
+    expect(saved.excelUseLogicalName).toBe(false)
+    expect(store.model!.database).toBe('MySQL')
+    expect(store.canUndo).toBe(true)
+
+    store.undo()
+    expect(store.document!.serialize()).toBe(original)
+    expect(store.dirty).toBe(false)
+    store.redo()
+    expect(store.document!.serialize()).toBe(edited)
+  })
+
+  it('相同设置重复提交不会新增历史', () => {
+    const store = useDiagramStore()
+    store.loadText('core.erm', fixture('core'))
+    expect(store.saveSettings(store.createSettingsDraft())).toBe(false)
+    expect(store.canUndo).toBe(false)
+    expect(store.dirty).toBe(false)
+  })
+})

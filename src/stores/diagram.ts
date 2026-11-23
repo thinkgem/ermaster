@@ -14,12 +14,21 @@ import { generatePng } from '../core/export/png'
 import { generateSvg } from '../core/export/svg'
 import { projectDiagram } from '../core/model/projector'
 import {
+  writeColumnDraft,
   writeElementField,
   writeNodePositions,
+  writeTableDraft,
+  type ColumnDraft,
   type ElementFieldOptions,
   type NodePosition,
+  type TableDraft,
 } from '../core/model/editor'
 import type { DiagramModel } from '../core/model/types'
+import {
+  toSettingsDraft,
+  writeSettingsDraft,
+  type ErSettingsDraft,
+} from '../core/model/settings'
 import type { XmlElement } from '../core/xml/types'
 import { getHost, hostReady, isZhLocale } from '../bridge/host'
 import { onFilesDropped, pickTextFiles, saveBinaryFile, saveTextFile } from '../bridge/files'
@@ -27,21 +36,65 @@ import { onFilesDropped, pickTextFiles, saveBinaryFile, saveTextFile } from '../
 /** 支持的模型导出格式 */
 export type ExportFormat = 'ddl' | 'html' | 'xlsx' | 'svg' | 'png'
 
+/** 多数据库选择只在宿主 storage 或当前模块会话中保存，不使用 localStorage */
+const DDL_DATABASES_STORAGE_KEY = 'erm.export.ddlDatabases'
+let sessionDdlDatabases: string[] | null = null
+
+/** 清理持久化值并保持用户选择顺序 */
+function normalizeDdlDatabases(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null
+  return [...new Set(value.filter((item): item is string => typeof item === 'string' && item.length > 0))]
+}
+
 /** 当前选中的对象类型 */
-export type SelectionKind = 'diagram' | 'table' | 'view' | 'note' | 'relation' | 'sequence' | 'word' | 'columnGroup'
+export type SelectionKind = 'diagram' | 'table' | 'view' | 'note' | 'relation' | 'sequence' | 'word' | 'columnGroup' | 'column'
+export type ObjectSelectionKind = Exclude<SelectionKind, 'diagram' | 'column'>
+
+/** 统一的稳定 id 选中项描述；字段额外记录所属表和共享分组 */
+export type Selection =
+  | { kind: 'diagram' }
+  | { kind: ObjectSelectionKind; id: string }
+  | { kind: 'column'; ownerId: string; columnId: string; columnGroupId?: string }
 
 /** 一次完整文档命令的前后快照，恢复时重新解析，避免遗漏未建模字段 */
 interface HistoryEntry {
   label: string
   before: string
   after: string
+  beforeSelection: Selection
+  afterSelection: Selection
 }
 
-/** 统一的选中项描述 */
-export interface Selection {
-  kind: SelectionKind
-  /** 在对应集合中的下标 */
-  index: number
+/** 检查选中 id 在最新投影中是否仍存在 */
+function selectionExists(model: DiagramModel, selection: Selection): boolean {
+  if (selection.kind === 'diagram') return true
+  if (selection.kind === 'column') {
+    if (selection.columnGroupId) {
+      return model.columnGroups.some((group) => group.id === selection.columnGroupId
+        && group.columns.some((column) => column.id === selection.columnId))
+    }
+    return [...model.tables, ...model.views].some((owner) => owner.id === selection.ownerId
+      && owner.columns.some((column) => column.id === selection.columnId))
+  }
+  const collections: Record<ObjectSelectionKind, Array<{ id: string }>> = {
+    table: model.tables,
+    view: model.views,
+    note: model.notes,
+    relation: model.relations,
+    sequence: model.sequences,
+    word: model.words,
+    columnGroup: model.columnGroups,
+  }
+  return collections[selection.kind].some((item) => item.id === selection.id)
+}
+
+/** 重投影后恢复有效选择；字段被删除时尽量回退到所属表 */
+function normalizeSelection(model: DiagramModel | null, selection: Selection): Selection {
+  if (!model || selectionExists(model, selection)) return model ? selection : { kind: 'diagram' }
+  if (selection.kind === 'column' && model.tables.some((table) => table.id === selection.ownerId)) {
+    return { kind: 'table', id: selection.ownerId }
+  }
+  return { kind: 'diagram' }
 }
 
 /** 模型工作台 store */
@@ -52,7 +105,7 @@ export const useDiagramStore = defineStore('diagram', () => {
   const loading = ref(false)
   const error = ref('')
   const keyword = ref('')
-  const selection = ref<Selection>({ kind: 'diagram', index: 0 })
+  const selection = ref<Selection>({ kind: 'diagram' })
   const hostAvailable = ref(false)
   const status = ref('')
 
@@ -86,7 +139,7 @@ export const useDiagramStore = defineStore('diagram', () => {
       history.value = []
       historyIndex.value = -1
       fileName.value = name
-      selection.value = { kind: 'diagram', index: 0 }
+      selection.value = { kind: 'diagram' }
       status.value = ''
       getHost()?.setTitle?.(name)
     } catch (cause) {
@@ -102,9 +155,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
   }
 
-  /** 选择对象 */
-  function select(kind: SelectionKind, index: number): void {
-    selection.value = { kind, index }
+  /** 按稳定 id 选择对象 */
+  function select(target: Selection): void {
+    selection.value = normalizeSelection(model.value, target)
   }
 
   /**
@@ -114,18 +167,26 @@ export const useDiagramStore = defineStore('diagram', () => {
   function commit(label: string, change: () => boolean): boolean {
     if (!document.value || !model.value) return false
     const before = currentText.value || document.value.serialize()
+    const beforeSelection = selection.value
     try {
       if (!change()) return false
       const after = document.value.serialize()
       if (after === before) return false
+      model.value = projectDiagram(document.value)
+      selection.value = normalizeSelection(model.value, selection.value)
       const entries = history.value.slice(0, historyIndex.value + 1)
-      entries.push({ label, before, after })
+      entries.push({
+        label,
+        before,
+        after,
+        beforeSelection,
+        afterSelection: selection.value,
+      })
       // 限制大模型的快照内存占用；保存基线不受历史淘汰影响
       if (entries.length > 50) entries.shift()
       history.value = entries
       historyIndex.value = entries.length - 1
       currentText.value = after
-      model.value = projectDiagram(document.value)
       error.value = ''
       status.value = zh.value ? '有未保存的修改' : 'Unsaved changes'
       return true
@@ -148,6 +209,27 @@ export const useDiagramStore = defineStore('diagram', () => {
     return commit(name, () => writeElementField(element, name, value, options))
   }
 
+  /** 最外层表对话框一次提交完整草稿 */
+  function saveTable(tableId: string, draft: TableDraft): boolean {
+    return commit(zh.value ? '编辑表' : 'Edit table', () => writeTableDraft(model.value!, tableId, draft))
+  }
+
+  /** 画布直接编辑已有字段时一次提交字段及词典修改 */
+  function saveColumn(ownerId: string, draft: ColumnDraft): boolean {
+    return commit(zh.value ? '编辑字段' : 'Edit column', () => writeColumnDraft(model.value!, ownerId, draft))
+  }
+
+  /** 为设置弹窗创建独立草稿 */
+  function createSettingsDraft(): ErSettingsDraft {
+    if (!document.value) throw new Error('尚未打开 ERM 模型')
+    return toSettingsDraft(document.value)
+  }
+
+  /** 设置弹窗最外层一次提交，撤销一次即可恢复全部设置 */
+  function saveSettings(draft: ErSettingsDraft): boolean {
+    return commit(zh.value ? 'ERM 设置' : 'ERM settings', () => writeSettingsDraft(model.value!, draft))
+  }
+
   /** 批量移动画布节点；拖动结束只产生一条撤销记录 */
   function moveNodes(positions: NodePosition[]): void {
     if (!model.value) return
@@ -155,17 +237,18 @@ export const useDiagramStore = defineStore('diagram', () => {
   }
 
   /** 用历史快照替换整份文档，并重新建立领域投影 */
-  function restoreSnapshot(text: string): void {
+  function restoreSnapshot(text: string, target: Selection): void {
     document.value = ErmDocument.parse(text)
     model.value = projectDiagram(document.value)
     currentText.value = text
+    selection.value = normalizeSelection(model.value, target)
   }
 
   /** 撤销上一命令 */
   function undo(): void {
     if (!canUndo.value) return
     const entry = history.value[historyIndex.value]
-    restoreSnapshot(entry.before)
+    restoreSnapshot(entry.before, entry.beforeSelection)
     historyIndex.value -= 1
     status.value = zh.value ? `已撤销：${entry.label}` : `Undid: ${entry.label}`
   }
@@ -174,7 +257,7 @@ export const useDiagramStore = defineStore('diagram', () => {
   function redo(): void {
     if (!canRedo.value) return
     const entry = history.value[historyIndex.value + 1]
-    restoreSnapshot(entry.after)
+    restoreSnapshot(entry.after, entry.afterSelection)
     historyIndex.value += 1
     status.value = zh.value ? `已重做：${entry.label}` : `Redid: ${entry.label}`
   }
@@ -228,7 +311,11 @@ export const useDiagramStore = defineStore('diagram', () => {
       } else if (format === 'xlsx') {
         name = `${baseName}.xlsx`
         contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        content = generateExcel(diagram, { title: baseName, locale })
+        content = generateExcel(diagram, {
+          title: baseName,
+          locale,
+          useLogicalName: toSettingsDraft(currentDocument).excelUseLogicalName,
+        })
       } else if (format === 'svg') {
         name = `${baseName}.svg`
         contentType = 'image/svg+xml;charset=utf-8'
@@ -252,6 +339,75 @@ export const useDiagramStore = defineStore('diagram', () => {
   /** 保留 DDL 专用入口，供已有调用方和回归测试使用 */
   async function exportDdl(targetDatabase: string): Promise<boolean> {
     return exportFile('ddl', targetDatabase)
+  }
+
+  /** 读取上次的多数据库选择；null 表示从未保存，空数组表示用户上次清空 */
+  async function loadDdlDatabases(): Promise<string[] | null> {
+    const host = getHost()
+    if (host?.storage && host.capabilities.storage !== false) {
+      try {
+        return normalizeDdlDatabases(await host.storage.get(DDL_DATABASES_STORAGE_KEY))
+      } catch {
+        // 存储不可用时继续使用本次会话中的选择，不影响导出
+      }
+    }
+    return sessionDdlDatabases === null ? null : [...sessionDdlDatabases]
+  }
+
+  /** 记住选择顺序；存储失败只影响跨会话记忆，不阻断导出 */
+  async function rememberDdlDatabases(databases: string[]): Promise<void> {
+    const normalized = normalizeDdlDatabases(databases) ?? []
+    sessionDdlDatabases = [...normalized]
+    const host = getHost()
+    if (host?.storage && host.capabilities.storage !== false) {
+      try {
+        await host.storage.set(DDL_DATABASES_STORAGE_KEY, normalized)
+      } catch {
+        // 已保留模块内会话记忆
+      }
+    }
+  }
+
+  /**
+   * 按用户选择顺序逐个另存 DDL。
+   * 所有文件共用同一份 XML 快照，取消或失败立即停止，且不改变文档保存基线和历史。
+   */
+  async function exportDdlBatch(targetDatabases: string[]): Promise<boolean> {
+    const currentDocument = document.value
+    if (!currentDocument) return false
+    const targets = normalizeDdlDatabases(targetDatabases) ?? []
+    if (targets.length === 0) {
+      error.value = zh.value ? '请至少选择一个目标数据库' : 'Select at least one target database'
+      return false
+    }
+    const snapshot = ErmDocument.parse(currentDocument.serialize())
+    const baseName = fileName.value.replace(/\.erm$/i, '') || 'diagram'
+    let completed = 0
+    error.value = ''
+    for (const target of targets) {
+      const name = `${baseName}.${target}.sql`
+      try {
+        const sql = generateDdl(snapshot, target)
+        const saved = await saveTextFile(name, sql, 'application/sql;charset=utf-8')
+        if (!saved) {
+          status.value = zh.value
+            ? `已导出 ${completed}/${targets.length}，已取消 ${name}`
+            : `Exported ${completed}/${targets.length}; cancelled ${name}`
+          return false
+        }
+        completed += 1
+        status.value = zh.value
+          ? `已导出 ${completed}/${targets.length}：${name}`
+          : `Exported ${completed}/${targets.length}: ${name}`
+      } catch (cause) {
+        status.value = zh.value
+          ? `已导出 ${completed}/${targets.length}，${name} 导出失败`
+          : `Exported ${completed}/${targets.length}; failed ${name}`
+        error.value = cause instanceof Error ? cause.message : String(cause)
+        return false
+      }
+    }
+    return true
   }
 
   /** 初始化宿主与拖放监听 */
@@ -313,6 +469,10 @@ export const useDiagramStore = defineStore('diagram', () => {
     loadText,
     select,
     editElement,
+    saveTable,
+    saveColumn,
+    createSettingsDraft,
+    saveSettings,
     moveNodes,
     undo,
     redo,
@@ -320,6 +480,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     save,
     exportFile,
     exportDdl,
+    loadDdlDatabases,
+    rememberDdlDatabases,
+    exportDdlBatch,
     initialize,
   }
 })

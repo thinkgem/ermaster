@@ -6,12 +6,27 @@ import { createZip, type ZipEntry } from './zip'
 export interface ExcelExportOptions {
   title?: string
   locale?: 'zh-CN' | 'en'
+  /** 工作表名称是否优先使用逻辑名，默认与 ERMaster 设置一致 */
+  useLogicalName?: boolean
 }
 
-/** 一张工作表的名称和二维数据，首行固定为表头 */
+type CellValue = string | number
+type RowStyle = 'plain' | 'label' | 'header'
+
+/** 一行单元格及其展示样式；zebra 只用于数据区的隔行底色 */
+interface SheetRow {
+  cells: CellValue[]
+  style?: RowStyle
+  zebra?: boolean
+}
+
+/** 一张工作表及其冻结、筛选区域 */
 interface SheetData {
   name: string
-  rows: (string | number)[][]
+  rows: SheetRow[]
+  freezeRows?: number
+  filterRow?: number
+  filterEndRow?: number
 }
 
 const encoder = new TextEncoder()
@@ -42,71 +57,193 @@ function mark(value: boolean): string {
   return value ? 'Y' : ''
 }
 
-/** 列的键标记 */
-function columnKeys(column: ColumnModel): string {
-  return [column.primaryKey ? 'PK' : '', column.foreignKey ? 'FK' : '', column.uniqueKey ? 'UQ' : ''].filter(Boolean).join(',')
-}
-
-/** 把列投影为 Excel 行，可附加表名或分组名列 */
-function columnRows(columns: ColumnModel[], prefix: (string | number)[] = []): (string | number)[][] {
-  return columns.map((column) => [
+/** 按 Java 逐表模板顺序输出一列的完整属性 */
+function columnCells(column: ColumnModel, prefix: CellValue[] = []): CellValue[] {
+  return [
     ...prefix,
-    column.physicalName,
     column.logicalName,
+    column.physicalName,
     column.type,
-    columnKeys(column),
+    column.length,
+    column.decimal,
+    mark(column.primaryKey),
     mark(column.notNull),
+    mark(column.uniqueKey),
+    mark(column.foreignKey),
+    column.uniqueKeyName,
     mark(column.autoIncrement),
     column.defaultValue,
-    column.uniqueKeyName,
     column.description,
-  ])
+  ]
 }
 
-/** 构造工作簿的全部逻辑工作表 */
-function createSheets(model: DiagramModel, zh: boolean): SheetData[] {
-  const columnHeaders = zh
-    ? ['物理名', '逻辑名', '类型', '键', '非空', '自动增量', '默认值', '唯一键名', '说明']
-    : ['Physical name', 'Logical name', 'Type', 'Keys', 'Not null', 'Auto increment', 'Default', 'Unique key', 'Description']
-  const tables = model.tables.map((table) => [
-    table.physicalName, table.logicalName, table.schema, table.columns.length,
-    table.indexes.length, table.constraint, table.description,
-  ])
-  const columns = model.tables.flatMap((table) => columnRows(table.columns, [table.physicalName, table.logicalName]))
-  const indexes = model.tables.flatMap((table) => table.indexes.map((index) => [
-    table.physicalName, index.name, index.type, mark(!index.nonUnique), mark(index.fullText),
-    index.columns.map((column) => `${column.columnName}${column.desc ? ' DESC' : ' ASC'}`).join(', '), index.description,
-  ]))
-  const uniqueKeys = model.tables.flatMap((table) => table.complexUniqueKeys.map((key) => [
-    table.physicalName, key.uniqueKeyName,
-    key.columnIds.map((id) => table.columns.find((column) => column.id === id)?.physicalName ?? id).join(', '),
-  ]))
-  const relations = model.relations.map((relation) => [
-    relation.name, relation.sourceTable, relation.referencedColumn, relation.targetTable,
-    relation.parentCardinality, relation.childCardinality, relation.onDeleteAction,
-    relation.onUpdateAction, mark(relation.referenceForPk),
-  ])
-  const views = model.views.map((view) => [view.physicalName, view.logicalName, view.schema, view.description, view.sql])
-  const sequences = model.sequences.map((sequence) => [
-    sequence.name, sequence.schema, sequence.dataType, sequence.start, sequence.increment,
-    sequence.minValue, sequence.maxValue, sequence.cache, mark(sequence.cycle), mark(sequence.order), sequence.description,
-  ])
-  const words = model.words.map((word) => [
-    word.physicalName, word.logicalName, word.type, word.length, word.decimal, word.description,
-  ])
-  const groups = model.columnGroups.flatMap((group) => columnRows(group.columns, [group.groupName]))
-
+/** 字段表头与 columnCells 保持一一对应 */
+function columnHeaders(zh: boolean, prefix: CellValue[] = []): CellValue[] {
   return [
-    { name: zh ? '表' : 'Tables', rows: [[...(zh ? ['物理名', '逻辑名', '模式', '列数', '索引数', '约束', '说明'] : ['Physical name', 'Logical name', 'Schema', 'Columns', 'Indexes', 'Constraint', 'Description'])], ...tables] },
-    { name: zh ? '列' : 'Columns', rows: [[...(zh ? ['表物理名', '表逻辑名'] : ['Table physical name', 'Table logical name']), ...columnHeaders], ...columns] },
-    { name: zh ? '索引' : 'Indexes', rows: [[...(zh ? ['表', '名称', '类型', '唯一', '全文', '列', '说明'] : ['Table', 'Name', 'Type', 'Unique', 'Full text', 'Columns', 'Description'])], ...indexes] },
-    { name: zh ? '组合唯一键' : 'Unique keys', rows: [[...(zh ? ['表', '名称', '列'] : ['Table', 'Name', 'Columns'])], ...uniqueKeys] },
-    { name: zh ? '关系' : 'Relations', rows: [[...(zh ? ['名称', '父表', '被引用列', '子表', '父侧基数', '子侧基数', 'ON DELETE', 'ON UPDATE', '引用主键'] : ['Name', 'Parent table', 'Referenced column', 'Child table', 'Parent cardinality', 'Child cardinality', 'ON DELETE', 'ON UPDATE', 'References PK'])], ...relations] },
-    { name: zh ? '视图' : 'Views', rows: [[...(zh ? ['物理名', '逻辑名', '模式', '说明', 'SQL'] : ['Physical name', 'Logical name', 'Schema', 'Description', 'SQL'])], ...views] },
-    { name: zh ? '序列' : 'Sequences', rows: [[...(zh ? ['名称', '模式', '类型', '开始', '增量', '最小值', '最大值', '缓存', '循环', '有序', '说明'] : ['Name', 'Schema', 'Type', 'Start', 'Increment', 'Min', 'Max', 'Cache', 'Cycle', 'Order', 'Description'])], ...sequences] },
-    { name: zh ? '词典' : 'Words', rows: [[...(zh ? ['物理名', '逻辑名', '类型', '长度', '小数位', '说明'] : ['Physical name', 'Logical name', 'Type', 'Length', 'Scale', 'Description'])], ...words] },
-    { name: zh ? '列分组' : 'Column groups', rows: [[...(zh ? ['分组名'] : ['Group name']), ...columnHeaders], ...groups] },
+    ...prefix,
+    ...(zh
+      ? ['逻辑名', '物理名', '类型', '长度', '小数位', 'PK', '非空', '唯一', 'FK', '唯一键名', '自动增量', '默认值', '说明']
+      : ['Column name (logical name)', 'Column name (physical name)', 'Type', 'Length', 'Decimal', 'PK', 'NOT NULL', 'UNIQUE', 'FK', 'Unique key name', 'Auto increment', 'Default value', 'Description']),
   ]
+}
+
+/** 截断工作表名时按 Unicode 字符计数，避免截断代理对 */
+function truncateSheetName(value: string, length: number): string {
+  return [...value].slice(0, length).join('')
+}
+
+/** 清理 Excel 非法字符、31 字符限制及大小写不敏感的重名 */
+function createSheetNameAllocator(): (value: string, fallback: string) => string {
+  const used = new Set<string>()
+  return (value, fallback) => {
+    const cleaned = value
+      .replace(/[\x00-\x1F\\/\?\*\[\]:]/g, '_')
+      .trim()
+      .replace(/^'+|'+$/g, '') || fallback
+    const base = truncateSheetName(cleaned, 31)
+    let name = base
+    for (let suffix = 2; used.has(name.toLowerCase()); suffix += 1) {
+      const ending = `~${suffix}`
+      name = `${truncateSheetName(base, 31 - ending.length)}${ending}`
+    }
+    used.add(name.toLowerCase())
+    return name
+  }
+}
+
+/** 生成普通数据行，隔行使用低对比底色 */
+function dataRows(rows: CellValue[][]): SheetRow[] {
+  return rows.map((cells, index) => ({ cells, zebra: index % 2 === 1 }))
+}
+
+/** 构造目录、逐表工作表和有内容时的辅助工作表 */
+function createSheets(model: DiagramModel, zh: boolean, useLogicalName: boolean): SheetData[] {
+  const allocateName = createSheetNameAllocator()
+  const directoryName = allocateName('List of sheets', 'List of sheets')
+  const tableSheets = model.tables.map((table, tableIndex): SheetData => {
+    const displayName = useLogicalName
+      ? table.logicalName || table.physicalName
+      : table.physicalName || table.logicalName
+    const rows: SheetRow[] = [
+      { cells: [zh ? '表名（逻辑名）' : 'Table name (logical name)', table.logicalName], style: 'label' },
+      { cells: [zh ? '表名（物理名）' : 'Table name (physical name)', table.physicalName], style: 'label' },
+      { cells: [zh ? '说明' : 'Description', table.description], style: 'label' },
+      { cells: [zh ? '约束' : 'Constraint', table.constraint], style: 'label' },
+      { cells: [], style: 'plain' },
+      { cells: columnHeaders(zh), style: 'header' },
+      ...dataRows(table.columns.map((column) => columnCells(column))),
+    ]
+    const filterEndRow = rows.length - 1
+    const foreignKeys = model.relations
+      .filter((relation) => relation.targetTableId === table.id)
+      .flatMap((relation) => {
+        const columns = table.columns.filter((column) => column.relationIds.includes(relation.id))
+        return (columns.length > 0 ? columns : [undefined]).map((column) => [
+          column?.logicalName ?? '', column?.physicalName ?? '', relation.sourceTable,
+          relation.referencedColumn, relation.name, relation.onDeleteAction, relation.onUpdateAction,
+        ])
+      })
+    const indexes = table.indexes.map((index) => [
+      index.name, index.type, mark(!index.nonUnique), mark(index.fullText),
+      index.columns.map((column) => `${column.columnName}${column.desc ? ' DESC' : ' ASC'}`).join(', '), index.description,
+    ])
+    const uniqueKeys = table.complexUniqueKeys.map((key) => [
+      key.uniqueKeyName,
+      key.columnIds.map((id) => table.columns.find((column) => column.id === id)?.physicalName ?? id).join(', '),
+    ])
+    rows.push(
+      { cells: [], style: 'plain' },
+      { cells: [zh ? '外键' : 'Foreign keys'], style: 'label' },
+      { cells: zh ? ['字段逻辑名', '字段物理名', '被引用表', '被引用字段', '关系', 'ON DELETE', 'ON UPDATE'] : ['Column (logical name)', 'Column (physical name)', 'Referenced table', 'Referenced column', 'Relation', 'ON DELETE', 'ON UPDATE'], style: 'header' },
+      ...dataRows(foreignKeys),
+      { cells: [], style: 'plain' },
+      { cells: [zh ? '索引' : 'Indexes'], style: 'label' },
+      { cells: zh ? ['名称', '类型', '唯一', '全文', '字段', '说明'] : ['Name', 'Type', 'Unique', 'Full text', 'Columns', 'Description'], style: 'header' },
+      ...dataRows(indexes),
+      { cells: [], style: 'plain' },
+      { cells: [zh ? '组合唯一键' : 'Complex unique keys'], style: 'label' },
+      { cells: zh ? ['名称', '字段'] : ['Name', 'Columns'], style: 'header' },
+      ...dataRows(uniqueKeys),
+    )
+    return {
+      name: allocateName(displayName, `Table ${tableIndex + 1}`),
+      rows,
+      freezeRows: 6,
+      filterRow: 5,
+      filterEndRow,
+    }
+  })
+
+  const auxiliarySheets: SheetData[] = []
+  const directoryEntries: CellValue[][] = tableSheets.map((sheet, index) => [
+    zh ? '表' : 'Table', sheet.name, model.tables[index].description,
+  ])
+
+  /** 仅在有数据时增加辅助表，并同步登记到目录 */
+  function addAuxiliary(name: string, headers: CellValue[], values: CellValue[][], description: string): void {
+    if (values.length === 0) return
+    const sheetName = allocateName(name, name)
+    auxiliarySheets.push({
+      name: sheetName,
+      rows: [{ cells: headers, style: 'header' }, ...dataRows(values)],
+      freezeRows: 1,
+      filterRow: 0,
+      filterEndRow: values.length,
+    })
+    directoryEntries.push([zh ? '辅助' : 'Auxiliary', sheetName, description])
+  }
+
+  addAuxiliary(
+    'Relations',
+    zh ? ['名称', '父表', '被引用字段', '子表', '父侧基数', '子侧基数', 'ON DELETE', 'ON UPDATE', '引用主键'] : ['Name', 'Parent table', 'Referenced column', 'Child table', 'Parent cardinality', 'Child cardinality', 'ON DELETE', 'ON UPDATE', 'References PK'],
+    model.relations.map((relation) => [
+      relation.name, relation.sourceTable, relation.referencedColumn, relation.targetTable,
+      relation.parentCardinality, relation.childCardinality, relation.onDeleteAction,
+      relation.onUpdateAction, mark(relation.referenceForPk),
+    ]),
+    zh ? '表间关系' : 'Table relations',
+  )
+  addAuxiliary(
+    'Views',
+    zh ? ['物理名', '逻辑名', '模式', '说明', 'SQL'] : ['Physical name', 'Logical name', 'Schema', 'Description', 'SQL'],
+    model.views.map((view) => [view.physicalName, view.logicalName, view.schema, view.description, view.sql]),
+    zh ? '视图定义' : 'View definitions',
+  )
+  addAuxiliary(
+    'Sequences',
+    zh ? ['名称', '模式', '类型', '开始', '增量', '最小值', '最大值', '缓存', '循环', '有序', '说明'] : ['Name', 'Schema', 'Type', 'Start', 'Increment', 'Min', 'Max', 'Cache', 'Cycle', 'Order', 'Description'],
+    model.sequences.map((sequence) => [
+      sequence.name, sequence.schema, sequence.dataType, sequence.start, sequence.increment,
+      sequence.minValue, sequence.maxValue, sequence.cache, mark(sequence.cycle), mark(sequence.order), sequence.description,
+    ]),
+    zh ? '序列定义' : 'Sequence definitions',
+  )
+  addAuxiliary(
+    'Words',
+    zh ? ['物理名', '逻辑名', '类型', '长度', '小数位', '说明'] : ['Physical name', 'Logical name', 'Type', 'Length', 'Scale', 'Description'],
+    model.words.map((word) => [word.physicalName, word.logicalName, word.type, word.length, word.decimal, word.description]),
+    zh ? '词典词条' : 'Dictionary words',
+  )
+  addAuxiliary(
+    'Column groups',
+    columnHeaders(zh, [zh ? '分组名' : 'Group name']),
+    model.columnGroups.flatMap((group) => group.columns.map((column) => columnCells(column, [group.groupName]))),
+    zh ? '共享字段分组' : 'Shared column groups',
+  )
+
+  const directory: SheetData = {
+    name: directoryName,
+    rows: [
+      { cells: [directoryName], style: 'label' },
+      { cells: [], style: 'plain' },
+      { cells: zh ? ['类型', '名称', '说明'] : ['Type', 'Name', 'Description'], style: 'header' },
+      ...dataRows(directoryEntries),
+    ],
+    freezeRows: 3,
+    filterRow: 2,
+    filterEndRow: directoryEntries.length + 2,
+  }
+  return [directory, ...tableSheets, ...auxiliarySheets]
 }
 
 /** 把 1 起始的列号转换为 Excel A、B、…、AA 形式 */
@@ -126,32 +263,41 @@ function displayWidth(value: string | number): number {
 
 /** 生成单个 worksheet XML，全部值使用 inlineStr，避免公式注入 */
 function worksheetXml(sheet: SheetData): string {
-  const columnCount = Math.max(1, ...sheet.rows.map((row) => row.length))
+  const columnCount = Math.max(1, ...sheet.rows.map((row) => row.cells.length))
   const lastCell = `${columnName(columnCount)}${Math.max(1, sheet.rows.length)}`
   const widths = Array.from({ length: columnCount }, (_, index) => {
-    const width = Math.min(60, Math.max(10, ...sheet.rows.map((row) => displayWidth(row[index] ?? '') + 2)))
+    const width = Math.min(60, Math.max(10, ...sheet.rows.map((row) => displayWidth(row.cells[index] ?? '') + 2)))
     return `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`
   }).join('')
   const rows = sheet.rows.map((row, rowIndex) => {
     const cells = Array.from({ length: columnCount }, (_, columnIndex) => {
       const reference = `${columnName(columnIndex + 1)}${rowIndex + 1}`
-      const style = rowIndex === 0 ? ' s="1"' : ''
-      return `<c r="${reference}" t="inlineStr"${style}><is><t xml:space="preserve">${xml(row[columnIndex] ?? '')}</t></is></c>`
+      const styleIndex = row.style === 'plain' ? 0 : row.style === 'label' ? 1 : row.style === 'header' ? 2 : row.zebra ? 4 : 3
+      const style = styleIndex > 0 ? ` s="${styleIndex}"` : ''
+      return `<c r="${reference}" t="inlineStr"${style}><is><t xml:space="preserve">${xml(row.cells[columnIndex] ?? '')}</t></is></c>`
     }).join('')
     return `<row r="${rowIndex + 1}">${cells}</row>`
   }).join('')
-  return `${XML_DECLARATION}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${lastCell}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${widths}</cols><sheetData>${rows}</sheetData>${sheet.rows.length > 1 ? `<autoFilter ref="A1:${lastCell}"/>` : ''}</worksheet>`
+  const freezeRows = sheet.freezeRows ?? 0
+  const pane = freezeRows > 0
+    ? `<pane ySplit="${freezeRows}" topLeftCell="A${freezeRows + 1}" activePane="bottomLeft" state="frozen"/>`
+    : ''
+  const filter = sheet.filterRow !== undefined && sheet.filterEndRow !== undefined
+    ? `<autoFilter ref="A${sheet.filterRow + 1}:${columnName(columnCount)}${sheet.filterEndRow + 1}"/>`
+    : ''
+  return `${XML_DECLARATION}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${lastCell}"/><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${widths}</cols><sheetData>${rows}</sheetData>${filter}</worksheet>`
 }
 
-/** 工作簿样式：默认正文与加粗底色表头 */
+/** Arial 11、浅蓝表头、低对比斑马纹和细边框 */
 function stylesXml(): string {
-  return `${XML_DECLARATION}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9EAF7"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
+  const alignment = '<alignment vertical="top" wrapText="1"/>'
+  return `${XML_DECLARATION}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9EAF7"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF7F9FC"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD9DEE7"/></left><right style="thin"><color rgb="FFD9DEE7"/></right><top style="thin"><color rgb="FFD9DEE7"/></top><bottom style="thin"><color rgb="FFD9DEE7"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">${alignment}</xf><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${alignment}</xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">${alignment}</xf><xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1">${alignment}</xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
 }
 
 /** 生成可被 Excel、Numbers、LibreOffice 打开的 XLSX 字节流 */
 export function generateExcel(model: DiagramModel, options: ExcelExportOptions = {}): Uint8Array {
   const zh = options.locale !== 'en'
-  const sheets = createSheets(model, zh)
+  const sheets = createSheets(model, zh, options.useLogicalName !== false)
   const sheetOverrides = sheets.map((_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
   const workbookSheets = sheets.map((sheet, index) => `<sheet name="${xml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join('')
   const workbookRelations = sheets.map((_, index) => `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`).join('')

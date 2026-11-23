@@ -2,7 +2,15 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { writeElementField, writeNodePositions } from '../src/core/model/editor'
+import {
+  createColumnDraft,
+  toColumnDraft,
+  toTableDraft,
+  writeColumnDraft,
+  writeElementField,
+  writeNodePositions,
+  writeTableDraft,
+} from '../src/core/model/editor'
 import { projectDiagram } from '../src/core/model/projector'
 import { ErmDocument } from '../src/core/parser/erm-document'
 import { createElement, createLeaf } from '../src/core/xml/types'
@@ -77,5 +85,93 @@ describe('XML 属性回写', () => {
     expect(column.children[2].parent).toBe(column)
     expect(writeElementField(column, 'length', '')).toBe(true)
     expect(column.children[2].text).toBe('null')
+  })
+})
+
+describe('表与字段草稿编辑', () => {
+  it('新增普通字段时创建完整列和新词典，id 不冲突', () => {
+    const { document, model } = loadFixture()
+    const table = model.tables[0]
+    const draft = toTableDraft(table)
+    const column = createColumnDraft()
+    column.physicalName = 'added_by_test'
+    column.logicalName = '测试新增字段'
+    draft.columns.push(column)
+    const oldWordCount = model.words.length
+    const oldIds = new Set([
+      ...model.tables.flatMap((item) => item.columns.map((item) => item.id)),
+      ...model.words.map((item) => item.id),
+    ])
+
+    expect(writeTableDraft(model, table.id, draft)).toBe(true)
+    const projected = projectDiagram(document)
+    const added = projected.tables[0].columns.find((item) => item.physicalName === 'added_by_test')
+    expect(added).toBeDefined()
+    expect(added?.logicalName).toBe('测试新增字段')
+    expect(added?.type).toBe('varchar(255)')
+    expect(oldIds.has(added!.id)).toBe(false)
+    expect(oldIds.has(added!.wordId)).toBe(false)
+    expect(added!.id).not.toBe(added!.wordId)
+    expect(projected.words).toHaveLength(oldWordCount + 1)
+    expect(() => ErmDocument.parse(document.serialize())).not.toThrow()
+  })
+
+  it('删除普通字段不会影响共享分组，危险关系依赖会阻止删除', () => {
+    const { document, model } = loadFixture()
+    const table = model.tables.find((item) => item.columns.some((column) =>
+      !column.columnGroupId && !column.foreignKey && !column.referencedByRelationIds.length))!
+    const removed = table.columns.find((column) =>
+      !column.columnGroupId && !column.foreignKey && !column.referencedByRelationIds.length)!
+    const draft = toTableDraft(table)
+    draft.columns = draft.columns.filter((column) => column.id !== removed.id)
+    writeTableDraft(model, table.id, draft)
+    expect(projectDiagram(document).tables.find((item) => item.id === table.id)!
+      .columns.some((column) => column.id === removed.id)).toBe(false)
+
+    const dependent = model.tables.flatMap((item) => item.columns)
+      .find((column) => column.referencedByRelationIds.length > 0 || column.relationIds.length > 0)!
+    const owner = model.tables.find((item) => item.id === dependent.source.parent?.parent?.parent?.children
+      .find((child) => child.name === 'id')?.text)
+      ?? model.tables.find((item) => item.columns.some((column) => column.id === dependent.id))!
+    const blockedDraft = toTableDraft(owner)
+    blockedDraft.columns = blockedDraft.columns.filter((column) => column.id !== dependent.id)
+    const before = document.serialize()
+    expect(() => writeTableDraft(model, owner.id, blockedDraft)).toThrow(/关系/)
+    expect(document.serialize()).toBe(before)
+  })
+
+  it('保留词典时更新原词典，取消词典时仅当前列换绑新词典', () => {
+    const { document, model } = loadFixture()
+    const allColumns = model.tables.flatMap((table) => table.columns)
+    const selected = allColumns.find((column) => column.wordId
+      && allColumns.filter((item) => item.wordId === column.wordId).length > 1)!
+    const owner = model.tables.find((table) => table.columns.some((column) => column.id === selected.id))!
+    const oldWord = model.words.find((word) => word.id === selected.wordId)!
+    const draft = toColumnDraft(selected)
+    draft.physicalName = 'shared_word_edited'
+
+    writeColumnDraft(model, owner.id, draft)
+    let projected = projectDiagram(document)
+    expect(projected.words.find((word) => word.id === oldWord.id)?.physicalName).toBe('shared_word_edited')
+    const synchronized = projected.tables.flatMap((table) => table.columns)
+      .filter((column) => column.wordId === oldWord.id)
+    expect(synchronized.length).toBeGreaterThan(1)
+    expect(synchronized.every((column) => column.physicalName === 'shared_word_edited')).toBe(true)
+
+    const current = projected.tables.flatMap((table) => table.columns)
+      .find((column) => column.id === selected.id)!
+    const unbound = toColumnDraft(current)
+    unbound.wordId = ''
+    unbound.physicalName = 'new_private_word'
+    writeColumnDraft(projected, owner.id, unbound)
+    projected = projectDiagram(document)
+    const rebound = projected.tables.flatMap((table) => table.columns)
+      .find((column) => column.id === selected.id)!
+    expect(rebound.wordId).not.toBe(oldWord.id)
+    expect(rebound.physicalName).toBe('new_private_word')
+    expect(projected.words.find((word) => word.id === oldWord.id)?.physicalName).toBe('shared_word_edited')
+    expect(projected.tables.flatMap((table) => table.columns)
+      .filter((column) => column.id !== selected.id && column.wordId === oldWord.id)
+      .every((column) => column.physicalName === 'shared_word_edited')).toBe(true)
   })
 })

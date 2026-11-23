@@ -34,6 +34,56 @@ function mockSaveHost(target: { handleId: string; chunkBytes: number } | null = 
   }
 }
 
+/** 建立逐文件捕获的批量保存宿主，可模拟指定次序的取消或写入失败 */
+function mockBatchSaveHost(options: {
+  cancelAt?: number
+  failAt?: number
+  onFinish?: (index: number) => void
+} = {}) {
+  const files: { name: string; chunks: Buffer[] }[] = []
+  const handles = new Map<string, number>()
+  const events: string[] = []
+  let attempts = 0
+  const beginSave = vi.fn(async ({ name }: { name: string }) => {
+    const index = attempts++
+    events.push(`begin:${name}`)
+    if (index === options.cancelAt) return null
+    const handleId = `save-${index + 1}`
+    handles.set(handleId, files.length)
+    files.push({ name, chunks: [] })
+    return { handleId, chunkBytes: 4096 }
+  })
+  const write = vi.fn(async (handleId: string, offset: number, data: string | Uint8Array) => {
+    const index = handles.get(handleId)!
+    if (index === options.failAt) throw new Error('模拟写入失败')
+    const bytes = typeof data === 'string' ? Buffer.from(data, 'base64') : Buffer.from(data)
+    files[index].chunks.push(bytes)
+    return { written: bytes.length, nextOffset: offset + bytes.length }
+  })
+  const finish = vi.fn(async (handleId: string) => {
+    const index = handles.get(handleId)!
+    events.push(`finish:${files[index].name}`)
+    options.onFinish?.(index)
+  })
+  const cancel = vi.fn(async () => {})
+  vi.stubGlobal('window', {
+    dbxPlugin: {
+      locale: 'zh-CN',
+      capabilities: { fileTransfer: { beginSave: true } },
+      fileTransfer: { beginSave, write, finish, cancel },
+    },
+  })
+  return {
+    beginSave,
+    write,
+    finish,
+    cancel,
+    files,
+    events,
+    content: (index: number) => Buffer.concat(files[index].chunks).toString('utf8'),
+  }
+}
+
 describe('DDL 导出', () => {
   beforeEach(() => setActivePinia(createPinia()))
   afterEach(() => vi.unstubAllGlobals())
@@ -89,5 +139,96 @@ describe('DDL 导出', () => {
     expect(host.write).not.toHaveBeenCalled()
     expect(host.finish).not.toHaveBeenCalled()
     expect(store.status).toBe('')
+  })
+
+  it('按选择顺序逐个保存多个方言，且不改变 XML、历史和 dirty 基线', async () => {
+    const host = mockBatchSaveHost()
+    const store = useDiagramStore()
+    store.loadText('core.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'core.erm'), 'utf8'))
+    store.editElement(store.model!.tables[0].source, 'description', '批量导出前修改')
+    const before = store.document!.serialize()
+    const canUndo = store.canUndo
+    const targets = ['Oracle', 'MySQL', 'PostgreSQL']
+    const expected = targets.map((target) => generateDdl(store.document!, target))
+
+    await expect(store.exportDdlBatch(targets)).resolves.toBe(true)
+    expect(host.files.map((file) => file.name)).toEqual([
+      'core.Oracle.sql', 'core.MySQL.sql', 'core.PostgreSQL.sql',
+    ])
+    expect(host.events).toEqual([
+      'begin:core.Oracle.sql', 'finish:core.Oracle.sql',
+      'begin:core.MySQL.sql', 'finish:core.MySQL.sql',
+      'begin:core.PostgreSQL.sql', 'finish:core.PostgreSQL.sql',
+    ])
+    targets.forEach((_, index) => expect(host.content(index)).toBe(expected[index]))
+    expect(store.document!.serialize()).toBe(before)
+    expect(store.dirty).toBe(true)
+    expect(store.canUndo).toBe(canUndo)
+    expect(store.error).toBe('')
+    expect(store.status).toBe('已导出 3/3：core.PostgreSQL.sql')
+  })
+
+  it('第二个文件取消时停止后续导出并报告完成进度', async () => {
+    const host = mockBatchSaveHost({ cancelAt: 1 })
+    const store = useDiagramStore()
+    store.loadText('form.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'form.erm'), 'utf8'))
+
+    await expect(store.exportDdlBatch(['MySQL', 'Oracle', 'H2'])).resolves.toBe(false)
+    expect(host.beginSave).toHaveBeenCalledTimes(2)
+    expect(host.finish).toHaveBeenCalledTimes(1)
+    expect(store.status).toBe('已导出 1/3，已取消 form.Oracle.sql')
+    expect(store.error).toBe('')
+  })
+
+  it('第二个文件失败时取消当前句柄并停止后续导出', async () => {
+    const host = mockBatchSaveHost({ failAt: 1 })
+    const store = useDiagramStore()
+    store.loadText('form.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'form.erm'), 'utf8'))
+
+    await expect(store.exportDdlBatch(['MySQL', 'Oracle', 'H2'])).resolves.toBe(false)
+    expect(host.beginSave).toHaveBeenCalledTimes(2)
+    expect(host.cancel).toHaveBeenCalledWith('save-2')
+    expect(store.status).toBe('已导出 1/3，form.Oracle.sql 导出失败')
+    expect(store.error).toBe('模拟写入失败')
+  })
+
+  it('保存期间发生的文档修改不会污染后续方言的固定快照', async () => {
+    let store: ReturnType<typeof useDiagramStore> | undefined
+    const host = mockBatchSaveHost({
+      onFinish: (index) => {
+        if (index === 0) store?.editElement(store.model!.tables[0].source, 'description', '保存期间修改')
+      },
+    })
+    store = useDiagramStore()
+    store.loadText('form.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'form.erm'), 'utf8'))
+    const expected = generateDdl(store.document!, 'Oracle')
+
+    await expect(store.exportDdlBatch(['MySQL', 'Oracle'])).resolves.toBe(true)
+    expect(host.content(1)).toBe(expected)
+    expect(store.model!.tables[0].description).toBe('保存期间修改')
+  })
+
+  it('通过宿主 storage 记忆选择，无宿主时保留模块会话记忆', async () => {
+    const host = mockSaveHost()
+    const values = new Map<string, unknown>()
+    const storage = {
+      get: vi.fn(async (key: string) => values.get(key) ?? null) as unknown as <T = unknown>(key: string) => Promise<T | null>,
+      set: vi.fn(async (key: string, value: unknown) => { values.set(key, value) }),
+      delete: vi.fn(async (key: string) => { values.delete(key) }),
+    }
+    window.dbxPlugin!.storage = storage
+    window.dbxPlugin!.capabilities.storage = true
+    const store = useDiagramStore()
+
+    await store.rememberDdlDatabases(['Oracle', 'MySQL', 'Oracle'])
+    expect(storage.set).toHaveBeenCalledWith('erm.export.ddlDatabases', ['Oracle', 'MySQL'])
+    setActivePinia(createPinia())
+    await expect(useDiagramStore().loadDdlDatabases()).resolves.toEqual(['Oracle', 'MySQL'])
+
+    vi.stubGlobal('window', {})
+    await useDiagramStore().rememberDdlDatabases(['H2'])
+    setActivePinia(createPinia())
+    await expect(useDiagramStore().loadDdlDatabases()).resolves.toEqual(['H2'])
+    expect(host.beginSave).not.toHaveBeenCalled()
   })
 })

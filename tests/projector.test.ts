@@ -58,10 +58,34 @@ describe('core.erm 投影', () => {
     expect(unnamed.length).toBe(0)
   })
 
-  it('关系按 id 去重', () => {
+  it('关系按 id 去重并标记被引用键', () => {
     const ids = model.relations.map((relation) => relation.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(model.relations.every((relation) => relation.sourceTableId && relation.targetTableId)).toBe(true)
+    const referenced = model.tables.flatMap((table) => table.columns)
+      .find((column) => column.referencedByRelationIds.length > 0)
+    expect(referenced).toBeDefined()
+    expect(model.relations.some((relation) => relation.id === referenced!.referencedByRelationIds[0]
+      && relation.referencedColumnId === referenced!.id)).toBe(true)
+  })
+
+  it('无词典列保留自身长度、小数位和 TypeData', () => {
+    const document = ErmDocument.parse(`<?xml version="1.0" encoding="UTF-8"?>
+<diagram>
+  <settings><database>MySQL</database></settings>
+  <contents><table><id>table-1</id><columns><normal_column>
+    <id>column-1</id><physical_name>amount</physical_name><type>decimal(n,m)</type>
+    <length>12</length><decimal>3</decimal><unsigned>true</unsigned>
+    <zerofill>true</zerofill><binary>true</binary><args>A,B</args>
+    <array>true</array><array_dimension>2</array_dimension><char_semantics>true</char_semantics>
+  </normal_column></columns></table></contents>
+</diagram>`)
+    const column = projectDiagram(document).tables[0].columns[0]
+    expect(column).toMatchObject({
+      type: 'decimal(12,3)', length: '12', decimal: '3', unsigned: true,
+      zerofill: true, binary: true, args: 'A,B', array: true,
+      arrayDimension: '2', charSemantics: true,
+    })
   })
 })
 

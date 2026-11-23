@@ -56,13 +56,23 @@ describe('HTML 模型报告', () => {
 })
 
 describe('XLSX 导出', () => {
-  it('生成标准 ZIP 工作簿，所有内容为 inlineStr 且不含公式注入', () => {
+  /** 读取工作簿内的 sheet 名称，验证顺序和命名规则 */
+  function sheetNames(bytes: Uint8Array): string[] {
+    const workbook = parseStoredZip(bytes).find((entry) => entry.name === 'xl/workbook.xml')
+    const text = Buffer.from(workbook!.data).toString('utf8')
+    return [...text.matchAll(/<sheet name="([^"]+)"/g)].map((match) => match[1])
+  }
+
+  it('生成目录和逐表工作表，所有内容为 inlineStr 且不含公式注入', () => {
     const model = loadModel('form')
     model.tables[0].physicalName = '=1+1'
     model.views[0] && (model.views[0].sql = "'=1+1")
     const bytes = generateExcel(model, { locale: 'en' })
     const text = Buffer.from(bytes).toString('utf8')
     const entries = parseStoredZip(bytes)
+    const worksheetCount = 1 + model.tables.length + [
+      model.relations, model.views, model.sequences, model.words, model.columnGroups,
+    ].filter((items) => items.length > 0).length
 
     expect(Buffer.from(bytes.subarray(0, 4)).toString('utf8')).toBe('PK\u0003\u0004')
     expect(entries.map((entry) => entry.name)).toEqual(expect.arrayContaining([
@@ -71,14 +81,44 @@ describe('XLSX 导出', () => {
       'xl/_rels/workbook.xml.rels',
       'xl/styles.xml',
       'xl/worksheets/sheet1.xml',
-      'xl/worksheets/sheet9.xml',
+      'xl/worksheets/sheet2.xml',
+      `xl/worksheets/sheet${worksheetCount}.xml`,
     ]))
-    expect(text).toContain('Tables')
-    expect(text).toContain('Columns')
+    expect(entries.filter((entry) => entry.name.startsWith('xl/worksheets/'))).toHaveLength(worksheetCount)
+    expect(sheetNames(bytes)[0]).toBe('List of sheets')
+    expect(sheetNames(bytes)).toContain(model.tables[0].logicalName)
+    expect(sheetNames(bytes)).not.toContain('Tables')
+    expect(sheetNames(bytes)).not.toContain('Columns')
+
+    const tableSheet = Buffer.from(entries.find((entry) => entry.name === 'xl/worksheets/sheet2.xml')!.data).toString('utf8')
+    expect(tableSheet).toContain('Table name (logical name)')
+    expect(tableSheet).toContain('Column name (physical name)')
+    expect(tableSheet).toContain('Foreign keys')
+    expect(tableSheet).toContain('Indexes')
+    expect(tableSheet).toContain('Complex unique keys')
+    expect(tableSheet).toContain('<pane ySplit="6" topLeftCell="A7"')
+    expect(tableSheet).toContain('<autoFilter ref="A6:M')
     expect(text).toContain('t="inlineStr"')
+    expect(text).toContain('<name val="Arial"/>')
+    expect(text).toContain('rgb="FFF7F9FC"')
     expect(text).toContain('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     expect(text).not.toContain('<f>')
     expect(text).toContain('<t xml:space="preserve">=1+1</t>')
+  })
+
+  it('按设置选择逻辑名或物理名，并清理、截断和去重工作表名称', () => {
+    const model = loadModel('core')
+    model.tables = model.tables.slice(0, 2)
+    model.tables[0].logicalName = 'a/b'
+    model.tables[1].logicalName = 'a:b'
+    expect(sheetNames(generateExcel(model)).slice(1, 3)).toEqual(['a_b', 'a_b~2'])
+
+    model.tables[0].physicalName = `${'x'.repeat(40)}:first`
+    model.tables[1].physicalName = `${'x'.repeat(40)}:second`
+    expect(sheetNames(generateExcel(model, { useLogicalName: false })).slice(1, 3)).toEqual([
+      'x'.repeat(31),
+      `${'x'.repeat(29)}~2`,
+    ])
   })
 
   it('CRC32 与公开标准向量一致', () => {

@@ -124,8 +124,8 @@ function resolveColumn(element: XmlElement, context: ProjectContext, seen = new 
   const wordId = childText(element, 'word_id')
   const word = wordId ? context.words.get(wordId) : undefined
   const typeId = word ? word.type : nil(childText(element, 'type'))
-  const length = word ? word.length : ''
-  const decimal = word ? word.decimal : ''
+  const length = word ? word.length : nil(childText(element, 'length'))
+  const decimal = word ? word.decimal : nil(childText(element, 'decimal'))
   return {
     physicalName: ownPhysical || word?.physicalName || '',
     logicalName: ownLogical || word?.logicalName || '',
@@ -133,13 +133,13 @@ function resolveColumn(element: XmlElement, context: ProjectContext, seen = new 
     typeId,
     length,
     decimal,
-    unsigned: word?.unsigned ?? false,
-    zerofill: word?.zerofill ?? false,
-    binary: word?.binary ?? false,
-    args: word?.args ?? '',
-    array: word?.array ?? false,
-    arrayDimension: word?.arrayDimension ?? '',
-    charSemantics: word?.charSemantics ?? false,
+    unsigned: word?.unsigned ?? bool(element, 'unsigned'),
+    zerofill: word?.zerofill ?? bool(element, 'zerofill'),
+    binary: word?.binary ?? bool(element, 'binary'),
+    args: word?.args ?? nil(childText(element, 'args')),
+    array: word?.array ?? bool(element, 'array'),
+    arrayDimension: word?.arrayDimension ?? nil(childText(element, 'array_dimension')),
+    charSemantics: word?.charSemantics ?? bool(element, 'char_semantics'),
     description: ownDescription || word?.description || '',
   }
 }
@@ -165,6 +165,7 @@ function projectColumn(element: XmlElement, context: ProjectContext): ColumnMode
     collation: nil(childText(element, 'collation')),
     referencedColumnIds: childrenOf(element, 'referenced_column').map((item) => item.text ?? '').filter((id) => id && id !== 'null'),
     relationIds: childrenOf(element, 'relation').map((item) => item.text ?? '').filter((id) => id && id !== 'null'),
+    referencedByRelationIds: [],
     autoIncrementSetting: projectSequence(child(element, 'sequence'), element),
     source: element,
   }
@@ -314,6 +315,7 @@ function projectRelations(element: XmlElement, into: Map<string, RelationModel>)
 /** 投影序列；列缺少自动增量设置时返回空设置，source 指向列本身。 */
 function projectSequence(element: XmlElement | undefined, fallbackSource?: XmlElement): SequenceModel {
   return {
+    id: element ? nil(childText(element, 'id')) : '',
     name: element ? nil(childText(element, 'name')) : '',
     schema: element ? nil(childText(element, 'schema')) : '',
     increment: element ? nil(childText(element, 'increment')) : '',
@@ -406,7 +408,17 @@ export function projectDiagram(document: ErmDocument): DiagramModel {
     relation.referencedColumn = source?.columns.find((column) => column.id === relation.referencedColumnId)?.physicalName ?? ''
   }
 
+  // 被引用键与主键、外键是不同的显示语义，不能通过修改键标志伪造。
+  for (const relation of relations.values()) {
+    if (!relation.referencedColumnId) continue
+    for (const table of tables) {
+      const column = table.columns.find((item) => item.id === relation.referencedColumnId)
+      if (column) column.referencedByRelationIds.push(relation.id)
+    }
+  }
+
   return {
+    source: document.root,
     database: document.database,
     tables,
     views,

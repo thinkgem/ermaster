@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useDiagramStore } from '../src/stores/diagram'
+import { toTableDraft } from '../src/core/model/editor'
 
 /** 从 fixtures 加载指定真实模型 */
 function fixture(name: string): string {
@@ -89,5 +90,29 @@ describe('文档编辑历史', () => {
     store.undo()
     expect(store.document!.serialize()).toBe(original)
     expect(store.model!.columnGroups[0].columns[0].physicalName).toBe(column.physicalName)
+  })
+
+  it('表和字段按稳定 id 恢复选择，删除撤销只产生一条历史', () => {
+    const store = useDiagramStore()
+    store.loadText('core.erm', fixture('core'))
+    const table = store.model!.tables.find((item) => item.columns.some((column) =>
+      !column.columnGroupId && !column.foreignKey && !column.referencedByRelationIds.length))!
+    const column = table.columns.find((item) =>
+      !item.columnGroupId && !item.foreignKey && !item.referencedByRelationIds.length)!
+    store.select({ kind: 'column', ownerId: table.id, columnId: column.id })
+    const draft = toTableDraft(table)
+    draft.columns = draft.columns.filter((item) => item.id !== column.id)
+    draft.physicalName = `${table.physicalName}_once`
+
+    expect(store.saveTable(table.id, draft)).toBe(true)
+    expect(store.selection).toEqual({ kind: 'table', id: table.id })
+    store.undo()
+    expect(store.selection).toEqual({ kind: 'column', ownerId: table.id, columnId: column.id })
+    expect(store.model!.tables.find((item) => item.id === table.id)!
+      .columns.some((item) => item.id === column.id)).toBe(true)
+    store.redo()
+    expect(store.selection).toEqual({ kind: 'table', id: table.id })
+    store.undo()
+    expect(store.canRedo).toBe(true)
   })
 })
