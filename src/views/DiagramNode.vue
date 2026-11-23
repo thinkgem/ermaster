@@ -198,7 +198,11 @@ function dropEntry(targetIndex: number, event: DragEvent): void {
   }
   const entries = blocks.value.map((block) => block.entry)
   const [entry] = entries.splice(sourceIndex, 1)
-  entries.splice(sourceIndex < targetIndex ? targetIndex - 1 : targetIndex, 0, entry)
+  // 如果目标是末尾（blocks.length），直接追加；否则 sourceIndex < targetIndex 时因 splice 前移一位
+  const insertAt = targetIndex === blocks.value.length
+    ? entries.length
+    : (sourceIndex < targetIndex ? targetIndex - 1 : targetIndex)
+  entries.splice(insertAt, 0, entry)
   store.reorderTableEntries(item.value.id, entries)
   endDrag()
 }
@@ -241,7 +245,13 @@ function endDrag(): void {
       <header class="diagram-node__header" :title="title">
         <span class="diagram-node__title">{{ title }}</span>
       </header>
-      <div class="diagram-node__columns nodrag">
+      <div
+        class="diagram-node__columns nodrag"
+        :class="{ 'diagram-node__columns--over-end': dragOverIndex === blocks.length && draggingIndex >= 0 && draggingIndex !== blocks.length }"
+        @dragover.stop.prevent="dragOverIndex = blocks.length"
+        @dragenter.stop.prevent="dragOverIndex = blocks.length"
+        @drop.stop="dropEntry(blocks.length, $event)"
+      >
         <div
           v-for="(block, blockIndex) in blocks"
           :key="block.key"
@@ -424,6 +434,16 @@ function endDrag(): void {
 .diagram-node__block--over {
   border-top: 2px solid var(--accent) !important;
   border-bottom-color: transparent !important;
+}
+
+/* 拖到容器末尾（追加）时，在最后显示蓝色横线 */
+.diagram-node__columns--over-end::after {
+  content: '';
+  display: block;
+  height: 2px;
+  background: var(--accent);
+  margin: 2px 8px 0;
+  border-radius: 1px;
 }
 
 .diagram-node__group-header {
