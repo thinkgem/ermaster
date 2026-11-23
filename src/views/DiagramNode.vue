@@ -78,22 +78,38 @@ function onGlobalPointerMove(event: PointerEvent): void {
   dragOverIndex.value = blocks.value.length
 }
 
-/** 全局 pointerup：松手时根据 dragOverIndex 执行 drop */
+/** 全局 pointerup：无论在哪里松手都清理状态；在 columns 内且 targetIndex 有效时执行 drop */
 function onGlobalPointerUp(event: PointerEvent): void {
   const columns = columnsRef.value
   const sourceIndex = draggingIndex.value
   const targetIndex = dragOverIndex.value
-  cleanupDragListeners()
-  if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return
-  // 如果 targetIndex === draggingIndex 说明在无效区域（header 上）松手了，不执行
-  if (targetIndex === sourceIndex) return
-  // 如果鼠标不在 columns 上了，也不执行
+  // 校验：必须在 columns 内且 targetIndex 有效才 drop
+  let shouldDrop = sourceIndex >= 0
+  if (sourceIndex === targetIndex) shouldDrop = false
   if (columns) {
     const rect = columns.getBoundingClientRect()
     const y = event.clientY - rect.top
-    if (y < 0 || y > rect.height) return
+    if (y < 0 || y > rect.height) shouldDrop = false
   }
-  dropEntry(targetIndex, event as unknown as DragEvent)
+  // 无论如何都清理监听器和状态
+  cleanupDragListeners()
+  draggingIndex.value = -1
+  dragOverIndex.value = -1
+  if (shouldDrop) {
+    dropEntryWithSource(sourceIndex, targetIndex, event)
+  }
+}
+
+/** dropEntry 的带 sourceIndex 参数版本，避免全局重置后读不到 */
+function dropEntryWithSource(sourceIndex: number, targetIndex: number, _event: PointerEvent): void {
+  if (item.value.kind !== 'table' || sourceIndex < 0 || sourceIndex === targetIndex) return
+  const entries = blocks.value.map((block) => block.entry)
+  const [entry] = entries.splice(sourceIndex, 1)
+  const insertAt = targetIndex === blocks.value.length
+    ? entries.length
+    : (sourceIndex < targetIndex ? targetIndex - 1 : targetIndex)
+  entries.splice(insertAt, 0, entry)
+  store.reorderTableEntries(item.value.id, entries)
 }
 
 function cleanupDragListeners(): void {
@@ -240,40 +256,15 @@ function startDrag(index: number, event: DragEvent): void {
   dragOverIndex.value = index
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = 'move'
-    // 设置 dataTransfer 让浏览器保留拖拽视觉（ghost image），但我们用 pointer 事件处理实际放置
     event.dataTransfer.setData('text/plain', String(index))
   }
-  // 延迟一帧注册，避免当前 click 事件干扰
   requestAnimationFrame(() => {
     document.addEventListener('pointermove', onGlobalPointerMove)
     document.addEventListener('pointerup', onGlobalPointerUp)
   })
 }
 
-/** 拖放只提交原有块的重排，核心命令会校验不会增删字段或组引用 */
-function dropEntry(targetIndex: number, _event: DragEvent): void {
-  const sourceIndex = draggingIndex.value
-  if (item.value.kind !== 'table' || sourceIndex < 0 || sourceIndex === targetIndex) {
-    endDrag()
-    return
-  }
-  const entries = blocks.value.map((block) => block.entry)
-  const [entry] = entries.splice(sourceIndex, 1)
-  const insertAt = targetIndex === blocks.value.length
-    ? entries.length
-    : (sourceIndex < targetIndex ? targetIndex - 1 : targetIndex)
-  entries.splice(insertAt, 0, entry)
-  store.reorderTableEntries(item.value.id, entries)
-  endDrag()
-}
-
-/** 清理画布字段块拖放状态 */
-function endDrag(): void {
-  cleanupDragListeners()
-  draggingIndex.value = -1
-  dragOverIndex.value = -1
-}
-
+/** unmount 时兜底清理监听器 */
 onBeforeUnmount(cleanupDragListeners)
 </script>
 
