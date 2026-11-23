@@ -15,6 +15,7 @@ import {
   toTableDraft,
   type ColumnDraft,
   type ColumnGroupDraft,
+  type IndexDraft,
   type TableDraft,
   type TableEntryDraft,
 } from '../core/model/editor'
@@ -261,6 +262,28 @@ function toggleIndexColumn(indexPosition: number, columnId: string, checked: boo
   }
 }
 
+/** 索引卡片展开状态：默认全部折叠，便于一次浏览所有索引 */
+const expandedIndexKeys = shallowRef<Set<string>>(new Set())
+
+/** 索引卡片的稳定 key：已有索引用 origin，新增索引用位置 */
+function indexKey(index: IndexDraft, position: number): string {
+  return index.origin >= 0 ? `idx-${index.origin}` : `new-${position}`
+}
+
+/** 判断索引卡片是否展开 */
+function isIndexExpanded(index: IndexDraft, position: number): boolean {
+  return expandedIndexKeys.value.has(indexKey(index, position))
+}
+
+/** 切换索引卡片展开/折叠 */
+function toggleIndexCard(index: IndexDraft, position: number): void {
+  const next = new Set(expandedIndexKeys.value)
+  const key = indexKey(index, position)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  expandedIndexKeys.value = next
+}
+
 /** 新增索引草稿：默认名称 idx_表名_序号，仅存在于本地，保存时统一创建 XML 节点 */
 function addIndexDraft(): void {
   draft.indexes.push({
@@ -272,6 +295,10 @@ function addIndexDraft(): void {
     description: '',
     columns: [],
   })
+  // 新增后自动展开，便于立即填写名称和字段
+  const next = new Set(expandedIndexKeys.value)
+  next.add(`new-${draft.indexes.length - 1}`)
+  expandedIndexKeys.value = next
 }
 
 /** 删除索引草稿：已有索引在保存时整节点移除 */
@@ -439,10 +466,15 @@ function save(): void {
       <!-- 已有索引用固定 origin，新增索引用位置，避免编辑名称时重建输入框导致失焦 -->
       <fieldset v-for="(index, indexPosition) in draft.indexes" :key="index.origin >= 0 ? `idx-${index.origin}` : `new-${indexPosition}`" class="table-dialog__card">
         <div class="table-dialog__index-header">
-          <strong class="mono">{{ index.name || (store.zh ? '（未命名索引）' : '(unnamed index)') }}</strong>
+          <button class="table-dialog__index-toggle" type="button" :aria-expanded="isIndexExpanded(index, indexPosition)" @click="toggleIndexCard(index, indexPosition)">
+            <span class="table-dialog__caret">{{ isIndexExpanded(index, indexPosition) ? '▾' : '▸' }}</span>
+            <strong class="mono">{{ index.name || (store.zh ? '（未命名索引）' : '(unnamed index)') }}</strong>
+            <span class="muted">{{ index.columns.length }} {{ store.zh ? '列' : 'cols' }}</span>
+          </button>
           <span class="table-dialog__spacer"></span>
           <button class="button table-dialog__delete" type="button" @click="removeIndexDraft(indexPosition)">{{ store.zh ? '删除索引' : 'Delete index' }}</button>
         </div>
+        <template v-if="isIndexExpanded(index, indexPosition)">
         <div class="table-dialog__form">
           <label class="table-dialog__field"><span>{{ store.zh ? '索引名' : 'Index name' }}</span><input v-model="index.name" class="input" /></label>
           <label class="table-dialog__field"><span>{{ store.zh ? '类型' : 'Type' }}</span>
@@ -474,6 +506,7 @@ function save(): void {
             </label>
           </div>
         </div>
+        </template>
       </fieldset>
     </section>
 
@@ -657,6 +690,24 @@ function save(): void {
   align-items: center;
   gap: 7px;
   margin-bottom: 8px;
+}
+
+.table-dialog__index-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.table-dialog__caret {
+  width: 12px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .table-dialog__members {
