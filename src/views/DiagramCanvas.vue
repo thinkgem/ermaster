@@ -90,16 +90,19 @@ function dimensionsOf(item: CanvasItem): { width: number; height: number } {
 }
 
 /** 将领域模型转换为 Vue Flow 节点，position 直接对应 .erm 的 x/y；
- * 显式递增 position.z 让数组末尾的节点（后创建/粘贴的）在上层渲染 */
+ * 显式递增 style.zIndex 让数组末尾的节点（后创建/粘贴的）在上层渲染。
+ * 用 style 而非 position.z，因为 VueFlow 会把 style 直接应用到节点 DOM，
+ * 不受内部 computedPosition 缓存/同步时机影响。 */
 function createNodes(model: DiagramModel): Node<CanvasNodeData>[] {
   return canvasItems(model).map(({ item, kind }, index) => {
     const dimensions = dimensionsOf(item)
     return {
       id: item.id,
       type: 'diagram',
-      position: { x: item.x, y: item.y, z: 10 + index },
+      position: { x: item.x, y: item.y },
       width: dimensions.width,
       height: dimensions.height,
+      style: { zIndex: 10 + index },
       data: { item, kind },
       connectable: false,
       deletable: false,
