@@ -13,6 +13,7 @@ import { PAPER_SIZES, type ErSettingsDraft } from '../core/model/settings'
 import { useDiagramStore } from '../stores/diagram'
 import AppDialog from './AppDialog.vue'
 import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
+import TablePropertiesFields from './TablePropertiesFields.vue'
 
 const emit = defineEmits<{
   close: []
@@ -213,18 +214,10 @@ function save(): void {
       <p class="settings-dialog__notice settings-dialog__field--wide">{{ store.zh ? '这里只修改模型默认数据库，不会批量改写现有字段类型；DDL 导出时仍可另选一个或多个目标数据库。' : 'This changes the model database only. Existing column types are not rewritten.' }}</p>
     </section>
 
-    <section v-else-if="tab === 'advanced'" class="settings-dialog__form">
-      <label class="settings-dialog__field"><span>Schema</span><input v-model="form.tableProperties.schema" class="input" /></label>
-      <label class="settings-dialog__field"><span>Tablespace ID</span><input v-model="form.tableProperties.tablespaceId" class="input" /></label>
-      <label class="settings-dialog__field"><span>{{ store.zh ? '存储引擎' : 'Storage engine' }}</span><input v-model="form.tableProperties.storageEngine" class="input" /></label>
-      <label class="settings-dialog__field"><span>{{ store.zh ? '字符集' : 'Character set' }}</span><input v-model="form.tableProperties.characterSet" class="input" /></label>
-      <label class="settings-dialog__field"><span>{{ store.zh ? '排序规则' : 'Collation' }}</span><input v-model="form.tableProperties.collation" class="input" /></label>
-      <label class="settings-dialog__field"><span>{{ store.zh ? '文本主键长度' : 'Text primary key length' }}</span><input v-model="form.tableProperties.primaryKeyLengthOfText" class="input" type="number" min="0" /></label>
-      <label class="settings-dialog__check settings-dialog__field--wide">
-        <input v-model="form.tableProperties.withoutOids" type="checkbox" />
-        {{ store.zh ? '无 OIDS（WITHOUT OIDS）' : 'WITHOUT OIDS' }}
-      </label>
-      <p class="settings-dialog__notice settings-dialog__field--wide">{{ store.zh ? '这些是全局默认值：表自身的高级属性为空时，DDL 导出会使用这里的值。' : 'Global defaults: used by DDL export when a table does not set its own advanced properties.' }}</p>
+    <section v-else-if="tab === 'advanced'" class="settings-dialog__advanced">
+      <!-- 与表编辑的高级页签共用同一套字段组件 -->
+      <TablePropertiesFields :model="form.tableProperties" />
+      <p class="settings-dialog__notice">{{ store.zh ? '这些是全局默认值：表自身的高级属性为空时，DDL 导出会使用这里的值。' : 'Global defaults: used by DDL export when a table does not set its own advanced properties.' }}</p>
     </section>
 
     <section v-else class="settings-dialog__export">
@@ -264,6 +257,8 @@ function save(): void {
 <style scoped>
 .settings-dialog__tabs { display: flex; gap: 6px; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .settings-dialog__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+/* 高级页签：公共属性组件与提示纵向排列 */
+.settings-dialog__advanced { display: flex; flex-direction: column; gap: 12px; }
 .settings-dialog__field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .settings-dialog__field > span { color: var(--muted); font-size: 11px; }
 .settings-dialog__field--wide { grid-column: 1 / -1; }

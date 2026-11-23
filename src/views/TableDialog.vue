@@ -23,9 +23,11 @@ import {
 import type { TableModel } from '../core/model/types'
 import { useDiagramStore } from '../stores/diagram'
 import AppDialog from './AppDialog.vue'
+import CollapsibleCardHeader from './CollapsibleCardHeader.vue'
 import ColumnDialog from './ColumnDialog.vue'
 import GroupDialog from './GroupDialog.vue'
 import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
+import TablePropertiesFields from './TablePropertiesFields.vue'
 
 const props = defineProps<{
   table: TableModel
@@ -264,26 +266,37 @@ function toggleIndexColumn(indexPosition: number, columnId: string, checked: boo
   }
 }
 
-/** 索引卡片展开状态：默认全部折叠，便于一次浏览所有索引 */
-const expandedIndexKeys = shallowRef<Set<string>>(new Set())
+/** 卡片折叠状态：索引与组合唯一键共用同一套 key 和逻辑 */
+const expandedCards = shallowRef<Set<string>>(new Set())
 
-/** 索引卡片的稳定 key：已有索引用 origin，新增索引用位置 */
-function indexKey(index: IndexDraft, position: number): string {
-  return index.origin >= 0 ? `idx-${index.origin}` : `new-${position}`
+/** 判断卡片是否展开 */
+function isCardExpanded(key: string): boolean {
+  return expandedCards.value.has(key)
 }
 
-/** 判断索引卡片是否展开 */
-function isIndexExpanded(index: IndexDraft, position: number): boolean {
-  return expandedIndexKeys.value.has(indexKey(index, position))
-}
-
-/** 切换索引卡片展开/折叠 */
-function toggleIndexCard(index: IndexDraft, position: number): void {
-  const next = new Set(expandedIndexKeys.value)
-  const key = indexKey(index, position)
+/** 切换卡片展开/折叠 */
+function toggleCard(key: string): void {
+  const next = new Set(expandedCards.value)
   if (next.has(key)) next.delete(key)
   else next.add(key)
-  expandedIndexKeys.value = next
+  expandedCards.value = next
+}
+
+/** 展开卡片，新增条目后立即显示内容 */
+function expandCard(key: string): void {
+  const next = new Set(expandedCards.value)
+  next.add(key)
+  expandedCards.value = next
+}
+
+/** 索引卡片的稳定 key：已有索引用 origin，新增索引用位置 */
+function indexCardKey(index: IndexDraft, position: number): string {
+  return index.origin >= 0 ? `idx-${index.origin}` : `idx-new-${position}`
+}
+
+/** 组合唯一键卡片的稳定 key：已有键用 id，新增键用位置 */
+function uniqueKeyCardKey(key: TableDraft['complexUniqueKeys'][number], position: number): string {
+  return key.id ? `uk-${key.id}` : `uk-new-${position}`
 }
 
 /** 新增索引草稿：默认名称 idx_表名_序号，仅存在于本地，保存时统一创建 XML 节点 */
@@ -298,9 +311,7 @@ function addIndexDraft(): void {
     columns: [],
   })
   // 新增后自动展开，便于立即填写名称和字段
-  const next = new Set(expandedIndexKeys.value)
-  next.add(`new-${draft.indexes.length - 1}`)
-  expandedIndexKeys.value = next
+  expandCard(`idx-new-${draft.indexes.length - 1}`)
 }
 
 /** 删除索引草稿：已有索引在保存时整节点移除 */
@@ -325,6 +336,8 @@ function toggleUniqueColumn(keyPosition: number, columnId: string, checked: bool
 /** 新增组合唯一键草稿，名称与成员列在保存前由用户在卡片内填写 */
 function addUniqueKeyDraft(): void {
   draft.complexUniqueKeys.push(createComplexUniqueKeyDraft())
+  // 新增后自动展开，便于立即填写名称和字段
+  expandCard(`uk-new-${draft.complexUniqueKeys.length - 1}`)
 }
 
 /** 删除组合唯一键草稿；被关系引用的已有键会在保存时由核心命令阻止 */
@@ -486,19 +499,23 @@ function save(): void {
       </div>
       <div v-if="draft.complexUniqueKeys.length === 0" class="table-dialog__empty">{{ store.zh ? '当前表没有组合唯一键，可点击“新增组合唯一键”创建。' : 'No complex unique keys. Use "Add unique key" to create one.' }}</div>
       <!-- key 只使用稳定 id：名称可编辑，放进 key 会让输入框在每次按键后重新挂载而失焦 -->
-      <fieldset v-for="(key, keyPosition) in draft.complexUniqueKeys" :key="key.id || `key-${keyPosition}`" class="table-dialog__card">
-        <div class="table-dialog__index-header">
-          <strong class="mono">{{ key.uniqueKeyName || (store.zh ? '（未命名唯一键）' : '(unnamed unique key)') }}</strong>
-          <span class="muted">{{ key.columnIds.length }} {{ store.zh ? '列' : 'cols' }}</span>
-          <span class="table-dialog__spacer"></span>
-          <button class="button table-dialog__delete" type="button" @click="removeUniqueKeyDraft(keyPosition)">{{ store.zh ? '删除唯一键' : 'Delete unique key' }}</button>
-        </div>
-        <label class="table-dialog__field"><span>{{ store.zh ? '唯一键名' : 'Unique key name' }}</span><input v-model="key.uniqueKeyName" class="input" /></label>
-        <div class="table-dialog__members">
-          <label v-for="column in allColumns" :key="`${column.columnGroupId}:${column.id}`">
-            <input type="checkbox" :checked="key.columnIds.includes(column.id)" @change="toggleUniqueColumn(keyPosition, column.id, ($event.target as HTMLInputElement).checked)" />
-            {{ column.logicalName || column.physicalName }} <span class="mono">{{ column.physicalName }}</span>
-          </label>
+      <fieldset v-for="(key, keyPosition) in draft.complexUniqueKeys" :key="key.id || `uk-new-${keyPosition}`" class="table-dialog__card">
+        <CollapsibleCardHeader
+          :expanded="isCardExpanded(uniqueKeyCardKey(key, keyPosition))"
+          :title="key.uniqueKeyName || (store.zh ? '（未命名唯一键）' : '(unnamed unique key)')"
+          :count="`${key.columnIds.length} ${store.zh ? '列' : 'cols'}`"
+          :delete-label="store.zh ? '删除唯一键' : 'Delete unique key'"
+          @toggle="toggleCard(uniqueKeyCardKey(key, keyPosition))"
+          @delete="removeUniqueKeyDraft(keyPosition)"
+        />
+        <div v-if="isCardExpanded(uniqueKeyCardKey(key, keyPosition))" class="table-dialog__card-body">
+          <label class="table-dialog__field"><span>{{ store.zh ? '唯一键名' : 'Unique key name' }}</span><input v-model="key.uniqueKeyName" class="input" /></label>
+          <div class="table-dialog__members">
+            <label v-for="column in allColumns" :key="`${column.columnGroupId}:${column.id}`">
+              <input type="checkbox" :checked="key.columnIds.includes(column.id)" @change="toggleUniqueColumn(keyPosition, column.id, ($event.target as HTMLInputElement).checked)" />
+              {{ column.logicalName || column.physicalName }} <span class="mono">{{ column.physicalName }}</span>
+            </label>
+          </div>
         </div>
       </fieldset>
     </section>
@@ -516,20 +533,16 @@ function save(): void {
       </div>
       <div v-if="draft.indexes.length === 0" class="table-dialog__empty">{{ store.zh ? '当前表没有索引，可点击“新增索引”创建。' : 'No indexes. Use "Add index" to create one.' }}</div>
       <!-- 已有索引用固定 origin，新增索引用位置，避免编辑名称时重建输入框导致失焦 -->
-      <fieldset v-for="(index, indexPosition) in draft.indexes" :key="index.origin >= 0 ? `idx-${index.origin}` : `new-${indexPosition}`" class="table-dialog__card">
-        <div class="table-dialog__index-header">
-          <button class="table-dialog__index-toggle" type="button" :aria-expanded="isIndexExpanded(index, indexPosition)" @click="toggleIndexCard(index, indexPosition)">
-            <!-- 用矢量箭头代替字符，避免字体字形偏小、变形和基线偏移 -->
-            <span class="table-dialog__caret" :class="{ 'table-dialog__caret--open': isIndexExpanded(index, indexPosition) }" aria-hidden="true">
-              <svg viewBox="0 0 12 12"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            </span>
-            <strong class="mono">{{ index.name || (store.zh ? '（未命名索引）' : '(unnamed index)') }}</strong>
-            <span class="muted">{{ index.columns.length }} {{ store.zh ? '列' : 'cols' }}</span>
-          </button>
-          <span class="table-dialog__spacer"></span>
-          <button class="button table-dialog__delete" type="button" @click="removeIndexDraft(indexPosition)">{{ store.zh ? '删除索引' : 'Delete index' }}</button>
-        </div>
-        <template v-if="isIndexExpanded(index, indexPosition)">
+      <fieldset v-for="(index, indexPosition) in draft.indexes" :key="indexCardKey(index, indexPosition)" class="table-dialog__card">
+        <CollapsibleCardHeader
+          :expanded="isCardExpanded(indexCardKey(index, indexPosition))"
+          :title="index.name || (store.zh ? '（未命名索引）' : '(unnamed index)')"
+          :count="`${index.columns.length} ${store.zh ? '列' : 'cols'}`"
+          :delete-label="store.zh ? '删除索引' : 'Delete index'"
+          @toggle="toggleCard(indexCardKey(index, indexPosition))"
+          @delete="removeIndexDraft(indexPosition)"
+        />
+        <template v-if="isCardExpanded(indexCardKey(index, indexPosition))">
         <div class="table-dialog__form">
           <label class="table-dialog__field"><span>{{ store.zh ? '索引名' : 'Index name' }}</span><input v-model="index.name" class="input" /></label>
           <label class="table-dialog__field"><span>{{ store.zh ? '类型' : 'Type' }}</span>
@@ -565,15 +578,10 @@ function save(): void {
       </fieldset>
     </section>
 
-    <section v-else class="table-dialog__form">
-      <label class="table-dialog__field"><span>Schema</span><input v-model="draft.tableProperties.schema" class="input" /></label>
-      <label class="table-dialog__field"><span>Tablespace ID</span><input v-model="draft.tableProperties.tablespaceId" class="input" /></label>
-      <label class="table-dialog__field"><span>{{ store.zh ? '存储引擎' : 'Storage engine' }}</span><input v-model="draft.tableProperties.storageEngine" class="input" /></label>
-      <label class="table-dialog__field"><span>{{ store.zh ? '字符集' : 'Character set' }}</span><input v-model="draft.tableProperties.characterSet" class="input" /></label>
-      <label class="table-dialog__field"><span>{{ store.zh ? '排序规则' : 'Collation' }}</span><input v-model="draft.tableProperties.collation" class="input" /></label>
-      <label class="table-dialog__field"><span>{{ store.zh ? '文本主键长度' : 'Text primary key length' }}</span><input v-model="draft.tableProperties.primaryKeyLengthOfText" class="input" type="number" min="0" /></label>
-      <label class="table-dialog__field table-dialog__field--wide"><span>{{ store.zh ? '表 option' : 'Table option' }}</span><textarea v-model="draft.option" class="input" rows="4"></textarea></label>
-      <label class="table-dialog__check"><input v-model="draft.tableProperties.withoutOids" type="checkbox" /> {{ store.zh ? '无 OIDS（WITHOUT OIDS）' : 'WITHOUT OIDS' }}</label>
+    <section v-else class="table-dialog__advanced">
+      <!-- 与 ERM 设置“高级”页签共用同一套字段组件 -->
+      <TablePropertiesFields :model="draft.tableProperties" />
+      <label class="table-dialog__field"><span>{{ store.zh ? '表 option' : 'Table option' }}</span><textarea v-model="draft.option" class="input" rows="4"></textarea></label>
     </section>
 
     <p v-if="validationError || store.error" class="table-dialog__error">{{ validationError || store.error }}</p>
@@ -766,62 +774,17 @@ function save(): void {
   border-radius: 6px;
 }
 
-.table-dialog__index-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  min-height: 28px;
-}
-
-.table-dialog__index-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  line-height: 1;
-  cursor: pointer;
-}
-
-/* 折叠箭头：矢量绘制，固定盒子保证与文字垂直居中 */
-.table-dialog__caret {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  color: var(--muted);
-  transition: transform 0.15s ease;
-}
-
-.table-dialog__caret svg {
-  width: 13px;
-  height: 13px;
-}
-
-.table-dialog__caret--open {
-  transform: rotate(90deg);
-}
-
-/* 标题行与展开内容之间留白；折叠时不占高度 */
-.table-dialog__index-header + .table-dialog__form {
+/* 折叠卡片展开后的内容与标题行留白 */
+.table-dialog__card-body,
+.table-dialog__card > .table-dialog__form {
   margin-top: 10px;
 }
 
-.table-dialog__index-header .table-dialog__delete {
-  padding: 3px 9px;
-  font-size: 12px;
-}
-
-/* 组合唯一键卡片标题与名称输入框之间留白 */
-.table-dialog__index-header + .table-dialog__field {
-  margin-top: 10px;
+/* 高级页签：公共属性组件与表级 option 纵向排列 */
+.table-dialog__advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .table-dialog__members {
@@ -887,10 +850,6 @@ function save(): void {
   padding: 40px;
   color: var(--muted);
   text-align: center;
-}
-
-.table-dialog__delete {
-  color: var(--danger);
 }
 
 .table-dialog__error {
