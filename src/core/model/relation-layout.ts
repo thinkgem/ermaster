@@ -72,12 +72,12 @@ export function nodeGeomOf(
   const columns = (model as NodeWithColumns).columns
   const groupHeaders = tableEntryRefs(model as TableModel).filter((e) => e.kind === 'group').length
   const height = Math.max(62, 33 + columns.length * 22 + groupHeaders * 22)
-  let maxRow = 240
+  let maxRow = 180
   for (const col of columns) {
     const logical = col.logicalName || col.physicalName || ''
     const physical = col.logicalName && col.physicalName ? ` / ${col.physicalName}` : ''
-    const namesW = textWidth(logical, 7, 12) + textWidth(physical, 6, 6)
-    const typeW = col.type ? 12 + textWidth(col.type, 6, 6) : 0
+    const namesW = textWidth(logical, 6, 10) + textWidth(physical, 5.5, 5.5)
+    const typeW = col.type ? 8 + textWidth(col.type, 5.5, 5.5) : 0
     const row = 3 + 12 + 48 + 4 + namesW + 4 + typeW
     if (row > maxRow) maxRow = row
   }

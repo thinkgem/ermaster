@@ -35,6 +35,12 @@ const FONT_OPTIONS = [
 const fontOptions = computed(() =>
   FONT_OPTIONS.map((font) => ({ value: font, label: font })))
 
+/** 编辑框实时预览样式：跟随字体与字号选择即时变化 */
+const previewStyle = computed(() => ({
+  fontFamily: form.fontName || 'Arial',
+  fontSize: `${Math.max(6, Math.min(72, Number(form.fontSize) || 14))}px`,
+}))
+
 /** RGB 与颜色输入框的十六进制值互转 */
 function toHex(color: { r: number; g: number; b: number }): string {
   const part = (value: number) => Math.min(255, Math.max(0, Math.round(value))).toString(16).padStart(2, '0')
@@ -76,7 +82,13 @@ function save(): void {
     <div class="note-dialog">
       <label class="note-dialog__field">
         <span>{{ store.zh ? '备注内容' : 'Text' }}</span>
-        <textarea v-model="form.text" class="input note-dialog__text" rows="10"></textarea>
+        <!-- 编辑框实时预览所选字体与字号，点击确定后才应用到画布 -->
+        <textarea
+          v-model="form.text"
+          class="input note-dialog__text"
+          rows="10"
+          :style="previewStyle"
+        ></textarea>
       </label>
       <div class="note-dialog__row">
         <label class="note-dialog__field note-dialog__field--color">

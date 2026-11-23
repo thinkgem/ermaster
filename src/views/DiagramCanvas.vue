@@ -79,18 +79,18 @@ function textWidth(text: string, ascii: number, cjk: number): number {
 
 /**
  * 估算表节点的最小宽度：按"整行最长内容"计算，
- * 保证逻辑名、物理名、字段类型都完整显示、不出现省略号。
- * 行结构：border(3) + padding(12) + flags(48) + gap(4) + names + gap(4) + type(含 paddingLeft 12)。
- * 逻辑名为正文字体（中文按 12px、ASCII 按 7px），物理名/类型为 9px mono（按 6px/字符）。
+ * 保证逻辑名、物理名、字段类型都完整显示、不出现省略号，同时尽量紧凑不留白。
+ * 行结构：border(3) + padding(12) + flags(48) + gap(4) + names + gap(4) + type(含 paddingLeft 8)。
+ * 字号依据：.diagram-node 正文 10px（逻辑名中文 10px、ASCII 6px），物理名/类型为 9px mono（5.5px/字符）。
  */
 function tableMinWidth(item: CanvasItem): number {
   const cols = (item as { columns?: { logicalName?: string; physicalName?: string; type?: string }[] }).columns ?? []
-  let maxRow = 240 // 空表保底宽度
+  let maxRow = 180 // 空表保底宽度
   for (const col of cols) {
     const logical = col.logicalName || col.physicalName || ''
     const physical = col.logicalName && col.physicalName ? ` / ${col.physicalName}` : ''
-    const namesW = textWidth(logical, 7, 12) + textWidth(physical, 6, 6)
-    const typeW = col.type ? 12 + textWidth(col.type, 6, 6) : 0
+    const namesW = textWidth(logical, 6, 10) + textWidth(physical, 5.5, 5.5)
+    const typeW = col.type ? 8 + textWidth(col.type, 5.5, 5.5) : 0
     const row = 3 + 12 + 48 + 4 + namesW + 4 + typeW
     if (row > maxRow) maxRow = row
   }
@@ -130,7 +130,9 @@ function createNodes(model: DiagramModel): Node<CanvasNodeData>[] {
       position: { x: item.x, y: item.y },
       width: dimensions.width,
       height: dimensions.height,
-      style: { zIndex: 10 + index },
+      // 尺寸写进 style：VueFlow 直接把 style 应用到节点 DOM，
+      // 拖拽备注时更新 style.width/height 即可实时调整，无需等松开鼠标
+      style: { zIndex: 10 + index, width: `${dimensions.width}px`, height: `${dimensions.height}px` },
       data: { item, kind },
       connectable: false,
       deletable: false,
@@ -257,7 +259,12 @@ watch(
 /** 拖动缩放时即时更新节点尺寸，保证边框和连线随指针变化 */
 function previewResize(id: string, size: { width: number; height: number }): void {
   nodes.value = nodes.value.map((node) => node.id === id
-    ? { ...node, width: size.width, height: size.height }
+    ? {
+        ...node,
+        width: size.width,
+        height: size.height,
+        style: { ...node.style, width: `${size.width}px`, height: `${size.height}px` },
+      }
     : node)
 }
 
