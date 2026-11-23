@@ -641,13 +641,13 @@ function save(): void {
 
 /* 行内操作列：文字按钮，避免每行放大按钮挤占空间 */
 .table-dialog__actions {
-  text-align: right;
+  text-align: left;
 }
 
-/* 表头与行内按钮右对齐位置保持一致 */
+/* 表头与行内按钮文字左对齐：单元格内边距 9px + 按钮内边距 6px */
 .table-dialog__grid th.table-dialog__actions {
-  padding-right: 15px;
-  text-align: right;
+  padding-left: 15px;
+  text-align: left;
 }
 
 .table-dialog__link {
