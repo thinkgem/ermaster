@@ -127,24 +127,40 @@ function sideBetween(source: CanvasItem, target: CanvasItem): { source: Side; ta
   return dy >= 0 ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
 }
 
-/** 关系从父表（被引用侧）指向子表（外键侧）；折点数据由自定义边读取 */
+/** 关系从父表（被引用侧）指向子表（外键侧）；折点数据由自定义边读取。
+ *  每条边按 (nodeId, side) 分组索引，分配不同 handle 让多条线散开。 */
 const edges = computed<Edge<RelationEdgeData>[]>(() => {
   const model = store.model
   if (!model) return []
   const items = new Map(canvasItems(model).map(({ item }) => [item.id, item]))
-  const result: Edge<RelationEdgeData>[] = []
+  // 先收集所有边的 sides，然后按 (nodeId, side) 统计索引
+  const raw: { source: string; target: string; sideSource: Side; sideTarget: Side; relation: typeof model.relations[number] }[] = []
   for (const relation of model.relations) {
     const source = items.get(relation.sourceTableId)
     const target = items.get(relation.targetTableId)
     if (!source || !target) continue
     const sides = source.id === target.id ? { source: 'right' as Side, target: 'bottom' as Side } : sideBetween(source, target)
+    raw.push({ source: source.id, target: target.id, sideSource: sides.source, sideTarget: sides.target, relation })
+  }
+  // 统计每个 (nodeId, side) 出现的次数
+  const sourceCounts = new Map<string, number>()  // key: nodeId|side, value: count
+  const targetCounts = new Map<string, number>()
+  const result: Edge<RelationEdgeData>[] = []
+  const HANDLE_PER_SIDE = 7
+  for (const { source, target, sideSource, sideTarget, relation } of raw) {
+    const sKey = `${source}|${sideSource}`
+    const tKey = `${target}|${sideTarget}`
+    const sIdx = (sourceCounts.get(sKey) ?? 0) % HANDLE_PER_SIDE
+    const tIdx = (targetCounts.get(tKey) ?? 0) % HANDLE_PER_SIDE
+    sourceCounts.set(sKey, (sourceCounts.get(sKey) ?? 0) + 1)
+    targetCounts.set(tKey, (targetCounts.get(tKey) ?? 0) + 1)
     result.push({
       id: relation.id,
       type: 'relation',
-      source: source.id,
-      target: target.id,
-      sourceHandle: `source-${sides.source}`,
-      targetHandle: `target-${sides.target}`,
+      source,
+      target,
+      sourceHandle: `source-${sideSource}-${sIdx}`,
+      targetHandle: `target-${sideTarget}-${tIdx}`,
       data: { relation },
       markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
       updatable: false,

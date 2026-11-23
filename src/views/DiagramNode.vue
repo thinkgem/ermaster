@@ -179,12 +179,24 @@ const nodeStyle = computed<CSSProperties>(() => {
   } as CSSProperties
 })
 
-const handles = [
-  { id: 'top', position: Position.Top },
-  { id: 'right', position: Position.Right },
-  { id: 'bottom', position: Position.Bottom },
-  { id: 'left', position: Position.Left },
-] as const
+/** 每个方向 7 个 Handle，均匀分布在边缘（12.5% ~ 87.5%）。
+ * 多条关系线从同一方向出来时按索引选不同 Handle，避免挤在一个点上。 */
+const HANDLE_PER_SIDE = 7
+const handles = computed(() => {
+  const result: { id: string; position: Position; style: CSSProperties }[] = []
+  const posMap: Record<string, Position> = { top: Position.Top, right: Position.Right, bottom: Position.Bottom, left: Position.Left }
+  for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+    const position = posMap[side]
+    for (let i = 0; i < HANDLE_PER_SIDE; i += 1) {
+      const pct = 100 * (i + 1) / (HANDLE_PER_SIDE + 1)
+      const style: CSSProperties = side === 'top' || side === 'bottom'
+        ? { left: `${pct}%` }
+        : { top: `${pct}%` }
+      result.push({ id: `${side}-${i}`, position, style })
+    }
+  }
+  return result
+})
 
 /** 名称统一在同一行显示为“逻辑名 / 物理名” */
 function displayNames(value: { logicalName: string; physicalName: string }): string {
@@ -286,6 +298,7 @@ onBeforeUnmount(cleanupDragListeners)
         class="diagram-node__handle"
         type="source"
         :position="handle.position"
+        :style="handle.style"
       />
       <Handle
         v-for="handle in handles"
@@ -294,6 +307,7 @@ onBeforeUnmount(cleanupDragListeners)
         class="diagram-node__handle"
         type="target"
         :position="handle.position"
+        :style="handle.style"
       />
     </template>
 
