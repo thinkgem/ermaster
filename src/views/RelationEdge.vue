@@ -55,19 +55,11 @@ function selfLoopPoints(sp: Point, tp: Point, w: number, h: number): Point[] {
 /** 生成连线经过的全部点。
  *  - 有 bendpoints（用户手工调整过）：按 bendpoints 展开
  *  - 自引用：绕节点的折线路径（直线无意义）
- *  - 普通关系：L 形折线（先沿 sourceSide 方向走到两节点边缘中点，再垂/水平到 target 连接点）
- *
- * 为什么用 L 形折线？
- * 直线连接在 K2,2 型拓扑（两节点出两节点）下必然交叉，散开百分比无法根治。
- * L 形折线把路径拆成 3 段：边缘段 → 中间平行段 → 边缘段。
- * 多条同方向线的中间段平行排列（不交叉），边缘段按散开百分比错开。
- */
+ *  - 普通关系：直线（source → target 连接点） */
 const points = computed<Point[]>(() => {
   const sp = sourcePoint.value
   const tp = targetPoint.value
   const relation = props.data.relation
-  const sourceSide = props.data.sourceSide
-  const targetSide = props.data.targetSide
 
   // 有 bendpoints 时沿用原有逻辑（支持自引用的相对折点展开）
   if (relation.bendpoints.length > 0) {
@@ -91,53 +83,16 @@ const points = computed<Point[]>(() => {
     return selfLoopPoints(sp, tp, props.sourceNode.dimensions.width, props.sourceNode.dimensions.height)
   }
 
-  // L 形折线：水平方向用垂直中间段，垂直方向用水平中间段
-  const source = props.sourceNode
-  const target = props.targetNode
-  const sPos = source.computedPosition
-  const tPos = target.computedPosition
-  const sDim = source.dimensions
-  const tDim = target.dimensions
-
-  // 从哪个方向离开 / 进入决定了中间段走向
-  const isHorizontal = sourceSide === 'left' || sourceSide === 'right'
-    || targetSide === 'left' || targetSide === 'right'
-
-  if (isHorizontal) {
-    // 水平连接：先沿 sourceSide 水平走到两节点边缘中点 X，再垂直到 target 连接点 Y，最后水平到 target
-    // （实际上简化为 3 段：source → midX/midY → target）
-    const sourceEdgeX = sourceSide === 'right' ? sPos.x + sDim.width : sPos.x
-    const targetEdgeX = targetSide === 'left' ? tPos.x : tPos.x + tDim.width
-    const midX = (sourceEdgeX + targetEdgeX) / 2
-    return [
-      sp,
-      { x: midX, y: sp.y },
-      { x: midX, y: tp.y },
-      tp,
-    ]
-  } else {
-    // 垂直连接：先沿 sourceSide 垂直到两节点边缘中点 Y，再水平到 target 连接点 X，最后垂直到 target
-    const sourceEdgeY = sourceSide === 'bottom' ? sPos.y + sDim.height : sPos.y
-    const targetEdgeY = targetSide === 'top' ? tPos.y : tPos.y + tDim.height
-    const midY = (sourceEdgeY + targetEdgeY) / 2
-    return [
-      sp,
-      { x: sp.x, y: midY },
-      { x: tp.x, y: midY },
-      tp,
-    ]
-  }
+  // 普通关系：直线（散开百分比由 computeRelationOffsets 保证多条线不重叠）
+  return [sp, tp]
 })
 
 const path = computed(() => points.value.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' '))
 
-/** 连线方向向量：用 path 最后一段（mid→target）的方向，沿此方向推 label 和 cardinality */
+/** 连线方向向量（source → target），用于沿连线推文字远离节点边缘 */
 const dir = computed(() => {
-  const pathPts = points.value
-  const last = pathPts[pathPts.length - 1]
-  const prev = pathPts[pathPts.length - 2] || last
-  const dx = last.x - prev.x
-  const dy = last.y - prev.y
+  const dx = targetPoint.value.x - sourcePoint.value.x
+  const dy = targetPoint.value.y - sourcePoint.value.y
   const len = Math.hypot(dx, dy) || 1
   return { dx: dx / len, dy: dy / len }
 })
