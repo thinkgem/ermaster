@@ -50,8 +50,8 @@ const placementKind = shallowRef<PlacementKind | null>(null)
 const placementPointer = shallowRef({ x: 0, y: 0 })
 /** 放置模式的默认尺寸 */
 const placementSize = computed(() => {
-  if (placementKind.value === 'note') return { width: 180, height: 80 }
-  return { width: 320, height: 62 }
+  if (placementKind.value === 'note') return { width: 140, height: 56 }
+  return { width: 200, height: 48 }
 })
 
 const store = useDiagramStore()
@@ -567,8 +567,8 @@ defineExpose({ startPlacement, cancelPlacement })
       <div
         class="diagram-canvas__placement-box"
         :style="{
-          left: `${placementPointer.x - placementSize.width / 2}px`,
-          top: `${placementPointer.y - placementSize.height / 2}px`,
+          left: `${placementPointer.x}px`,
+          top: `${placementPointer.y}px`,
           width: `${placementSize.width}px`,
           height: `${placementSize.height}px`,
         }"
