@@ -112,8 +112,8 @@ function save(): void {
     @close="emit('close')"
   >
     <div class="column-dialog__tabs" role="tablist">
-      <button class="button" :class="{ 'button--primary': tab === 'basic' }" type="button" @click="tab = 'basic'">Basic</button>
-      <button class="button" :class="{ 'button--primary': tab === 'detail' }" type="button" @click="tab = 'detail'">Detail</button>
+      <button class="button" :class="{ 'button--primary': tab === 'basic' }" type="button" @click="tab = 'basic'">{{ store.zh ? '基本' : 'Basic' }}</button>
+      <button class="button" :class="{ 'button--primary': tab === 'detail' }" type="button" @click="tab = 'detail'">{{ store.zh ? '详细' : 'Detail' }}</button>
     </div>
 
     <p v-if="shared" class="column-dialog__notice">{{ store.zh ? '这是共享分组字段，修改会影响所有引用表；不能从单个表中删除。' : 'This shared column affects every referencing table.' }}</p>
