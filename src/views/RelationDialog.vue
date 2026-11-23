@@ -21,6 +21,8 @@ import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
 
 const props = defineProps<{
   relation: RelationModel | null
+  /** 新增关系时优先作为父表的 id，通常取画布当前选中的表 */
+  sourceTableId?: string
 }>()
 
 const emit = defineEmits<{
@@ -32,7 +34,9 @@ const emit = defineEmits<{
 const store = useDiagramStore()
 if (!store.model) throw new Error('尚未打开 ERM 模型')
 const model: DiagramModel = store.model
-const draft = reactive(props.relation ? toRelationDraft(model, props.relation) : createRelationDraft(model))
+const draft = reactive(props.relation
+  ? toRelationDraft(model, props.relation)
+  : createRelationDraft(model, props.sourceTableId))
 const validationError = shallowRef('')
 
 const tableOptions = computed<SearchableOption[]>(() => (store.model?.tables ?? []).map((table) => ({

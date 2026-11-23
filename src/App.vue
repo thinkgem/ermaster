@@ -81,7 +81,7 @@ type ActiveDialog =
   | { kind: 'help' | 'tree' | 'details' | 'settings' | 'columnGroups' }
   | { kind: 'table'; tableId: string }
   | { kind: 'column'; ownerId: string; columnId: string; columnGroupId?: string }
-  | { kind: 'relation'; relationId: string }
+  | { kind: 'relation'; relationId: string; sourceTableId?: string }
   | { kind: 'columnGroup'; groupId: string }
   | { kind: 'note'; noteId: string }
 
@@ -347,10 +347,24 @@ function openColumn(target: { ownerId: string; columnId: string; columnGroupId?:
   activeDialog.value = { kind: 'column', ...target }
 }
 
-/** 双击关系线或工具栏新增关系；空 id 表示创建新关系 */
+/** 当前选中对象所属的表 id，用于新增关系时默认父表 */
+function selectedTableId(): string {
+  const current = store.selection
+  if (current.kind === 'table') return current.id
+  if (current.kind === 'column') {
+    return store.model?.tables.some((table) => table.id === current.ownerId) ? current.ownerId : ''
+  }
+  return ''
+}
+
+/** 双击关系线或工具栏新增关系；空 id 表示创建新关系，并把当前选中的表作为父表 */
 function openRelation(relationId = ''): void {
-  if (relationId) store.select({ kind: 'relation', id: relationId })
-  activeDialog.value = { kind: 'relation', relationId }
+  if (relationId) {
+    store.select({ kind: 'relation', id: relationId })
+    activeDialog.value = { kind: 'relation', relationId }
+    return
+  }
+  activeDialog.value = { kind: 'relation', relationId: '', sourceTableId: selectedTableId() }
 }
 
 /** 双击组字段或对象树组节点进入完整组管理 */
@@ -695,8 +709,9 @@ function saveNote(draft: NoteDraft): void {
 
     <RelationDialog
       v-else-if="activeDialog?.kind === 'relation' && (activeDialog.relationId === '' || editingRelation)"
-      :key="activeDialog.relationId || 'new'"
+      :key="`${activeDialog.relationId || 'new'}:${activeDialog.sourceTableId || ''}`"
       :relation="editingRelation"
+      :source-table-id="activeDialog.sourceTableId"
       @close="activeDialog = null"
       @save="saveRelation"
       @delete="requestDeleteRelation(activeDialog.relationId)"

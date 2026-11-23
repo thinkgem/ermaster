@@ -142,10 +142,19 @@ export function toRelationDraft(model: DiagramModel, relation: RelationModel): R
   return draft
 }
 
-/** 创建新增关系草稿，默认选择第一张有引用候选的父表 */
-export function createRelationDraft(model: DiagramModel): RelationDraft {
-  const source = model.tables.find((table) => relationReferenceOptions(model, table.id).length > 0)
-    ?? model.tables[0]
+/**
+ * 创建新增关系草稿。
+ * 传入 preferredSourceId 时优先以该表为父表（如工具栏新增时选中的表）；
+ * 该表没有可用引用项时，回退到第一张有引用候选的父表。
+ */
+export function createRelationDraft(model: DiagramModel, preferredSourceId = ''): RelationDraft {
+  const preferred = preferredSourceId
+    ? model.tables.find((table) => table.id === preferredSourceId)
+    : undefined
+  const source = preferred && relationReferenceOptions(model, preferred.id).length > 0
+    ? preferred
+    : model.tables.find((table) => relationReferenceOptions(model, table.id).length > 0)
+      ?? model.tables[0]
   const target = model.tables.find((table) => table.id !== source?.id) ?? source
   const reference = source ? relationReferenceOptions(model, source.id)[0] : undefined
   const draft: RelationDraft = {

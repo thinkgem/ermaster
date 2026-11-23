@@ -265,6 +265,37 @@ describe('选择已有外键字段', () => {
     draft.foreignKeyColumnIds = ['30', '30']
     expect(() => writeRelationDraft(model, draft)).toThrow('每个引用字段必须选择不同的外键字段')
   })
+
+  it('新增关系时优先使用指定的父表，未指定时仍取第一张可引用表', () => {
+    const document = ErmDocument.parse(`<?xml version="1.0" encoding="UTF-8"?>
+<diagram>
+  <settings><database>MySQL</database></settings>
+  <contents>
+    <table>
+      <id>1</id><physical_name>first</physical_name><logical_name>第一张</logical_name>
+      <columns><normal_column>
+        <id>10</id><physical_name>id</physical_name><type>integer</type><primary_key>true</primary_key>
+      </normal_column></columns>
+    </table>
+    <table>
+      <id>2</id><physical_name>second</physical_name><logical_name>第二张</logical_name>
+      <columns><normal_column>
+        <id>20</id><physical_name>id</physical_name><type>integer</type><primary_key>true</primary_key>
+      </normal_column></columns>
+    </table>
+  </contents>
+</diagram>`)
+    const model = projectDiagram(document)
+
+    const preferred = createRelationDraft(model, '2')
+    expect(preferred.sourceTableId).toBe('2')
+    expect(preferred.targetTableId).toBe('1')
+    expect(preferred.foreignKeyColumnIds).toEqual([''])
+
+    const fallback = createRelationDraft(model)
+    expect(fallback.sourceTableId).toBe('1')
+    expect(fallback.targetTableId).toBe('2')
+  })
 })
 
 describe('父表基数与外键必填', () => {
