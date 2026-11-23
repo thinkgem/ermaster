@@ -336,7 +336,7 @@ function endDrag(): void {
   color: var(--erm-node-text);
 }
 
-/* 右下角缩放柄，悬停时高亮提示可拖拽 */
+/* 右下角缩放柄：默认完全透明隐藏，选中节点时淡入 */
 .diagram-node__resize {
   position: absolute;
   right: 0;
@@ -346,12 +346,19 @@ function endDrag(): void {
   background: linear-gradient(135deg, transparent 45%, currentcolor 45%, currentcolor 58%, transparent 58%);
   color: var(--muted);
   cursor: nwse-resize;
-  opacity: 0.65;
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: auto;
+}
+
+.diagram-node:hover .diagram-node__resize,
+.diagram-node--selected .diagram-node__resize {
+  opacity: 0.55;
 }
 
 .diagram-node__resize:hover {
   color: var(--accent);
-  opacity: 1;
+  opacity: 1 !important;
 }
 
 .diagram-node__note {

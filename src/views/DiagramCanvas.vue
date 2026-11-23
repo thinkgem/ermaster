@@ -380,21 +380,43 @@ defineExpose({ startPlacement, cancelPlacement })
     >
       <Background :variant="BackgroundVariant.Dots" :gap="20" :size="1" />
       <Controls :show-interactive="false" />
-      <Panel position="top-left" class="diagram-canvas__panel">
-        <button class="button" type="button" :disabled="layoutBusy" @click="autoLayout">
-          {{ layoutBusy ? (store.zh ? '布局中…' : 'Laying out…') : (store.zh ? '自动布局' : 'Auto layout') }}
+      <!-- 左下角画布操作：自动布局、适应整图、100%，显示当前缩放比例 -->
+      <Panel position="bottom-left" class="diagram-canvas__panel">
+        <button
+          class="diagram-canvas__btn"
+          type="button"
+          :disabled="layoutBusy"
+          :title="layoutBusy ? (store.zh ? '自动布局中…' : 'Laying out…') : (store.zh ? '自动布局' : 'Auto layout')"
+          @click="autoLayout"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
         </button>
-        <button class="button" type="button" @click="fitEntireDiagram(200)">
-          {{ store.zh ? '适应整图' : 'Fit diagram' }}
+        <button
+          class="diagram-canvas__btn"
+          type="button"
+          :title="store.zh ? '适应整图' : 'Fit diagram'"
+          @click="fitEntireDiagram(200)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
-        <button class="button" type="button" @click="setViewport({ x: 0, y: 0, zoom: 1 })">100%</button>
-        <span class="muted">
+        <button
+          class="diagram-canvas__btn"
+          type="button"
+          title="100%"
+          @click="setViewport({ x: 0, y: 0, zoom: 1 })"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <span class="diagram-canvas__zoom" :title="store.zh ? '当前缩放比例' : 'Current zoom'">
+          {{ Math.round((viewport?.zoom ?? 1) * 100) }}%
+        </span>
+        <span class="diagram-canvas__stats muted">
           {{ store.model?.tables.length ?? 0 }} {{ store.zh ? '表' : 'tables' }} ·
           {{ store.model?.relations.length ?? 0 }} {{ store.zh ? '关系' : 'relations' }}
         </span>
       </Panel>
       <Panel position="bottom-right" class="diagram-canvas__hint muted">
-        {{ store.zh ? '拖动字段或整组排序 · 右下角拖拽调整大小 · 双击表、字段、组、备注或关系编辑' : 'Drag to reorder · drag the corner to resize · double-click tables, columns, groups, notes, or relations to edit' }}
+        {{ store.zh ? '拖动节点移动 · 鼠标悬停右下角可拖拽调整大小 · 双击表、字段、组、备注或关系编辑' : 'Drag nodes to move · hover bottom-right corner to resize · double-click to edit' }}
       </Panel>
       <template #node-diagram="nodeProps">
         <DiagramNode
@@ -451,13 +473,64 @@ defineExpose({ startPlacement, cancelPlacement })
 .diagram-canvas__panel {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px;
+  gap: 4px;
+  margin: 8px;
+  padding: 4px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--panel);
   box-shadow: 0 1px 4px rgb(0 0 0 / 8%);
   font-size: 11px;
+}
+
+/** 画布操作图标按钮 */
+.diagram-canvas__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.diagram-canvas__btn svg {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+
+.diagram-canvas__btn:hover:not(:disabled) {
+  background: var(--hover, rgb(128 128 128 / 10%));
+  color: var(--accent);
+}
+
+.diagram-canvas__btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/** 当前缩放比例 */
+.diagram-canvas__zoom {
+  min-width: 40px;
+  padding: 0 6px;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/** 表/关系统计 */
+.diagram-canvas__stats {
+  padding: 0 6px;
+  font-size: 10px;
 }
 
 .diagram-canvas__hint {
