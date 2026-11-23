@@ -21,6 +21,7 @@ import {
 import type { RelationDraft } from './core/model/relation-editor'
 import type { ColumnModel } from './core/model/types'
 import type { ErSettingsDraft } from './core/model/settings'
+import { getHost } from './bridge/host'
 import ObjectTree from './views/ObjectTree.vue'
 import DetailPanel from './views/DetailPanel.vue'
 import DiagramCanvas from './views/DiagramCanvas.vue'
@@ -43,6 +44,51 @@ type ActiveDialog =
 const store = useDiagramStore()
 const activeDialog = shallowRef<ActiveDialog | null>(null)
 const showExport = shallowRef(false)
+
+/** 界面主题；默认跟随宿主或系统，切换后写入宿主 storage */
+type Theme = 'light' | 'dark'
+const THEME_STORAGE_KEY = 'erm.ui.theme'
+const theme = shallowRef<Theme>('light')
+
+/** 读取宿主主题或系统偏好，作为首次渲染的初始值 */
+function preferredTheme(): Theme {
+  const hostTheme = getHost()?.theme?.appearance
+  if (hostTheme === 'light' || hostTheme === 'dark') return hostTheme
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) return 'dark'
+  return 'light'
+}
+
+/** 把主题写到根元素，style.css 中的变量随 data-theme 切换 */
+function applyTheme(value: Theme): void {
+  theme.value = value
+  document.documentElement.dataset.theme = value
+}
+
+/** 手动切换太阳/月亮，并尽量跨会话记住选择 */
+function toggleTheme(): void {
+  applyTheme(theme.value === 'dark' ? 'light' : 'dark')
+  const storage = getHost()?.storage
+  if (storage && getHost()?.capabilities.storage !== false) {
+    void Promise.resolve(storage.set(THEME_STORAGE_KEY, theme.value)).catch(() => {})
+  }
+}
+
+/** 恢复上次主题；存储不可用时保留宿主或系统主题 */
+async function restoreTheme(): Promise<void> {
+  const storage = getHost()?.storage
+  if (storage && getHost()?.capabilities.storage !== false) {
+    try {
+      const saved = await storage.get(THEME_STORAGE_KEY)
+      if (saved === 'light' || saved === 'dark') {
+        applyTheme(saved)
+        return
+      }
+    } catch {
+      // 存储不可用时继续使用宿主或系统主题
+    }
+  }
+  applyTheme(preferredTheme())
+}
 
 /** 当前表弹窗对应的最新只读投影 */
 const editingTable = computed(() => {
@@ -83,6 +129,7 @@ const editingGroupDraft = computed<ColumnGroupDraft | null>(() => {
 
 onMounted(() => {
   window.addEventListener('keydown', handleHistoryShortcut)
+  void restoreTheme()
   void store.initialize()
 })
 
@@ -220,6 +267,23 @@ function saveColumn(draft: ColumnDraft): void {
       <span class="toolbar__spacer"></span>
       <span v-if="store.status" class="muted">{{ store.status }}</span>
       <span class="muted">{{ store.hostAvailable ? 'DBX' : (store.zh ? '浏览器预览' : 'Browser preview') }}</span>
+      <button
+        class="toolbar__theme"
+        type="button"
+        :title="theme === 'dark' ? (store.zh ? '切换到浅色主题' : 'Switch to light theme') : (store.zh ? '切换到深色主题' : 'Switch to dark theme')"
+        :aria-label="theme === 'dark' ? '浅色主题' : '深色主题'"
+        @click="toggleTheme"
+      >
+        <svg v-if="theme === 'dark'" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2" fill="currentColor" />
+          <g stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <path d="M12 2.4v2.4M12 19.2v2.4M2.4 12h2.4M19.2 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7" />
+          </g>
+        </svg>
+        <svg v-else viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 14.4A8.4 8.4 0 0 1 9.6 4a8.4 8.4 0 1 0 10.4 10.4Z" fill="currentColor" />
+        </svg>
+      </button>
     </header>
 
     <div v-if="store.error && !activeDialog" class="banner">{{ store.error }}</div>
@@ -356,6 +420,31 @@ function saveColumn(draft: ColumnDraft): void {
 .toolbar__dirty {
   color: var(--accent);
   font-weight: 700;
+}
+
+.toolbar__theme {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.toolbar__theme:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.toolbar__theme svg {
+  width: 16px;
+  height: 16px;
 }
 
 .banner {
