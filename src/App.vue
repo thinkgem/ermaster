@@ -688,7 +688,10 @@ function saveNote(draft: NoteDraft): void {
         </ul>
         <h3 class="help__section">{{ store.zh ? '关于' : 'About' }}</h3>
         <div class="help__about">
-          <p><strong>ERMaster</strong> {{ store.zh ? '的浏览器版，由插件架构重构。' : 'browser version, rebuilt as a plugin.' }}</p>
+          <p>
+            <template v-if="store.zh">本软件是 <strong>ERMaster</strong> 的 Web 版，核心功能参考 ERMaster for Eclipse 插件实现。该版本能够正常导入和编辑 *.erm 文件，并保持相同的数据存储格式。</template>
+            <template v-else>This is the Web version of <strong>ERMaster</strong>; core features follow the ERMaster for Eclipse plugin. It can import and edit *.erm files and keeps the same data storage format.</template>
+          </p>
           <p>{{ store.zh ? '作者' : 'Author' }}：<strong>ThinkGem</strong> &nbsp;·&nbsp; {{ store.zh ? '网址' : 'Website' }}：<a href="https://jeesite.com" target="_blank" rel="noopener">jeesite.com</a></p>
         </div>
       </div>
