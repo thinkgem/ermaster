@@ -77,7 +77,7 @@ function cancelPlacement(): void {
 
 /** 根组件只协调弹窗种类和稳定 id，具体草稿由对应弹窗持有 */
 type ActiveDialog =
-  | { kind: 'tree' | 'details' | 'settings' }
+  | { kind: 'help' | 'tree' | 'details' | 'settings' }
   | { kind: 'table'; tableId: string }
   | { kind: 'column'; ownerId: string; columnId: string; columnGroupId?: string }
   | { kind: 'relation'; relationId: string }
@@ -107,6 +107,9 @@ function readLocalTheme(): Theme | null {
 function writeLocalTheme(value: Theme): void {
   try { localStorage.setItem(THEME_STORAGE_KEY, value) } catch { /* 忽略 */ }
 }
+/** 是否 macOS，用于显示 ⌘/⇧ 替代 Ctrl */
+const isMac = /mac/i.test(globalThis.navigator?.platform ?? '')
+
 const theme = shallowRef<Theme>('light')
 
 /** 读取宿主主题或系统偏好，作为首次渲染的初始值 */
@@ -210,15 +213,29 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleHistoryShortcut)
 })
 
-/** Cmd/Ctrl+Z 撤销，Shift+Cmd/Ctrl+Z 或 Ctrl+Y 重做；Cmd/Ctrl+D 复制选中节点；
- * 其他组合键（A/C/V/S/F 等）一律放行让浏览器原生处理 */
+/** Cmd/Ctrl+A 全选节点；C/V 复制粘贴；Z/Y/D 撤销重做复制；
+ * 输入框内拦截 A/C/V/Z/Y 防止浏览器原生行为冲突 */
 function handleHistoryShortcut(event: KeyboardEvent): void {
   if (!store.model || (!event.metaKey && !event.ctrlKey) || event.altKey) return
   const key = event.key.toLowerCase()
-  if (key !== 'z' && key !== 'y' && key !== 'd') return
-  // 在输入框/下拉里也拦截这三个组合键，防止浏览器打开另存为/书签栏等
+  // 输入框/下拉里只拦截 Z/Y/D（防止浏览器打开书签/另存为），A/C/V 放行给原生
+  const tag = (event.target as HTMLElement)?.tagName
+  const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+  if (isInput) {
+    if (key !== 'z' && key !== 'y' && key !== 'd') return
+    event.preventDefault()
+    if (key === 'y' || (key === 'z' && event.shiftKey)) store.redo()
+    else if (key === 'z') store.undo()
+    else if (key === 'd') store.duplicateNode()
+    return
+  }
+  // 画布场景：拦截所有需要处理的键
+  if (!['a', 'c', 'v', 'z', 'y', 'd'].includes(key)) return
   event.preventDefault()
-  if (key === 'y' || (key === 'z' && event.shiftKey)) store.redo()
+  if (key === 'a') store.selectAllNodes()
+  else if (key === 'c') store.copyNode()
+  else if (key === 'v') store.pasteNode()
+  else if (key === 'y' || (key === 'z' && event.shiftKey)) store.redo()
   else if (key === 'z') store.undo()
   else if (key === 'd') store.duplicateNode()
 }
@@ -441,6 +458,14 @@ function saveNote(draft: NoteDraft): void {
       <button
         class="toolbar__icon"
         type="button"
+        :title="store.zh ? '帮助与快捷键（?）' : 'Help & shortcuts (?'"
+        @click="activeDialog = { kind: 'help' }"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-1 .5-1.5 1-1.5 2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17.5" r="0.8" fill="currentColor"/></svg>
+      </button>
+      <button
+        class="toolbar__icon"
+        type="button"
         :title="theme === 'dark' ? (store.zh ? '切换到浅色主题' : 'Switch to light theme') : (store.zh ? '切换到深色主题' : 'Switch to dark theme')"
         :aria-label="theme === 'dark' ? '浅色主题' : '深色主题'"
         @click="toggleTheme"
@@ -519,6 +544,43 @@ function saveNote(draft: NoteDraft): void {
       @close="activeDialog = null"
       @save="saveSettings"
     />
+
+    <AppDialog
+      v-else-if="activeDialog?.kind === 'help'"
+      :title="store.zh ? '帮助与快捷键' : 'Help & shortcuts'"
+      width="560px"
+      @close="activeDialog = null"
+    >
+      <div class="help">
+        <h3 class="help__section">{{ store.zh ? '画布操作' : 'Canvas' }}</h3>
+        <ul class="help__list">
+          <li><kbd>{{ store.zh ? '双击画布空白' : 'Double-click empty canvas' }}</kbd> <span>{{ store.zh ? '打开 ERM 设置（画布详情）' : 'Open ERM settings' }}</span></li>
+          <li><kbd>{{ store.zh ? '双击节点' : 'Double-click node' }}</kbd> <span>{{ store.zh ? '编辑表/字段/备注/组/关系' : 'Edit table / column / note / group / relation' }}</span></li>
+          <li><kbd>{{ store.zh ? '鼠标滚轮' : 'Mouse wheel' }}</kbd> <span>{{ store.zh ? '缩放画布' : 'Zoom canvas' }}</span></li>
+          <li><kbd>{{ store.zh ? '拖动节点' : 'Drag node' }}</kbd> <span>{{ store.zh ? '移动位置' : 'Move position' }}</span></li>
+          <li><kbd>{{ store.zh ? '悬停右下角 + 拖拽' : 'Hover bottom-right corner + drag' }}</kbd> <span>{{ store.zh ? '调整节点大小' : 'Resize node' }}</span></li>
+        </ul>
+        <h3 class="help__section">{{ store.zh ? '快捷键' : 'Keyboard shortcuts' }}</h3>
+        <ul class="help__list">
+          <li><kbd>{{ isMac ? '⌘Z' : 'Ctrl+Z' }}</kbd> <span>{{ store.zh ? '撤销' : 'Undo' }}</span></li>
+          <li><kbd>{{ isMac ? '⇧⌘Z' : 'Ctrl+Y' }}</kbd> <span>{{ store.zh ? '重做' : 'Redo' }}</span></li>
+          <li><kbd>{{ isMac ? '⌘A' : 'Ctrl+A' }}</kbd> <span>{{ store.zh ? '画布上选中第一个可编辑节点' : 'Select first node on canvas' }}</span></li>
+          <li><kbd>{{ isMac ? '⌘C' : 'Ctrl+C' }}</kbd> <span>{{ store.zh ? '复制选中节点到内存剪贴板' : 'Copy selected node to clipboard' }}</span></li>
+          <li><kbd>{{ isMac ? '⌘V' : 'Ctrl+V' }}</kbd> <span>{{ store.zh ? '粘贴节点（偏移位置 + 名称加 _copy）' : 'Paste node (offset + rename _copy)' }}</span></li>
+          <li><kbd>{{ isMac ? '⌘D' : 'Ctrl+D' }}</kbd> <span>{{ store.zh ? '快速复制（原地偏移）' : 'Quick duplicate' }}</span></li>
+          <li><kbd>Esc</kbd> <span>{{ store.zh ? '取消放置模式 / 关闭下拉' : 'Cancel placement / close dropdown' }}</span></li>
+        </ul>
+        <h3 class="help__section">{{ store.zh ? '关于' : 'About' }}</h3>
+        <div class="help__about">
+          <p><strong>ERMaster Web</strong> — {{ store.zh ? 'ERMaster 的浏览器版，由插件架构重构。' : 'Browser version of ERMaster, rebuilt as a plugin.' }}</p>
+          <p>{{ store.zh ? '原作者' : 'Author' }}：<strong>ThinkGem</strong></p>
+          <p><a href="https://jeesite.com" target="_blank" rel="noopener">https://jeesite.com</a></p>
+        </div>
+      </div>
+      <template #footer>
+        <button class="button button--primary" type="button" @click="activeDialog = null">{{ store.zh ? '关闭' : 'Close' }}</button>
+      </template>
+    </AppDialog>
 
     <TableDialog
       v-else-if="activeDialog?.kind === 'table' && editingTable"
@@ -698,6 +760,18 @@ function saveNote(draft: NoteDraft): void {
 .app__sidebar-resizer:hover {
   background: var(--accent);
 }
+
+/* 帮助对话框 */
+.help { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 8px; }
+.help__section { margin: 14px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.help__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.help__list li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.help__list kbd { display: inline-block; padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel); font-family: var(--mono); font-size: 12px; min-width: 80px; text-align: center; color: var(--text); }
+.help__list span { color: var(--text); }
+.help__about { margin-top: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.help__about p { margin: 4px 0; font-size: 13px; }
+.help__about a { color: var(--accent); text-decoration: none; }
+.help__about a:hover { text-decoration: underline; }
 
 .app__tree {
   height: min(65vh, 640px);

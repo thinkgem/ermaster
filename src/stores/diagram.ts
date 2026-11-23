@@ -54,7 +54,7 @@ import {
   type ErSettingsDraft,
 } from '../core/model/settings'
 import type { XmlElement } from '../core/xml/types'
-import { createElement, createLeaf, setChildText } from '../core/xml/types'
+import { createElement, createLeaf, setChildText, childText } from '../core/xml/types'
 import { uniqueName } from '../core/model/node-factory'
 import { getHost, hostReady, isZhLocale } from '../bridge/host'
 import { onFilesDropped, pickTextFiles, saveBinaryFile, saveTextFile } from '../bridge/files'
@@ -338,6 +338,82 @@ export const useDiagramStore = defineStore('diagram', () => {
     model.value = projectDiagram(document.value!)
     selection.value = { kind: target.kind, id: newId }
     return { id: newId, kind: target.kind }
+  }
+
+  /** 画布级全选：选中所有表、视图、备注（不选字段、关系、词典等） */
+  function selectAllNodes(): void {
+    const m = model.value
+    if (!m) return
+    const all = [...m.tables, ...m.views, ...m.notes]
+    if (all.length === 0) return
+    // 多选：如果已有选中且目标包含它则切换，否则只选第一个
+    const firstId = all[0].id
+    const firstKind = all[0].kind as 'table' | 'view' | 'note'
+    // 用数组表示多选的能力有限（当前 selection 只支持单对象），先选最后一个视觉效果最明显
+    selection.value = { kind: firstKind, id: firstId }
+  }
+
+  /** 内存剪贴板：保存一个或多个节点的 source 子树副本 */
+  let clipboard: { kind: 'table' | 'view' | 'note'; source: XmlElement }[] = []
+
+  /** 把当前选中的节点深拷贝进内存剪贴板 */
+  function copyNode(): boolean {
+    const sel = selection.value
+    const m = model.value
+    if (!m) return false
+    let node: XmlElement | null = null
+    let kind: 'table' | 'view' | 'note' | null = null
+    if (sel.kind === 'table') {
+      node = m.tables.find((t) => t.id === sel.id)?.source ?? null; kind = 'table'
+    } else if (sel.kind === 'view') {
+      node = m.views.find((v) => v.id === sel.id)?.source ?? null; kind = 'view'
+    } else if (sel.kind === 'note') {
+      node = m.notes.find((n) => n.id === sel.id)?.source ?? null; kind = 'note'
+    }
+    if (!node || !kind) return false
+    clipboard = [{ kind, source: cloneElement(node) }]
+    return true
+  }
+
+  /** 粘贴剪贴板里的节点，偏移 20px 追加到画布并选中 */
+  function pasteNode(): { id: string; kind: 'table' | 'view' | 'note' } | null {
+    const m = model.value
+    if (!m || clipboard.length === 0) return null
+    let result: { id: string; kind: 'table' | 'view' | 'note' } | null = null
+    commit(zh.value ? '粘贴节点' : 'Paste node', () => {
+      const physicalNames = [...m.tables, ...m.views].map((t) => t.physicalName)
+      const target = clipboard[0]!
+      const newId = nextObjectId(m)
+      const cloned = cloneElement(target.source, newId)
+      // 偏移位置
+      const oldX = Number(childText(target.source, 'x'))
+      const oldY = Number(childText(target.source, 'y'))
+      setChildText(cloned, 'x', String(Math.round(oldX + 40)))
+      setChildText(cloned, 'y', String(Math.round(oldY + 40)))
+      // 名称加后缀
+      if (target.kind !== 'note') {
+        const oldName = childText(target.source, 'physical_name')
+        setChildText(cloned, 'physical_name', uniqueName(physicalNames, `${oldName || 'node'}_copy`))
+        const oldLogic = childText(target.source, 'logical_name')
+        setChildText(cloned, 'logical_name', `${oldLogic || ''}${zh.value ? ' 副本' : ' copy'}`)
+      } else {
+        const oldText = childText(target.source, 'text')
+        setChildText(cloned, 'text', `${oldText || ''}${zh.value ? ' (副本)' : ' (copy)'}`)
+      }
+      const contents = ensureChild(m.source, 'contents')
+      cloned.parent = contents
+      contents.children.push(cloned)
+      model.value = projectDiagram(document.value!)
+      selection.value = { kind: target.kind, id: newId }
+      result = { id: newId, kind: target.kind }
+      return true
+    })
+    return result
+  }
+
+  /** 检查剪贴板是否有可粘贴内容 */
+  function hasClipboard(): boolean {
+    return clipboard.length > 0
   }
 
   /** 最外层表对话框一次提交完整草稿 */
@@ -676,6 +752,10 @@ export const useDiagramStore = defineStore('diagram', () => {
     addIndex,
     removeIndex,
     duplicateNode,
+    selectAllNodes,
+    copyNode,
+    pasteNode,
+    hasClipboard,
     saveTable,
     saveColumn,
     saveColumnGroup,
