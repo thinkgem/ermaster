@@ -7,7 +7,7 @@
 <!-- ERM 节点：标题和字段以“逻辑名 / 物理名”单行显示，普通字段与整组均可拖拽排序 -->
 <script setup lang="ts">
 import { computed, shallowRef, type CSSProperties } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
+import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { tableEntryRefs, type TableEntryRef } from '../core/model/editor'
 import type { ColumnModel } from '../core/model/types'
 import { useDiagramStore } from '../stores/diagram'
@@ -20,8 +20,11 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   editTable: [tableId: string]
+  editNote: [noteId: string]
   editColumn: [target: { ownerId: string; columnId: string; columnGroupId?: string }]
   editGroup: [groupId: string]
+  resize: [size: { width: number; height: number }]
+  resizeEnd: [size: { width: number; height: number }]
 }>()
 
 /** 画布字段块：普通字段占一个块，共享组及其全部字段占一个不可拆分的块 */
@@ -33,6 +36,7 @@ interface CanvasEntryBlock {
 }
 
 const store = useDiagramStore()
+const { findNode, viewport } = useVueFlow()
 const item = computed(() => props.data.item)
 const draggingIndex = shallowRef(-1)
 const dragOverIndex = shallowRef(-1)
@@ -117,9 +121,47 @@ function selectColumn(column: ColumnModel): void {
   })
 }
 
-/** 双击表头或节点空白编辑表；视图和备注仍使用详情弹窗 */
+/** 双击表头编辑表，双击备注进入备注详情 */
 function editNode(): void {
   if (item.value.kind === 'table') emit('editTable', item.value.id)
+  else if (item.value.kind === 'note') emit('editNote', item.value.id)
+}
+
+/**
+ * 右下角拖拽调整节点大小。
+ * 指针位移按当前缩放折算为画布坐标，拖动过程只更新显示，抬起后才写入 XML。
+ */
+function startResize(event: PointerEvent): void {
+  const node = findNode(item.value.id)
+  const startWidth = Number(node?.dimensions?.width) || 240
+  const startHeight = Number(node?.dimensions?.height) || 80
+  const startX = event.clientX
+  const startY = event.clientY
+  const zoom = viewport.value?.zoom || 1
+  const minimumWidth = item.value.kind === 'note' ? 80 : 120
+  const minimumHeight = item.value.kind === 'note' ? 40 : 60
+  let latest: { width: number; height: number } = { width: startWidth, height: startHeight }
+
+  /** 根据指针位置计算并预览新尺寸 */
+  const move = (moveEvent: PointerEvent) => {
+    latest = {
+      width: Math.max(minimumWidth, Math.round(startWidth + (moveEvent.clientX - startX) / zoom)),
+      height: Math.max(minimumHeight, Math.round(startHeight + (moveEvent.clientY - startY) / zoom)),
+    }
+    emit('resize', latest)
+  }
+
+  /** 结束拖拽并提交最终尺寸 */
+  const finish = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', finish)
+    window.removeEventListener('pointercancel', finish)
+    emit('resizeEnd', latest)
+  }
+
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', finish)
+  window.addEventListener('pointercancel', finish)
 }
 
 /** 双击普通字段进入字段编辑；双击组字段进入整个共享组管理 */
@@ -258,11 +300,19 @@ function endDrag(): void {
         <div v-if="blocks.length === 0" class="diagram-node__empty">无列</div>
       </div>
     </template>
+    <!-- 右下角缩放柄：拖动只预览，抬起后由画布统一提交尺寸 -->
+    <div
+      class="diagram-node__resize nodrag"
+      :title="store.zh ? '拖动调整大小' : 'Drag to resize'"
+      @pointerdown.stop.prevent="startResize"
+      @dblclick.stop
+    ></div>
   </div>
 </template>
 
 <style scoped>
 .diagram-node {
+  position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -281,9 +331,27 @@ function endDrag(): void {
 
 .diagram-node--note {
   padding: 8px;
-  border-color: #d7bd55;
-  background: #fffbd9;
-  color: #403b24;
+  border-color: color-mix(in srgb, var(--erm-node-color) 65%, #000 35%);
+  background: var(--erm-node-color);
+  color: var(--erm-node-text);
+}
+
+/* 右下角缩放柄，悬停时高亮提示可拖拽 */
+.diagram-node__resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  background: linear-gradient(135deg, transparent 45%, currentcolor 45%, currentcolor 58%, transparent 58%);
+  color: var(--muted);
+  cursor: nwse-resize;
+  opacity: 0.65;
+}
+
+.diagram-node__resize:hover {
+  color: var(--accent);
+  opacity: 1;
 }
 
 .diagram-node__note {

@@ -16,6 +16,7 @@ import {
   toColumnGroupDraft,
   type ColumnDraft,
   type ColumnGroupDraft,
+  type NoteDraft,
   type TableDraft,
 } from './core/model/editor'
 import type { RelationDraft } from './core/model/relation-editor'
@@ -31,6 +32,7 @@ import TableDialog from './views/TableDialog.vue'
 import ColumnDialog from './views/ColumnDialog.vue'
 import RelationDialog from './views/RelationDialog.vue'
 import GroupDialog from './views/GroupDialog.vue'
+import NoteDialog from './views/NoteDialog.vue'
 import SettingsDialog from './views/SettingsDialog.vue'
 
 /** 根组件只协调弹窗种类和稳定 id，具体草稿由对应弹窗持有 */
@@ -40,6 +42,7 @@ type ActiveDialog =
   | { kind: 'column'; ownerId: string; columnId: string; columnGroupId?: string }
   | { kind: 'relation'; relationId: string }
   | { kind: 'columnGroup'; groupId: string }
+  | { kind: 'note'; noteId: string }
 
 const store = useDiagramStore()
 const activeDialog = shallowRef<ActiveDialog | null>(null)
@@ -127,6 +130,13 @@ const editingGroupDraft = computed<ColumnGroupDraft | null>(() => {
   return group ? toColumnGroupDraft(group) : null
 })
 
+/** 当前备注详情弹窗对应的最新只读投影 */
+const editingNote = computed(() => {
+  const dialog = activeDialog.value
+  if (dialog?.kind !== 'note') return null
+  return store.model?.notes.find((note) => note.id === dialog.noteId) ?? null
+})
+
 onMounted(() => {
   window.addEventListener('keydown', handleHistoryShortcut)
   void restoreTheme()
@@ -182,6 +192,12 @@ function openGroup(groupId: string): void {
   activeDialog.value = { kind: 'columnGroup', groupId }
 }
 
+/** 双击备注进入备注详情 */
+function openNote(noteId: string): void {
+  store.select({ kind: 'note', id: noteId })
+  activeDialog.value = { kind: 'note', noteId }
+}
+
 /** 对象树或工具栏根据选中类型路由到专用弹窗或通用详情弹窗 */
 function openSelection(selection: Selection): void {
   store.select(selection)
@@ -227,6 +243,12 @@ function saveSettings(draft: ErSettingsDraft): void {
 function saveColumn(draft: ColumnDraft): void {
   const dialog = activeDialog.value
   if (dialog?.kind === 'column' && store.saveColumn(dialog.ownerId, draft)) activeDialog.value = null
+}
+
+/** 备注详情一次提交文本、颜色和尺寸 */
+function saveNote(draft: NoteDraft): void {
+  const dialog = activeDialog.value
+  if (dialog?.kind === 'note' && store.saveNote(dialog.noteId, draft)) activeDialog.value = null
 }
 </script>
 
@@ -292,6 +314,7 @@ function saveColumn(draft: ColumnDraft): void {
     <main v-if="store.model" class="workspace">
       <DiagramCanvas
         @edit-table="openTable"
+        @edit-note="openNote"
         @edit-column="openColumn"
         @edit-group="openGroup"
         @edit-relation="openRelation"
@@ -380,6 +403,14 @@ function saveColumn(draft: ColumnDraft): void {
       :database="store.database"
       @close="activeDialog = null"
       @save="saveColumnGroup"
+    />
+
+    <NoteDialog
+      v-else-if="activeDialog?.kind === 'note' && editingNote"
+      :key="editingNote.id"
+      :note="editingNote"
+      @close="activeDialog = null"
+      @save="saveNote"
     />
   </div>
 </template>

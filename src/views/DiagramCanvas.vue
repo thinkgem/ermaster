@@ -33,6 +33,7 @@ import '@vue-flow/controls/dist/style.css'
 
 const emit = defineEmits<{
   editTable: [tableId: string]
+  editNote: [noteId: string]
   editColumn: [target: { ownerId: string; columnId: string; columnGroupId?: string }]
   editGroup: [groupId: string]
   editRelation: [relationId: string]
@@ -43,6 +44,8 @@ const store = useDiagramStore()
 const nodes = shallowRef<Node<CanvasNodeData>[]>([])
 const layoutBusy = shallowRef(false)
 const layoutError = shallowRef('')
+/** 本次会话中用户主动调整过尺寸的节点，优先使用 XML 中保存的尺寸 */
+const resizedIds = shallowRef(new Set<string>())
 
 /** 按 contents 中的表、视图、备注顺序生成画布条目 */
 function canvasItems(model: DiagramModel): { item: CanvasItem; kind: 'table' | 'view' | 'note' }[] {
@@ -62,8 +65,11 @@ function dimensionsOf(item: CanvasItem): { width: number; height: number } {
     ? 80
     : Math.max(62, 33 + item.columns.length * 22 + groupHeaders * 20)
   const originalWidth = item.width > 0 ? item.width : item.kind === 'note' ? 180 : 240
+  const width = item.kind === 'table' && !resizedIds.value.has(item.id)
+    ? Math.min(originalWidth, 320)
+    : originalWidth
   return {
-    width: item.kind === 'table' ? Math.min(originalWidth, 320) : originalWidth,
+    width,
     height: item.kind === 'note'
       ? (item.height > 0 ? item.height : contentHeight)
       : Math.max(item.height, contentHeight),
@@ -151,10 +157,24 @@ watch(
 watch(
   () => store.fileName,
   async () => {
+    resizedIds.value = new Set()
     await nextTick()
     await setViewport({ x: 0, y: 0, zoom: 1 })
   },
 )
+
+/** 拖动缩放时即时更新节点尺寸，保证边框和连线随指针变化 */
+function previewResize(id: string, size: { width: number; height: number }): void {
+  nodes.value = nodes.value.map((node) => node.id === id
+    ? { ...node, width: size.width, height: size.height }
+    : node)
+}
+
+/** 缩放结束时记录节点并一次写回 XML，整次拖拽只占一条历史 */
+function commitResize(id: string, size: { width: number; height: number }): void {
+  resizedIds.value = new Set([...resizedIds.value, id])
+  store.resizeNode(id, size.width, size.height)
+}
 
 /** 直接按模型几何信息适配整图，不依赖节点 ResizeObserver 的完成时机 */
 async function fitEntireDiagram(duration = 0): Promise<void> {
@@ -291,14 +311,17 @@ async function autoLayout(): Promise<void> {
         </span>
       </Panel>
       <Panel position="bottom-right" class="diagram-canvas__hint muted">
-        {{ store.zh ? '拖动字段或整组排序 · 双击表、字段、组或关系编辑 · 双击空白设置' : 'Drag columns/groups to reorder · Double-click tables, columns, groups, or relations to edit' }}
+        {{ store.zh ? '拖动字段或整组排序 · 右下角拖拽调整大小 · 双击表、字段、组、备注或关系编辑' : 'Drag to reorder · drag the corner to resize · double-click tables, columns, groups, notes, or relations to edit' }}
       </Panel>
       <template #node-diagram="nodeProps">
         <DiagramNode
           v-bind="nodeProps"
           @edit-table="emit('editTable', $event)"
+          @edit-note="emit('editNote', $event)"
           @edit-column="emit('editColumn', $event)"
           @edit-group="emit('editGroup', $event)"
+          @resize="previewResize(nodeProps.id, $event)"
+          @resize-end="commitResize(nodeProps.id, $event)"
         />
       </template>
       <template #edge-relation="edgeProps">

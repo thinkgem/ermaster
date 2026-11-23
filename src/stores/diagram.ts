@@ -25,12 +25,15 @@ import {
   writeColumnGroupDraft,
   writeElementField,
   writeNodePositions,
+  writeNodeSize,
+  writeNoteDraft,
   writeTableDraft,
   writeTableEntryOrder,
   type ColumnDraft,
   type ColumnGroupDraft,
   type ElementFieldOptions,
   type NodePosition,
+  type NoteDraft,
   type TableDraft,
   type TableEntryRef,
 } from '../core/model/editor'
@@ -275,6 +278,17 @@ export const useDiagramStore = defineStore('diagram', () => {
     commit(zh.value ? '移动节点' : 'Move nodes', () => writeNodePositions(model.value!, positions) > 0)
   }
 
+  /** 拖拽调整节点大小，尺寸写回 XML 并占用一条历史 */
+  function resizeNode(id: string, width: number, height: number): boolean {
+    return commit(zh.value ? '调整节点大小' : 'Resize node', () =>
+      writeNodeSize(model.value!, { id, width, height }))
+  }
+
+  /** 备注详情一次提交文本、颜色和尺寸 */
+  function saveNote(noteId: string, draft: NoteDraft): boolean {
+    return commit(zh.value ? '编辑备注' : 'Edit note', () => writeNoteDraft(model.value!, noteId, draft))
+  }
+
   /** 用历史快照替换整份文档，并重新建立领域投影 */
   function restoreSnapshot(text: string, target: Selection): void {
     document.value = ErmDocument.parse(text)
@@ -517,6 +531,8 @@ export const useDiagramStore = defineStore('diagram', () => {
     createSettingsDraft,
     saveSettings,
     moveNodes,
+    resizeNode,
+    saveNote,
     undo,
     redo,
     openFiles,

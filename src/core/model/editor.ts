@@ -25,6 +25,7 @@ import type {
   ComplexUniqueKeyModel,
   DiagramModel,
   IndexModel,
+  NoteModel,
   SequenceModel,
   TableModel,
   TablePropertiesModel,
@@ -96,6 +97,69 @@ export interface NodePosition {
   id: string
   x: number
   y: number
+}
+
+/** 一次节点尺寸修改 */
+export interface NodeSize {
+  id: string
+  width: number
+  height: number
+}
+
+/**
+ * 回写表、视图或备注的画布尺寸。
+ * 尺寸只影响画布显示，不改变字段内容和报表数据。
+ */
+export function writeNodeSize(model: DiagramModel, size: NodeSize): boolean {
+  const node = [...model.tables, ...model.views, ...model.notes].find((item) => item.id === size.id)
+  if (!node) return false
+  if (!Number.isFinite(size.width) || !Number.isFinite(size.height)) {
+    throw new Error(`节点 ${size.id} 的尺寸无效`)
+  }
+  const width = Math.max(80, Math.round(size.width))
+  const height = Math.max(40, Math.round(size.height))
+  if (node.width === width && node.height === height) return false
+  setChildText(node.source, 'width', String(width))
+  setChildText(node.source, 'height', String(height))
+  return true
+}
+
+/** 备注编辑草稿；字段顺序与 ERMaster 的 note 节点一致 */
+export interface NoteDraft {
+  text: string
+  color: { r: number; g: number; b: number }
+  width: number
+  height: number
+}
+
+/** 把备注投影复制为独立草稿 */
+export function toNoteDraft(note: NoteModel): NoteDraft {
+  return {
+    text: note.text,
+    color: { ...note.color },
+    width: note.width,
+    height: note.height,
+  }
+}
+
+/** 原子回写备注文本、颜色与尺寸，保留未知节点 */
+export function writeNoteDraft(model: DiagramModel, noteId: string, draft: NoteDraft): boolean {
+  const note = model.notes.find((item) => item.id === noteId)
+  if (!note) throw new Error(`备注不存在：${noteId}`)
+  let changed = false
+  changed = writeElementField(note.source, 'text', draft.text) || changed
+  changed = writeNodeSize(model, { id: noteId, width: draft.width, height: draft.height }) || changed
+  const color = ensureChild(note.source, 'color')
+  changed = writeElementField(color, 'r', clampColor(draft.color.r)) || changed
+  changed = writeElementField(color, 'g', clampColor(draft.color.g)) || changed
+  changed = writeElementField(color, 'b', clampColor(draft.color.b)) || changed
+  return changed
+}
+
+/** 颜色分量限制在 0-255，避免输入越界写入非法 RGB */
+function clampColor(value: number): number {
+  if (!Number.isFinite(value)) return 255
+  return Math.min(255, Math.max(0, Math.round(value)))
 }
 
 /**
