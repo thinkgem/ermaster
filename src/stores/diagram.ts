@@ -925,33 +925,59 @@ export const useDiagramStore = defineStore('diagram', () => {
 
   /** 最近打开过的工程（插件本地记录；handleId 仅在当前会话内有效） */
   const recentProjects = ref<RecentProject[]>([])
-  /** 从 localStorage 读取最近工程名称，并尽量复用当前会话已有的目录句柄 */
-  function loadRecentProjects(): void {
-    try {
-      const raw = localStorage.getItem(RECENT_PROJECTS_KEY)
-      const names: string[] = raw ? JSON.parse(raw) : []
-      if (!Array.isArray(names)) return
-      const withHandles = recentProjects.value
-      recentProjects.value = names.map((name) => {
-        const session = withHandles.find((item) => item.name === name && item.handleId)
-        return session ?? { name, handleId: null }
-      })
-    } catch {
-      recentProjects.value = []
+  /**
+   * 读取最近工程名称，并尽量复用当前会话已有的目录句柄。
+   * 优先宿主插件存储（沙箱 iframe 内 localStorage 通常不可用），
+   * 无宿主时回退 localStorage（浏览器预览）。
+   */
+  async function loadRecentProjects(): Promise<void> {
+    const host = getHost()
+    let names: string[] = []
+    if (host?.storage && host.capabilities.storage !== false) {
+      try {
+        const saved = await host.storage.get<unknown>(RECENT_PROJECTS_KEY)
+        if (Array.isArray(saved)) {
+          names = saved.filter((item): item is string => typeof item === 'string')
+        }
+      } catch {
+        // 宿主存储不可用时继续尝试 localStorage
+      }
     }
+    if (names.length === 0) {
+      try {
+        const raw = localStorage.getItem(RECENT_PROJECTS_KEY)
+        const parsed = raw ? JSON.parse(raw) : []
+        if (Array.isArray(parsed)) {
+          names = parsed.filter((item): item is string => typeof item === 'string')
+        }
+      } catch {
+        // 沙箱 iframe 中 localStorage 可能不可用，忽略
+      }
+    }
+    const withHandles = recentProjects.value
+    recentProjects.value = names.map((name) => {
+      const session = withHandles.find((item) => item.name === name && item.handleId)
+      return session ?? { name, handleId: null }
+    })
   }
+
   /** 记录 / 更新一条最近工程并持久化名称列表（最多 10 条） */
   function rememberRecentProject(name: string, handleId: string | null): void {
     const next = recentProjects.value.filter((item) => item.name !== name)
     next.unshift({ name, handleId })
     recentProjects.value = next.slice(0, 10)
+    const names = recentProjects.value.map((item) => item.name)
+    // 双写：宿主插件存储负责跨会话持久化，localStorage 仅作浏览器预览兜底
+    const host = getHost()
+    if (host?.storage && host.capabilities.storage !== false) {
+      void Promise.resolve(host.storage.set(RECENT_PROJECTS_KEY, names)).catch(() => {
+        // 写入失败时保留内存记录
+      })
+    }
     try {
-      localStorage.setItem(
-        RECENT_PROJECTS_KEY,
-        JSON.stringify(recentProjects.value.map((item) => item.name)),
-      )
+      localStorage.setItem(RECENT_PROJECTS_KEY, JSON.stringify(names))
     } catch {
-      // 存储不可用（隐私模式等）时仅保留内存记录
+      // 沙箱 iframe 中 localStorage 可能不可用，忽略
     }
   }
 
@@ -1378,7 +1404,7 @@ export const useDiagramStore = defineStore('diagram', () => {
       forceRefreshProjectMode()
       await loadAutoSaveSetting()
       // 恢复最近打开的工程名（handleId 仅在当前会话内有效）
-      loadRecentProjects()
+      await loadRecentProjects()
     }
     onFilesDropped((files) => {
       for (const file of files) loadText(file.name, file.text)
