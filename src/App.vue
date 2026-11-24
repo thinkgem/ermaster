@@ -442,10 +442,19 @@ function saveNote(draft: NoteDraft): void {
       <button
         class="toolbar__icon"
         type="button"
+        :title="store.zh ? '基于模板新建模型' : 'New model from template'"
+        @click="void store.newFromTemplate()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button
+        class="toolbar__icon"
+        type="button"
         :title="store.zh ? '打开 .erm 文件' : 'Open .erm file'"
         @click="openFile"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 2v6h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <!-- 打开文件夹图标：单一闭合轮廓 + 顶部 tab 折角，线条粗细/圆角与左右新建、保存图标一致，视觉重量协调 -->
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       </button>
       <button
         class="toolbar__icon"
@@ -619,16 +628,18 @@ function saveNote(draft: NoteDraft): void {
 
     <main v-else class="empty">
       <div class="empty__card">
-        <h1>{{ store.zh ? '在 DBX 中查看 ERMaster 模型' : 'View ERMaster diagrams in DBX' }}</h1>
+        <h1>{{ store.zh ? '查看和编辑 ERMaster 模型' : 'View and edit ERMaster models' }}</h1>
         <p>
           {{ store.zh
             ? '点击“打开 .erm”，或把 .erm 文件拖入此窗口。解析在浏览器内完成，不会上传任何数据。'
             : 'Open or drop an .erm file. Everything is parsed locally in this sandbox.' }}
         </p>
-        <button class="button button--primary" type="button" @click="openFile">
-          {{ store.zh ? '选择 .erm 文件' : 'Choose .erm file' }}
-        </button>
-        <p class="muted">
+        <div class="empty__actions">
+          <button class="button button--primary" type="button" @click="openFile">
+            {{ store.zh ? '选择 .erm 文件' : 'Choose .erm file' }}
+          </button>
+        </div>
+        <p class="muted empty__hint">
           {{ store.zh ? '支持原图画布、弹窗编辑、撤销重做、另存为，以及 DDL、HTML、Excel、SVG、PNG 导出。' : 'Canvas, dialog editing, undo/redo, save-as, and DDL/HTML/Excel/SVG/PNG export are available.' }}
         </p>
       </div>
@@ -968,6 +979,11 @@ function saveNote(draft: NoteDraft): void {
 .empty__card p {
   margin: 0;
   line-height: 1.6;
+}
+
+/** 首屏底部说明：与上方按钮之间额外留白，视觉上更透气 */
+.empty__hint {
+  margin-top: 8px;
 }
 
 @media (max-width: 1100px) {

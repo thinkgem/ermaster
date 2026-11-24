@@ -280,7 +280,8 @@ onBeforeUnmount(cleanupDragListeners)
     :style="nodeStyle"
     @dblclick.stop="editNode"
   >
-    <template v-if="item.kind !== 'note'">
+    <template>
+      <!-- 所有节点（含备注）都有四个方向的 source/target Handle，方便关系线与备注对表辅助线找到端点；备注节点的 Handle 用 CSS 隐藏视觉（只有连线逻辑） -->
       <Handle
         v-for="handle in handles"
         :id="`source-${handle.id}`"

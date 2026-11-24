@@ -283,11 +283,13 @@ function projectView(element: XmlElement, context: ProjectContext): ViewModel {
 
 /** 投影备注 */
 function projectNote(element: XmlElement): NoteModel {
+  const referencedTableId = childText(element, 'referenced_table_id') || undefined
   return {
     kind: 'note',
     id: childText(element, 'id'),
     ...readGeometry(element),
     text: childText(element, 'text'),
+    referencedTableId,
     source: element,
   }
 }

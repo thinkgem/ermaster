@@ -167,6 +167,13 @@ export const useDiagramStore = defineStore('diagram', () => {
   const selection = ref<Selection>({ kind: 'diagram' })
   const hostAvailable = ref(false)
   const status = ref('')
+  /** VueFlow 根容器引用，用于 PNG 即见即所得导出（可选，无 DOM 时回退到 model→SVG→PNG） */
+  const vueFlowRoot = shallowRef<HTMLElement | null>(null)
+
+  /** 设置 VueFlow DOM 引用，由 DiagramCanvas 在 mounted 时调用 */
+  function setVueFlowRoot(el: HTMLElement | null): void {
+    vueFlowRoot.value = el
+  }
 
   const zh = computed(() => isZhLocale())
   const database = computed(() => model.value?.database ?? '')
@@ -629,6 +636,23 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
   }
 
+  /**
+   * 基于内置模板新建模型。
+   * 模板来自 fixtures/test.erm，包含完整的词典、表、关系等，
+   * 用户可在此基础上修改并另存为自己的模型。
+   */
+  async function newFromTemplate(): Promise<void> {
+    try {
+      const response = await fetch(new URL('../../fixtures/test.erm', import.meta.url).href)
+      if (!response.ok) throw new Error(`模板文件加载失败：${response.status}`)
+      const text = await response.text()
+      loadText('untitled.erm', text)
+      status.value = zh.value ? '已基于模板新建模型' : 'Created model from template'
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  }
+
   /** 保存当前文档 */
   async function save(): Promise<void> {
     if (!document.value) return
@@ -679,7 +703,7 @@ export const useDiagramStore = defineStore('diagram', () => {
       } else {
         name = `${baseName}.png`
         contentType = 'image/png'
-        content = await generatePng(diagram)
+        content = await generatePng(diagram, { vueFlowRootEl: vueFlowRoot.value ?? undefined })
       }
       const saved = typeof content === 'string'
         ? await saveTextFile(name, content, contentType)
@@ -830,6 +854,8 @@ export const useDiagramStore = defineStore('diagram', () => {
     selection,
     hostAvailable,
     status,
+    vueFlowRoot,
+    setVueFlowRoot,
     dirty,
     canUndo,
     canRedo,
@@ -867,6 +893,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     undo,
     redo,
     openFiles,
+    newFromTemplate,
     save,
     exportFile,
     exportDdl,

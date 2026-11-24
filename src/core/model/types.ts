@@ -160,6 +160,8 @@ export interface NoteModel extends NodeGeometry {
   kind: 'note'
   id: string
   text: string
+  /** 对表：备注可以关联一个表/视图，画布上显示从备注到该表的辅助线（虚线） */
+  referencedTableId?: string
   source: XmlElement
 }
 

@@ -4,11 +4,14 @@
  * @author ThinkGem
  */
 
-/** 浏览器端 PNG 导出：把原生 SVG 加载为图片，再通过 Canvas 栅格化。 */
+/** 浏览器端 PNG 导出：
+ *   - 传入 VueFlow DOM 时 → 从画布快照导出（即见即所得，去除背景网格）
+ *   - 否则从 model 重新渲染 SVG 再栅格化 */
 import type { DiagramModel } from '../model/types'
 import { generateSvg, type SvgExportOptions } from './svg'
+import { generatePngFromDom } from './dom-snapshot'
 
-/** PNG 导出选项，scale 用于提高位图清晰度 */
+/** PNG 导出选项 */
 export interface PngExportOptions extends SvgExportOptions {
   scale?: number
 }
@@ -53,8 +56,24 @@ async function rasterize(svg: string, scale: number): Promise<Uint8Array> {
   }
 }
 
-/** 生成模型的 PNG 字节流，仅在具有 DOM 与 Canvas 的宿主/Web 环境调用 */
-export async function generatePng(model: DiagramModel, options: PngExportOptions = {}): Promise<Uint8Array> {
+/**
+ * 生成 PNG 字节流。
+ * @param model 领域模型（无 DOM 回退使用）
+ * @param options 导出选项；可传入 vueFlowRootEl 实现即见即所得
+ */
+export async function generatePng(
+  model: DiagramModel,
+  options: PngExportOptions & { vueFlowRootEl?: HTMLElement } = {},
+): Promise<Uint8Array> {
+  // 有 DOM 元素 → 从画布快照导出（即见即所得）
+  if (options.vueFlowRootEl) {
+    try {
+      return await generatePngFromDom(options.vueFlowRootEl, options.scale ?? 2)
+    } catch {
+      // DOM 栅格化失败 → 回退到 model→SVG→PNG（保证可用）
+    }
+  }
+  // 无 DOM 或 DOM 栅格化失败 → 回退到 model 渲染
   const svg = generateSvg(model, { padding: options.padding, background: options.background })
   return rasterize(svg, options.scale ?? 2)
 }

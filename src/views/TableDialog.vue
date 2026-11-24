@@ -28,6 +28,10 @@ import ColumnDialog from './ColumnDialog.vue'
 import GroupDialog from './GroupDialog.vue'
 import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
 import TablePropertiesFields from './TablePropertiesFields.vue'
+import {
+  ILLEGAL_PHYSICAL_NAME_PATTERN,
+  RESERVED_PHYSICAL_NAMES,
+} from '../core/model/constants'
 
 const props = defineProps<{
   table: TableModel
@@ -367,19 +371,106 @@ function validateUniqueKeys(): boolean {
 
 /** 提交整张表草稿，关系依赖冲突由核心命令校验并保持弹窗打开 */
 function save(): void {
+  const zh = store.zh
+
   if (!draft.physicalName.trim()) {
-    validationError.value = store.zh ? '表物理名不能为空' : 'Physical table name is required'
+    validationError.value = zh ? '表物理名不能为空' : 'Physical table name is required'
     tab.value = 'properties'
     return
   }
   if (allColumns.value.some((column) => !column.physicalName.trim())) {
-    validationError.value = store.zh ? '字段物理名不能为空' : 'Column physical names are required'
+    validationError.value = zh ? '字段物理名不能为空' : 'Column physical names are required'
     tab.value = 'properties'
     return
   }
+
+  // P0-6：物理名校验（非法字符 + 保留字；重复名由核心命令写入时处理）
+  {
+    const illegalMsg = validatePhysicalName(draft.physicalName, '表')
+    if (illegalMsg) {
+      validationError.value = illegalMsg
+      tab.value = 'properties'
+      return
+    }
+    for (const column of allColumns.value) {
+      const columnMsg = validatePhysicalName(column.physicalName, '字段')
+      if (columnMsg) {
+        validationError.value = columnMsg
+        tab.value = 'properties'
+        return
+      }
+    }
+  }
+
+  // P0-5：MySQL 数据库 + 文本类型主键 → 需要 primaryKeyLengthOfText（对齐 Java MySQLAdvancedComposite）
+  if (isTextPkNeedingLength()) {
+    validationError.value = zh
+      ? '表中存在文本类型的主键列，需要在"高级"页签填写"文本主键长度"'
+      : 'The table has a text-type primary key; fill in "Text PK length" in the Advanced tab'
+    tab.value = 'advanced'
+    return
+  }
+
   if (!validateUniqueKeys()) return
+
+  // P0-5 数值校验：文本主键长度必须是非负整数
+  const pkLength = draft.tableProperties.primaryKeyLengthOfText.trim()
+  if (pkLength && !/^\d+$/.test(pkLength)) {
+    validationError.value = zh ? '文本主键长度必须是非负整数' : 'Text PK length must be a non-negative integer'
+    tab.value = 'advanced'
+    return
+  }
+
   validationError.value = ''
   emit('save', draft)
+}
+
+/**
+ * P0-6：校验物理名合法性。
+ * 规则来自 constants.ts：只能含字母、数字、下划线（不能空格/特殊符号），且不能是方言保留字。
+ * @returns 错误消息，校验通过返回空字符串
+ */
+function validatePhysicalName(name: string, kindLabel: string): string {
+  const zh = store.zh
+  const trimmed = name.trim()
+  // 非法字符检测：空格、连字符、点、@、$、#、/、\ 等
+  if (ILLEGAL_PHYSICAL_NAME_PATTERN.test(trimmed)) {
+    return zh
+      ? `${kindLabel}物理名 "${trimmed}" 包含非法字符（只允许字母、数字、下划线）`
+      : `${kindLabel} physical name "${trimmed}" contains invalid characters (letters, digits, underscore only)`
+  }
+  // 保留字检测
+  if (RESERVED_PHYSICAL_NAMES.has(trimmed.toLowerCase())) {
+    return zh
+      ? `${kindLabel}物理名 "${trimmed}" 是 SQL 保留字，请改名`
+      : `${kindLabel} physical name "${trimmed}" is a SQL reserved word; please rename`
+  }
+  return ''
+}
+
+/**
+ * P0-5 判断：当前表是否有文本类型的主键列，且没设置 primaryKeyLengthOfText。
+ * Java 版逻辑等价：for each primaryKey → type.isFullTextIndexable() && !type.isNeedLength()。
+ * Web 版简化：MySQL 数据库 + 主键列类型是文本类 + pkLengthOfText 为空或 0。
+ * 用原始表 ColumnModel（有 typeName）而非 ColumnDraft（只有 typeId）。
+ */
+function isTextPkNeedingLength(): boolean {
+  // 只有 MySQL 数据库才需要此校验（Java 版只在 MySQLAdvancedComposite 里实现）
+  const db = (store.model?.database ?? store.database ?? '').toLowerCase()
+  if (!db.includes('mysql')) return false
+
+  // 文本类型关键字（覆盖 MySQL 主要文本类型）
+  const textTypeKeywords = ['char', 'varchar', 'text', 'tinytext', 'mediumtext', 'longtext', 'blob', 'tinyblob', 'mediumblob', 'longblob', 'binary', 'varbinary']
+  const hasTextPk = props.table.columns.some((column) => {
+    if (!column.primaryKey) return false
+    // ColumnModel.type 是已渲染的完整类型，如 "varchar(255)"、"TEXT"
+    const type = column.type.toLowerCase()
+    return textTypeKeywords.some((keyword) => type.includes(keyword))
+  })
+  if (!hasTextPk) return false
+
+  const pkLength = Number(draft.tableProperties.primaryKeyLengthOfText.trim())
+  return !Number.isFinite(pkLength) || pkLength <= 0
 }
 </script>
 

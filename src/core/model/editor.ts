@@ -149,6 +149,8 @@ export interface NoteDraft {
   height: number
   fontName: string
   fontSize: number
+  /** 对表 id；空字符串表示不关联任何表/视图 */
+  referencedTableId: string
 }
 
 /** 把备注投影复制为独立草稿 */
@@ -160,6 +162,7 @@ export function toNoteDraft(note: NoteModel): NoteDraft {
     height: note.height,
     fontName: note.fontName,
     fontSize: note.fontSize,
+    referencedTableId: note.referencedTableId ?? '',
   }
 }
 
@@ -177,6 +180,16 @@ export function writeNoteDraft(model: DiagramModel, noteId: string, draft: NoteD
   // 字体写入 ERMaster 标准子节点 font_name / font_size
   changed = writeElementField(note.source, 'font_name', draft.fontName || 'Arial') || changed
   changed = writeElementField(note.source, 'font_size', String(Math.max(6, Math.min(72, Math.round(draft.fontSize || 14))))) || changed
+  // referenced_table_id：空值时移除，非空时设置
+  const refId = draft.referencedTableId.trim()
+  const existing = note.source.children.find((child) => child.name === 'referenced_table_id')
+  if (refId) {
+    changed = writeElementField(note.source, 'referenced_table_id', refId) || changed
+  } else if (existing) {
+    note.source.children.splice(note.source.children.indexOf(existing), 1)
+    note.source.text = null
+    changed = true
+  }
   return changed
 }
 

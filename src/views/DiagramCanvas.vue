@@ -26,6 +26,7 @@ import { collectNodeGeoms, computeRelationOffsets, nodeGeomOf } from '../core/mo
 import type { DiagramModel } from '../core/model/types'
 import DiagramNode from './DiagramNode.vue'
 import RelationEdge from './RelationEdge.vue'
+import NoteRefEdge from './NoteRefEdge.vue'
 import type { CanvasItem, CanvasNodeData, RelationEdgeData } from './canvas-types'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -148,8 +149,9 @@ function createNodes(model: DiagramModel): Node<CanvasNodeData>[] {
  * 关系从父表指向子表。
  * 用 computeRelationOffsets 纯函数根据当前节点位置自动散开多条线，
  * 全局单一排序保证两端顺序一致 → 无交叉。
+ * 另外：如果备注设置了 referencedTableId，追加一条从备注到该表的辅助虚线。
  */
-const edges = computed<Edge<RelationEdgeData>[]>(() => {
+const edges = computed<Edge<RelationEdgeData>[] | Edge[]>(() => {
   const model = store.model
   if (!model) return []
 
@@ -181,6 +183,28 @@ const edges = computed<Edge<RelationEdgeData>[]>(() => {
       deletable: false,
     })
   }
+
+  // 备注对表辅助虚线
+  for (const note of model.notes) {
+    if (!note.referencedTableId) continue
+    // 表/视图不存在时跳过
+    if (!findNode(note.referencedTableId)) continue
+    result.push({
+      id: `note-ref-${note.id}`,
+      type: 'note-ref',
+      source: note.id,
+      target: note.referencedTableId,
+      // 让 VueFlow 自动找最近侧的 Handle，我们不画箭头
+      sourceHandle: 'source-right',
+      targetHandle: 'target-left',
+      markerEnd: undefined,
+      updatable: false,
+      deletable: false,
+      focusable: false,
+      selectable: false,
+    })
+  }
+
   return result
 })
 
@@ -459,10 +483,14 @@ function handlePlacementKeydown(event: KeyboardEvent): void {
 
 onMounted(() => {
   window.addEventListener('keydown', handlePlacementKeydown)
+  // 把 VueFlow 根容器传给 store，用于 PNG 即见即所得导出
+  const vueFlowEl = canvasEl.value?.querySelector('.vue-flow') as HTMLElement | null
+  store.setVueFlowRoot(vueFlowEl)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handlePlacementKeydown)
+  store.setVueFlowRoot(null)
 })
 
 /** 放置 overlay 的 pointerdown：在画布上确认放置位置 */
@@ -555,6 +583,10 @@ defineExpose({ startPlacement, cancelPlacement })
       </template>
       <template #edge-relation="edgeProps">
         <RelationEdge v-bind="edgeProps" />
+      </template>
+      <!-- 备注对表辅助虚线：NoteRefEdge 组件，淡灰色细线无箭头 -->
+      <template #edge-note-ref="edgeProps">
+        <NoteRefEdge v-bind="edgeProps" />
       </template>
     </VueFlow>
     <!-- 放置模式覆盖层：虚线框跟随指针，点击确认位置，ESC 取消 -->
