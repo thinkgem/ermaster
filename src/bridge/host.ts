@@ -78,8 +78,8 @@ interface FileTransferApi {
   cancel(handleId: string): Promise<void>
   onDrop(listener: (files: PickedFile[], meta: { dropId: string; truncated: boolean }) => void): () => void
   onDragState(listener: (active: boolean) => void): () => void
-  /** 原生目录选择框；返回会话级目录句柄，用户取消时为 null */
-  pickFolder?(options?: { readOnly?: boolean }): Promise<ProjectFolderHandle | null>
+  /** 原生目录选择框；defaultPath 指定对话框初始目录，用户取消时为 null */
+  pickFolder?(options?: { readOnly?: boolean; defaultPath?: string }): Promise<ProjectFolderHandle | null>
   /** 递归列出目录内条目；extensions 大小写不敏感过滤 */
   folderList?(folderHandleId: string, options?: { subPath?: string; extensions?: string[] }): Promise<{ entries: ProjectEntry[]; truncated: boolean }>
   /** 读取目录内文件为 UTF-8 文本 */
@@ -90,10 +90,8 @@ interface FileTransferApi {
   folderWriteBinary?(folderHandleId: string, relativePath: string, dataBase64: string, options?: { create?: boolean }): Promise<string>
   /** 释放目录句柄 */
   closeFolderHandle?(folderHandleId: string): Promise<void>
-  /** 最近授权过的工程目录（含绝对路径），宿主持久化，重启后仍可用 */
+  /** 最近授权过的工程目录（含绝对路径），宿主持久化，用于定位历史工程 */
   recentFolders?(): Promise<Array<{ name: string; path: string }>>
-  /** 按历史路径免对话框重开目录；宿主只接受本插件授权过的路径 */
-  openFolderPath?(path: string): Promise<ProjectFolderHandle | null>
 }
 
 interface StorageApi {

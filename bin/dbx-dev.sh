@@ -245,7 +245,7 @@ if [[ $NO_RUN -eq 0 ]]; then
   echo "  宿主插件目录 : $HOST_PLUGIN_ROOT"
   echo ""
   echo -e "${C_YELLOW}插件入口${C_RESET}：DBX 左侧插件面板 → 找到 ERMaster 建模 / ER 模型 图标"
-  echo -e "${C_YELLOW}工程模式${C_RESET}：插件工具栏最右侧 "打开工程文件夹" 按钮"
+  echo -e "${C_YELLOW}工程模式${C_RESET}：插件工具栏最左侧「打开工程文件夹」，右侧 ⌄ 为最近工程"
 else
   ok "完成（--no-run 未启动 DBX）"
   echo ""

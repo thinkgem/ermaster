@@ -28,11 +28,14 @@ export function canUseProjectMode(): boolean {
   return host?.capabilities.fileTransfer?.folder !== false
 }
 
-/** 打开原生目录选择框；用户取消时返回 null */
-export async function pickProjectFolder(): Promise<ProjectFolderHandle | null> {
+/**
+ * 打开原生目录选择框；用户取消时返回 null。
+ * defaultPath 用于把对话框初始位置定位到历史工程目录。
+ */
+export async function pickProjectFolder(defaultPath?: string): Promise<ProjectFolderHandle | null> {
   const transfer = getHost()?.fileTransfer
   if (!transfer?.pickFolder) return null
-  return transfer.pickFolder()
+  return transfer.pickFolder(defaultPath ? { defaultPath } : undefined)
 }
 
 /** 递归列出工程内全部 .erm 文件（扁平列表，relativePath 可直接用于读写） */
@@ -75,10 +78,9 @@ export async function closeProjectFolder(folderHandleId: string): Promise<void> 
   await transfer.closeFolderHandle(folderHandleId)
 }
 
-/** 宿主是否支持持久化历史目录与按路径免对话框重开（较新的 DBX） */
+/** 宿主是否支持持久化的最近授权目录（较新的 DBX，缺失时静默跳过） */
 export function canUseHostRecentFolders(): boolean {
-  const transfer = getHost()?.fileTransfer
-  return Boolean(transfer?.recentFolders && transfer?.openFolderPath)
+  return Boolean(getHost()?.fileTransfer?.recentFolders)
 }
 
 /** 读取宿主持久化的最近工程目录（名称 + 绝对路径，跨重启有效） */
@@ -86,13 +88,6 @@ export async function listRecentProjectFolders(): Promise<Array<{ name: string; 
   const transfer = getHost()?.fileTransfer
   if (!transfer?.recentFolders) return []
   return transfer.recentFolders()
-}
-
-/** 按历史绝对路径免对话框重开工程目录；失败的调用方可回退到原生选择框 */
-export async function openProjectFolderByPath(path: string): Promise<ProjectFolderHandle | null> {
-  const transfer = getHost()?.fileTransfer
-  if (!transfer?.openFolderPath) return null
-  return transfer.openFolderPath(path)
 }
 
 /** 取相对路径的所在目录（以 / 分隔），根目录返回空串 */

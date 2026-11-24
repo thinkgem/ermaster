@@ -535,7 +535,9 @@ function saveNote(draft: NoteDraft): void {
           <li v-for="(item, index) in store.recentProjects" :key="`${item.name}-${index}`">
             <button
               type="button"
-              :title="item.path || item.name"
+              :title="item.path
+                ? (store.zh ? `打开对话框并定位到 ${item.path}` : `Open the picker at ${item.path}`)
+                : (store.zh ? '按默认目录打开' : 'Open at the default folder')"
               @click="handleOpenRecentProject(index)"
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
