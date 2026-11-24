@@ -79,14 +79,14 @@ function clearDatabases(): void {
   rememberSelection()
 }
 
-/** DDL 单选输出单个 SQL，多选打包为一个 zip；其他格式只替换扩展名 */
+/** DDL 单选输出单个 SQL；多选时工程模式按方言分目录落盘，否则打包为一个 zip */
 const outputName = computed(() => {
   const baseName = store.fileName.replace(/\.erm$/i, '') || 'diagram'
   if (format.value === 'ddl') {
     if (selectedDatabases.value.length === 0) return store.zh ? '请至少选择一个数据库' : 'Select at least one database'
     if (selectedDatabases.value.length === 1) return ddlFileName(baseName)
     const inner = selectedDatabases.value.map((id) => ddlRelativePath(baseName, id)).join(store.zh ? '、' : ', ')
-    return `${ddlZipFileName(baseName)}（${inner}）`
+    return store.isProjectMode ? inner : `${ddlZipFileName(baseName)}（${inner}）`
   }
   const extension = formats.find((item) => item.id === format.value)?.extension ?? ''
   return `${baseName}${extension}`
@@ -104,14 +104,18 @@ const outputLocation = computed(() => {
 /** 按格式说明输出内容与本地渲染行为 */
 const hint = computed(() => {
   const zh: Record<ExportFormat, string> = {
-    ddl: '选择 1 个数据库时直接另存为 core.sql；选择多个时打包为一个 core-sql.zip，包内按方言分目录（mysql/core.sql、oracle/core.sql 等），解压到 .erm 所在目录即可得到与原版 ERMaster 一致的结构。',
+    ddl: store.isProjectMode
+      ? '选择 1 个数据库时直接写入 db/core.sql；选择多个时按方言分目录写入 db/（mysql/core.sql、oracle/core.sql 等），不打包为 zip。'
+      : '选择 1 个数据库时直接另存为 core.sql；选择多个时打包为一个 core-sql.zip，包内按方言分目录（mysql/core.sql、oracle/core.sql 等）。',
     html: '生成包含表、列、索引、关系、视图、序列和词典的单文件报告，样式内嵌，可离线打开。',
     xlsx: '生成目录和每表一个工作表的真实 Excel 文件；关系、视图、序列、词典和列分组按需附加。',
     svg: '按模型原始坐标、尺寸、颜色和关系折点生成矢量图，不依赖当前缩放或选中状态。',
     png: '在本地将 SVG 以 2 倍尺寸栅格化为 PNG；字体由当前操作系统提供，不会上传模型数据。',
   }
   const en: Record<ExportFormat, string> = {
-    ddl: 'One database saves core.sql directly. Multiple databases are packed into core-sql.zip with one folder per dialect (mysql/core.sql, oracle/core.sql), matching the original ERMaster layout once extracted next to the .erm file.',
+    ddl: store.isProjectMode
+      ? 'One database writes db/core.sql directly. Multiple databases are written into db/ with one folder per dialect (mysql/core.sql, oracle/core.sql) instead of a zip archive.'
+      : 'One database saves core.sql directly. Multiple databases are packed into core-sql.zip with one folder per dialect (mysql/core.sql, oracle/core.sql).',
     html: 'Creates a self-contained offline report with tables, columns, indexes, relations, views, sequences, words and groups.',
     xlsx: 'Creates a real Excel workbook with a directory, one sheet per table, and auxiliary sheets when data exists.',
     svg: 'Uses original model coordinates, dimensions, colors and relation bendpoints, independent of zoom and selection.',

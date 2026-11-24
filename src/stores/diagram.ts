@@ -1163,23 +1163,34 @@ export const useDiagramStore = defineStore('diagram', () => {
         }
         return saved
       }
-      // 多数据库打包成一个 zip
+      // 多数据库：工程模式下逐个写入独立目录与文件（db/<方言>/<名称>.sql），
+      // 便于直接纳入版本管理；非工程模式（浏览器/单文件）仍打包为 zip 下载
+      if (inProject) {
+        let written = 0
+        for (const target of targets) {
+          const relativeName = ddlRelativePath(baseName, target)
+          const ok = await saveProjectExport(relativeName, generateDdl(snapshot, target))
+          if (!ok) return false
+          written += 1
+        }
+        status.value = zh.value
+          ? `已导出 ${written} 个方言到 db/ 目录`
+          : `Exported ${written} dialects into db/`
+        return true
+      }
+      // 多数据库打包成一个 zip（仅在无工程目录句柄时使用）
       const entries = targets.map((target) => ({
         name: ddlRelativePath(baseName, target),
         data: new TextEncoder().encode(generateDdl(snapshot, target)),
       }))
       const name = ddlZipFileName(baseName)
       const zipBytes = createZip(entries)
-      const saved = inProject
-        ? await saveProjectExport(name, zipBytes)
-        : await saveBinaryFile(name, zipBytes, 'application/zip')
-      if (!inProject) {
-        status.value = saved
-          ? (zh.value
-              ? `已导出 ${name}（${targets.length} 个方言）`
-              : `Exported ${name} (${targets.length} dialects)`)
-          : (zh.value ? `已取消 ${name}` : `Cancelled ${name}`)
-      }
+      const saved = await saveBinaryFile(name, zipBytes, 'application/zip')
+      status.value = saved
+        ? (zh.value
+            ? `已导出 ${name}（${targets.length} 个方言）`
+            : `Exported ${name} (${targets.length} dialects)`)
+        : (zh.value ? `已取消 ${name}` : `Cancelled ${name}`)
       return saved
     } catch (cause) {
       status.value = ''
