@@ -75,6 +75,26 @@ export async function closeProjectFolder(folderHandleId: string): Promise<void> 
   await transfer.closeFolderHandle(folderHandleId)
 }
 
+/** 宿主是否支持持久化历史目录与按路径免对话框重开（较新的 DBX） */
+export function canUseHostRecentFolders(): boolean {
+  const transfer = getHost()?.fileTransfer
+  return Boolean(transfer?.recentFolders && transfer?.openFolderPath)
+}
+
+/** 读取宿主持久化的最近工程目录（名称 + 绝对路径，跨重启有效） */
+export async function listRecentProjectFolders(): Promise<Array<{ name: string; path: string }>> {
+  const transfer = getHost()?.fileTransfer
+  if (!transfer?.recentFolders) return []
+  return transfer.recentFolders()
+}
+
+/** 按历史绝对路径免对话框重开工程目录；失败的调用方可回退到原生选择框 */
+export async function openProjectFolderByPath(path: string): Promise<ProjectFolderHandle | null> {
+  const transfer = getHost()?.fileTransfer
+  if (!transfer?.openFolderPath) return null
+  return transfer.openFolderPath(path)
+}
+
 /** 取相对路径的所在目录（以 / 分隔），根目录返回空串 */
 function dirOf(relativePath: string): string {
   const index = relativePath.lastIndexOf('/')

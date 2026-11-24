@@ -535,15 +535,14 @@ function saveNote(draft: NoteDraft): void {
           <li v-for="(item, index) in store.recentProjects" :key="`${item.name}-${index}`">
             <button
               type="button"
-              :title="item.handleId
-                ? (store.zh ? '直接打开（本次会话已授权）' : 'Open directly (authorized this session)')
-                : (store.zh ? '需要重新选择该目录' : 'Choose the folder again')"
+              :title="item.path || item.name"
               @click="handleOpenRecentProject(index)"
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M1.75 3.5h4.2l1.2 1.6h7.1a.75.75 0 0 1 .75.75v7.4a.75.75 0 0 1-.75.75H1.75a.75.75 0 0 1-.75-.75V4.25a.75.75 0 0 1 .75-.75Z" fill="none" stroke="currentColor" stroke-width="1.1" />
               </svg>
-              <span>{{ item.name }}</span>
+              <span class="toolbar__history-name">{{ item.name }}</span>
+              <span v-if="item.path" class="toolbar__history-path">{{ item.path }}</span>
             </button>
           </li>
         </ul>
@@ -1226,10 +1225,13 @@ function saveNote(draft: NoteDraft): void {
 .toolbar__history {
   position: absolute;
   top: calc(100% + 4px);
-  right: 0;
+  /* 组合按钮位于工具栏最左侧，向左对齐会溢出屏幕，改为向右展开 */
+  left: 0;
   z-index: 50;
-  min-width: 190px;
-  max-width: 320px;
+  min-width: 220px;
+  max-width: min(420px, 70vw);
+  max-height: 320px;
+  overflow-y: auto;
   margin: 0;
   padding: 4px;
   list-style: none;
@@ -1240,9 +1242,10 @@ function saveNote(draft: NoteDraft): void {
 }
 
 .toolbar__history button {
-  display: flex;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 6px;
   align-items: center;
-  gap: 6px;
   width: 100%;
   padding: 6px 8px;
   border: 0;
@@ -1259,16 +1262,24 @@ function saveNote(draft: NoteDraft): void {
 }
 
 .toolbar__history svg {
-  flex: 0 0 14px;
+  grid-row: 1 / span 2;
   width: 14px;
   height: 14px;
   color: var(--muted);
 }
 
-.toolbar__history span {
+/* 工程名与完整路径分两行显示，路径过长时省略 */
+.toolbar__history-name,
+.toolbar__history-path {
+  grid-column: 2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.toolbar__history-path {
+  color: var(--muted);
+  font-size: 10px;
 }
 
 .toolbar__icon:hover:not(:disabled) {

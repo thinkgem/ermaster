@@ -30,10 +30,12 @@ export interface HostCapabilities {
   [key: string]: unknown
 }
 
-/** 目录句柄元信息；绝对路径不会暴露给渲染层 */
+/** 目录句柄元信息；path 为宿主持久化历史与展示用的绝对路径 */
 export interface ProjectFolderHandle {
   folderHandleId: string
   name: string
+  /** 目录绝对路径（宿主返回，仅用于展示与历史记录） */
+  path?: string
 }
 
 /** 工程目录内的一条目（relativePath 以 / 分隔，从工程根算起） */
@@ -88,6 +90,10 @@ interface FileTransferApi {
   folderWriteBinary?(folderHandleId: string, relativePath: string, dataBase64: string, options?: { create?: boolean }): Promise<string>
   /** 释放目录句柄 */
   closeFolderHandle?(folderHandleId: string): Promise<void>
+  /** 最近授权过的工程目录（含绝对路径），宿主持久化，重启后仍可用 */
+  recentFolders?(): Promise<Array<{ name: string; path: string }>>
+  /** 按历史路径免对话框重开目录；宿主只接受本插件授权过的路径 */
+  openFolderPath?(path: string): Promise<ProjectFolderHandle | null>
 }
 
 interface StorageApi {
