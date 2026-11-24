@@ -791,13 +791,15 @@ function saveNote(draft: NoteDraft): void {
                 </svg>
                 <span class="project-panel__label">{{ row.name }}</span>
               </button>
-              <!-- 文件行：文件图标 + 名称，当前文件高亮 -->
+              <!-- 文件行：文件图标 + 名称，当前文件高亮；
+                   左侧 17px 占位对齐目录行的折叠箭头（12px）+ 间距（5px），
+                   使同一层级的文件与目录图标严格对齐 -->
               <button
                 v-else
                 class="project-panel__file"
                 :class="{ 'project-panel__file--active': row.path === store.projectPath }"
                 type="button"
-                :style="{ paddingLeft: `${6 + row.depth * 14 + 28}px` }"
+                :style="{ paddingLeft: `${6 + row.depth * 14 + 17}px` }"
                 :title="row.path"
                 @click="handleProjectFileClick(row.path)"
               >
