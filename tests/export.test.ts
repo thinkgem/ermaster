@@ -120,12 +120,12 @@ describe('DDL 导出', () => {
   it('按格式通过同一二进制分块通道导出 XLSX，并保持未保存修改状态', async () => {
     const host = mockSaveHost()
     const store = useDiagramStore()
-    store.loadText('form.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'form.erm'), 'utf8'))
+    store.loadText('test.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'test.erm'), 'utf8'))
     store.editElement(store.model!.tables[0].source, 'description', '导出前修改')
 
     await expect(store.exportFile('xlsx')).resolves.toBe(true)
     expect(host.beginSave).toHaveBeenCalledWith({
-      name: 'form.xlsx',
+      name: 'test.xlsx',
       contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       size: host.bytes().length,
     })
@@ -134,13 +134,13 @@ describe('DDL 导出', () => {
     expect(host.cancel).not.toHaveBeenCalled()
     expect(host.bytes().subarray(0, 4).toString('utf8')).toBe('PK\u0003\u0004')
     expect(store.dirty).toBe(true)
-    expect(store.status).toBe('已导出 form.xlsx')
+    expect(store.status).toBe('已导出 test.xlsx')
   })
 
   it('用户取消另存时不写入文件', async () => {
     const host = mockSaveHost(null)
     const store = useDiagramStore()
-    store.loadText('form.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'form.erm'), 'utf8'))
+    store.loadText('test.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'test.erm'), 'utf8'))
 
     await expect(store.exportDdl('MySQL')).resolves.toBe(false)
     expect(host.write).not.toHaveBeenCalled()
@@ -177,12 +177,12 @@ describe('DDL 导出', () => {
   it('SQLServer 系列按 Java 版规则映射为 mssql 子目录', async () => {
     const host = mockBatchSaveHost()
     const store = useDiagramStore()
-    store.loadText('ai.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'ai.erm'), 'utf8'))
+    store.loadText('test.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'test.erm'), 'utf8'))
 
     await expect(store.exportDdlBatch(['SQLServer', 'SQLServer 2008', 'StandardSQL'])).resolves.toBe(true)
-    expect(host.files.map((file) => file.name)).toEqual(['ai-sql.zip'])
+    expect(host.files.map((file) => file.name)).toEqual(['test-sql.zip'])
     const archive = host.bytes(0)
-    for (const name of ['mssql/ai.sql', 'mssql2008/ai.sql', 'standardsql/ai.sql']) {
+    for (const name of ['mssql/test.sql', 'mssql2008/test.sql', 'standardsql/test.sql']) {
       expect(archive.includes(Buffer.from(name))).toBe(true)
     }
   })
@@ -190,19 +190,19 @@ describe('DDL 导出', () => {
   it('单库导出取消时保留面板状态并报告取消', async () => {
     const host = mockBatchSaveHost({ cancelAt: 0 })
     const store = useDiagramStore()
-    store.loadText('form.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'form.erm'), 'utf8'))
+    store.loadText('test.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'test.erm'), 'utf8'))
 
     await expect(store.exportDdlBatch(['MySQL'])).resolves.toBe(false)
     expect(host.beginSave).toHaveBeenCalledTimes(1)
     expect(host.finish).not.toHaveBeenCalled()
-    expect(store.status).toBe('已取消 form.sql')
+    expect(store.status).toBe('已取消 test.sql')
     expect(store.error).toBe('')
   })
 
   it('单库导出写入失败时取消当前句柄并保留错误', async () => {
     const host = mockBatchSaveHost({ failAt: 0 })
     const store = useDiagramStore()
-    store.loadText('form.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'form.erm'), 'utf8'))
+    store.loadText('test.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'test.erm'), 'utf8'))
 
     await expect(store.exportDdlBatch(['MySQL'])).resolves.toBe(false)
     expect(host.beginSave).toHaveBeenCalledTimes(1)
@@ -219,7 +219,7 @@ describe('DDL 导出', () => {
       },
     })
     store = useDiagramStore()
-    store.loadText('form.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'form.erm'), 'utf8'))
+    store.loadText('test.erm', readFileSync(resolve(process.cwd(), 'fixtures', 'test.erm'), 'utf8'))
     const expected = generateDdl(store.document!, 'Oracle')
 
     await expect(store.exportDdlBatch(['MySQL', 'Oracle'])).resolves.toBe(true)

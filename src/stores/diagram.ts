@@ -62,11 +62,66 @@ import {
 import type { XmlElement } from '../core/xml/types'
 import { createElement, createLeaf, setChildText, childText } from '../core/xml/types'
 import { uniqueName } from '../core/model/node-factory'
-import { getHost, hostReady, isZhLocale } from '../bridge/host'
+import { getHost, hostReady, isZhLocale, type ProjectEntry, type ProjectFolderHandle } from '../bridge/host'
 import { onFilesDropped, pickTextFiles, saveBinaryFile, saveTextFile } from '../bridge/files'
+import {
+  canUseProjectMode,
+  closeProjectFolder,
+  listProjectErmFiles,
+  pickProjectFolder,
+  projectExportPath,
+  readProjectText,
+  writeProjectBinary,
+  writeProjectText,
+} from '../bridge/project'
 
 /** 支持的模型导出格式 */
 export type ExportFormat = 'ddl' | 'html' | 'xlsx' | 'svg' | 'png'
+
+/** 工程模式下新建空 .erm 的最小骨架，只有 diagram + settings + 空 contents */
+const PROJECT_SCAFFOLD = `<?xml version="1.0" encoding="UTF-8"?>
+<diagram version="1.0">
+  <settings>
+    <database>MySQL</database>
+    <schema></schema>
+    <line_style>1</line_style>
+    <notation>0</notation>
+  </settings>
+  <contents>
+    <table>
+      <id>table-1</id>
+      <table_name>
+        <physical_name>sample</physical_name>
+        <logical_name>sample</logical_name>
+      </table_name>
+      <columns>
+        <normal_column>
+          <id>column-1</id>
+          <physical_name>id</physical_name>
+          <logical_name>编号</logical_name>
+          <type>bigint</type>
+          <constraint></constraint>
+          <primary_key>true</primary_key>
+          <not_null>true</not_null>
+          <unique_key>true</unique_key>
+        </normal_column>
+      </columns>
+    </table>
+  </contents>
+  <erd>
+    <nodes>
+      <node_element>
+        <id>table-1</id>
+        <kind>table</kind>
+        <name>sample</name>
+        <x>80</x>
+        <y>80</y>
+        <width>180</width>
+        <height>120</height>
+      </node_element>
+    </nodes>
+  </erd>
+</diagram>`
 
 /** 多数据库选择：优先宿主 storage，不可用时回退 localStorage；浏览器预览也能跨会话记忆 */
 const DDL_DATABASES_STORAGE_KEY = 'erm.export.ddlDatabases'
@@ -186,6 +241,29 @@ export const useDiagramStore = defineStore('diagram', () => {
   const canUndo = computed(() => historyIndex.value >= 0)
   const canRedo = computed(() => historyIndex.value < history.value.length - 1)
 
+  // ── 工程模式（DBX 目录句柄）──────────────────────────────────────────────
+  /** 当前工程目录句柄；非 null 即处于工程模式 */
+  const projectFolder = shallowRef<ProjectFolderHandle | null>(null)
+  /** 工程内全部 .erm 文件（relativePath 可直接用于读写） */
+  const projectFiles = ref<ProjectEntry[]>([])
+  /** 当前打开文件在工程内的相对路径；空串表示文件不属于工程 */
+  const projectPath = ref('')
+  /** 自动保存开关，工程模式下生效；默认开启 */
+  const autoSave = ref(true)
+  /** 是否处于工程模式 */
+  const isProjectMode = computed(() => Boolean(projectFolder.value))
+  /** 宿主是否支持工程模式（决定是否展示“打开工程”入口） */
+  const projectModeAvailable = ref(false)
+  function forceRefreshProjectMode(): void {
+    projectModeAvailable.value = canUseProjectMode()
+  }
+  /** 是否可以在工程内另存新路径（已有文档 + 工程句柄） */
+  const canSaveProjectAs = computed(() => isProjectMode.value && Boolean(document.value))
+  /** 自动保存 debounce 句柄 */
+  let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
+  const AUTO_SAVE_DELAY = 800
+  const AUTO_SAVE_STORAGE_KEY = 'erm.project.autoSave'
+
   /** 关键词过滤后的表 */
   const filteredTables = computed(() => filterByKeyword(model.value?.tables ?? [], keyword.value))
   /** 关键词过滤后的视图 */
@@ -255,6 +333,7 @@ export const useDiagramStore = defineStore('diagram', () => {
       currentText.value = after
       error.value = ''
       status.value = zh.value ? '有未保存的修改' : 'Unsaved changes'
+      scheduleAutoSave()
       return true
     } catch (cause) {
       document.value = ErmDocument.parse(before)
@@ -630,7 +709,11 @@ export const useDiagramStore = defineStore('diagram', () => {
     try {
       const files = await pickTextFiles()
       const target = files.find((file) => file.name.toLowerCase().endsWith('.erm')) ?? files[0]
-      if (target) loadText(target.name, target.text)
+      if (target) {
+        loadText(target.name, target.text)
+        // 单文件模式下打开的文件不属于任何工程，清除工程内路径
+        projectPath.value = ''
+      }
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
     }
@@ -647,15 +730,296 @@ export const useDiagramStore = defineStore('diagram', () => {
       if (!response.ok) throw new Error(`模板文件加载失败：${response.status}`)
       const text = await response.text()
       loadText('untitled.erm', text)
+      // 模板新建不属于工程文件，直到用户手动保存
+      projectPath.value = ''
       status.value = zh.value ? '已基于模板新建模型' : 'Created model from template'
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
     }
   }
 
+  /**
+   * 打开工程目录：原生目录框授权后递归列出工程内 .erm，
+   * 并自动打开同名或第一个文件。
+   *
+   * 当前文档 dirty 且 force=false 时不真正打开，而是设置 pending 状态让 UI 弹框。
+   */
+  async function openProject(force = false): Promise<boolean> {
+    if (!force && dirty.value) {
+      dirtyConfirmationAction.value = 'switch-project'
+      dirtyConfirmationPending.value = true
+      pendingDirtyAction = () => { void openProject(true) }
+      return false
+    }
+    error.value = ''
+    try {
+      const folder = await pickProjectFolder()
+      if (!folder) return false
+      // 切换工程前释放旧目录句柄
+      if (projectFolder.value) {
+        void closeProjectFolderHandle(projectFolder.value.folderHandleId)
+      }
+      projectFolder.value = folder
+      projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
+      const preferred =
+        projectFiles.value.find((file) => file.name === fileName.value) ?? projectFiles.value[0]
+      if (preferred) {
+        await openProjectFile(preferred.relativePath, true)
+      } else {
+        projectPath.value = ''
+        status.value = zh.value ? '工程内没有 .erm 文件' : 'No .erm files found in this project'
+      }
+      return true
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      return false
+    }
+  }
+
+  /** 打开工程内指定 .erm 文件；force=true 时跳过 dirty 检查（如自动保存后重放） */
+  async function openProjectFile(relativePath: string, force = false): Promise<boolean> {
+    const folder = projectFolder.value
+    if (!folder) return false
+    if (!force && dirty.value) {
+      dirtyConfirmationAction.value = 'switch-file'
+      dirtyConfirmationPending.value = true
+      pendingDirtyAction = () => { void openProjectFile(relativePath, true) }
+      return false
+    }
+    try {
+      const text = await readProjectText(folder.folderHandleId, relativePath)
+      const name = relativePath.split('/').pop() || relativePath
+      loadText(name, text)
+      projectPath.value = relativePath
+      status.value = zh.value ? `已打开 ${relativePath}` : `Opened ${relativePath}`
+      return true
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      return false
+    }
+  }
+
+  /** 关闭工程模式，回到单文件模式；force=true 跳过 dirty 检查 */
+  async function closeProject(force = false): Promise<boolean> {
+    if (!force && dirty.value) {
+      dirtyConfirmationAction.value = 'close'
+      dirtyConfirmationPending.value = true
+      pendingDirtyAction = () => { void closeProject(true) }
+      return false
+    }
+    if (projectFolder.value) await closeProjectFolderHandle(projectFolder.value.folderHandleId)
+    projectFolder.value = null
+    projectFiles.value = []
+    projectPath.value = ''
+    return true
+  }
+
+  /** 释放目录句柄（失败不影响本地状态） */
+  async function closeProjectFolderHandle(folderHandleId: string): Promise<void> {
+    try {
+      await closeProjectFolder(folderHandleId)
+    } catch {
+      // 句柄可能已被宿主清理，忽略
+    }
+  }
+
+  /** 把当前文档静默写回工程内的原文件（不弹对话框） */
+  async function saveProject(): Promise<boolean> {
+    const folder = projectFolder.value
+    const path = projectPath.value
+    if (!folder || !path || !document.value) return false
+    const text = document.value.serialize()
+    try {
+      await writeProjectText(folder.folderHandleId, path, text)
+      currentText.value = text
+      savedText.value = text
+      status.value = zh.value ? `已保存 ${path}` : `Saved ${path}`
+      return true
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      return false
+    }
+  }
+
+  /** 工程模式下的导出：写入 .erm 同目录的 db/ 子目录 */
+  async function saveProjectExport(name: string, content: string | Uint8Array): Promise<boolean> {
+    const folder = projectFolder.value
+    if (!folder || !projectPath.value) return false
+    const target = projectExportPath(projectPath.value, name)
+    try {
+      if (typeof content === 'string') {
+        await writeProjectText(folder.folderHandleId, target, content)
+      } else {
+        await writeProjectBinary(folder.folderHandleId, target, content)
+      }
+      status.value = zh.value ? `已导出 ${target}` : `Exported ${target}`
+      return true
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      return false
+    }
+  }
+
+  /**
+   * 工程内另存为新路径：把当前文档写到 projectPath 指定的 relativePath，
+   * 同时更新 projectPath / fileName / savedText 基线并刷新侧栏列表。
+   * 目标已存在时宿主目录句柄会静默覆盖。
+   */
+  async function saveProjectAs(newRelativePath: string): Promise<boolean> {
+    const folder = projectFolder.value
+    if (!folder || !document.value) return false
+    const text = document.value.serialize()
+    try {
+      await writeProjectText(folder.folderHandleId, newRelativePath, text)
+      currentText.value = text
+      savedText.value = text
+      projectPath.value = newRelativePath
+      fileName.value = newRelativePath.split('/').pop() || newRelativePath
+      void getHost()?.setTitle?.(fileName.value)
+      // 刷新侧栏，新文件会显示出来
+      projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
+      status.value = zh.value ? `已保存为 ${newRelativePath}` : `Saved as ${newRelativePath}`
+      return true
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      return false
+    }
+  }
+
+  /**
+   * 在工程根目录下新建一个最小 .erm 骨架文件并打开。
+   * path 不带目录时直接放根目录；带目录时宿主会自动创建父级。
+   */
+  async function createProjectFile(newRelativePath: string): Promise<boolean> {
+    const folder = projectFolder.value
+    if (!folder) return false
+    try {
+      await writeProjectText(folder.folderHandleId, newRelativePath, PROJECT_SCAFFOLD)
+      projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
+      await openProjectFile(newRelativePath)
+      return true
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      return false
+    }
+  }
+
+  /** 让宿主重新列举工程目录，外部改动（IDE 新增文件）同步到侧栏 */
+  async function refreshProjectFiles(): Promise<void> {
+    const folder = projectFolder.value
+    if (!folder) return
+    try {
+      projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
+      status.value = zh.value ? '已刷新工程列表' : 'Refreshed project list'
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  }
+
+  // ── dirty 关闭确认 ────────────────────────────────────────────────────────
+  /**
+   * 关闭/切换前的脏检查。关闭工程、打开另一个工程文件、切换到另一个工程前都应调用。
+   * - 不 dirty：直接返回 true，调用方继续执行
+   * - dirty 且 confirm=false：返回 false，调用方停止，UI 应弹确认框
+   * - dirty 且 confirm=true：先尝试静默自动保存，再返回 true
+   *
+   * UI 的弹框交互在组件层：pendingDirtyAction + User 确认 → confirmDirtyClose(true)
+   */
+  const dirtyConfirmationPending = ref(false)
+  /** 触发脏关闭的"行动标签"，用于确认框文案 */
+  const dirtyConfirmationAction = ref<'close' | 'switch-file' | 'switch-project' | null>(null)
+  /** 缓存要执行的 close/open 请求，待用户确认后重放 */
+  let pendingDirtyAction: (() => void) | null = null
+
+  /**
+   * 请求关闭工程/切换文件。
+   * 不 dirty → 立即执行；dirty → 记录意图、弹出确认、返回 false
+   */
+  function requestDirtyClose(label: 'close' | 'switch-file' | 'switch-project', action: () => void): boolean {
+    if (!dirty.value) {
+      action()
+      return true
+    }
+    dirtyConfirmationAction.value = label
+    dirtyConfirmationPending.value = true
+    pendingDirtyAction = action
+    return false
+  }
+
+  /** 用户确认后重放被阻塞的行动；autoSave=true 时先静默写回 */
+  async function confirmDirtyClose(autoSave: boolean): Promise<void> {
+    const release = () => {
+      dirtyConfirmationPending.value = false
+      dirtyConfirmationAction.value = null
+      pendingDirtyAction = null
+    }
+    if (autoSave) {
+      if (isProjectMode.value && projectPath.value) {
+        await saveProject()
+      } else {
+        // 非工程模式 dirty 时让用户手动决定，这里直接放行
+      }
+    }
+    // 重放行动
+    const run = pendingDirtyAction
+    release()
+    run?.()
+  }
+
+  /** 用户取消脏关闭 */
+  function cancelDirtyClose(): void {
+    dirtyConfirmationPending.value = false
+    dirtyConfirmationAction.value = null
+    pendingDirtyAction = null
+  }
+
+  /** 编辑后按 debounce 自动保存；非工程模式或关闭自动保存时不动作 */
+  function scheduleAutoSave(): void {
+    if (!projectFolder.value || !projectPath.value || !autoSave.value) return
+    if (autoSaveTimer) clearTimeout(autoSaveTimer)
+    autoSaveTimer = setTimeout(() => {
+      autoSaveTimer = null
+      void saveProject()
+    }, AUTO_SAVE_DELAY)
+  }
+
+  /** 切换自动保存开关并持久化 */
+  async function setAutoSave(enabled: boolean): Promise<void> {
+    autoSave.value = enabled
+    if (!enabled && autoSaveTimer) {
+      clearTimeout(autoSaveTimer)
+      autoSaveTimer = null
+    }
+    const host = getHost()
+    if (host?.storage && host.capabilities.storage !== false) {
+      try {
+        await host.storage.set(AUTO_SAVE_STORAGE_KEY, enabled)
+      } catch {
+        // 宿主存储不可用时只在会话内生效
+      }
+    }
+  }
+
+  /** 读取自动保存设置 */
+  async function loadAutoSaveSetting(): Promise<void> {
+    const host = getHost()
+    if (!host?.storage || host.capabilities.storage === false) return
+    try {
+      const saved = await host.storage.get<boolean>(AUTO_SAVE_STORAGE_KEY)
+      if (typeof saved === 'boolean') autoSave.value = saved
+    } catch {
+      // 忽略，保持默认开启
+    }
+  }
+
   /** 保存当前文档 */
   async function save(): Promise<void> {
     if (!document.value) return
+    // 工程模式优先静默写回原文件
+    if (projectFolder.value && projectPath.value) {
+      await saveProject()
+      return
+    }
     const text = document.value.serialize()
     const saved = await saveTextFile(fileName.value || 'diagram.erm', text, 'application/xml')
     if (saved) {
@@ -705,10 +1069,14 @@ export const useDiagramStore = defineStore('diagram', () => {
         contentType = 'image/png'
         content = await generatePng(diagram, { vueFlowRootEl: vueFlowRoot.value ?? undefined })
       }
-      const saved = typeof content === 'string'
-        ? await saveTextFile(name, content, contentType)
-        : await saveBinaryFile(name, content, contentType)
-      if (saved) status.value = zh.value ? `已导出 ${name}` : `Exported ${name}`
+      const saved = projectFolder.value && projectPath.value
+        ? await saveProjectExport(name, content)
+        : typeof content === 'string'
+          ? await saveTextFile(name, content, contentType)
+          : await saveBinaryFile(name, content, contentType)
+      if (saved && !(projectFolder.value && projectPath.value)) {
+        status.value = zh.value ? `已导出 ${name}` : `Exported ${name}`
+      }
       return saved
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
@@ -762,6 +1130,10 @@ export const useDiagramStore = defineStore('diagram', () => {
   /**
    * 按用户选择顺序逐个另存 DDL。
    * 所有文件共用同一份 XML 快照，取消或失败立即停止，且不改变文档保存基线和历史。
+   *
+   * 工程模式下静默写入 .erm 同目录的 db/ 子目录：
+   *   单库 → db/core.sql
+   *   多库 → db/core-sql.zip（包内 mysql/core.sql、oracle/core.sql）
    */
   async function exportDdlBatch(targetDatabases: string[]): Promise<boolean> {
     const currentDocument = document.value
@@ -774,30 +1146,40 @@ export const useDiagramStore = defineStore('diagram', () => {
     const snapshot = ErmDocument.parse(currentDocument.serialize())
     const baseName = fileName.value.replace(/\.erm$/i, '') || 'diagram'
     error.value = ''
+    const inProject = projectFolder.value && projectPath.value
     try {
-      // 单个数据库直接输出 SQL，保持与原版单库导出一致
+      // 单个数据库直接输出 SQL
       if (targets.length === 1) {
         const name = ddlFileName(baseName)
         const sql = generateDdl(snapshot, targets[0])
-        const saved = await saveTextFile(name, sql, 'application/sql;charset=utf-8')
-        status.value = saved
-          ? (zh.value ? `已导出 ${name}` : `Exported ${name}`)
-          : (zh.value ? `已取消 ${name}` : `Cancelled ${name}`)
+        const saved = inProject
+          ? await saveProjectExport(name, sql)
+          : await saveTextFile(name, sql, 'application/sql;charset=utf-8')
+        // saveProjectExport 已更新 status；弹框模式下再覆盖
+        if (!inProject) {
+          status.value = saved
+            ? (zh.value ? `已导出 ${name}` : `Exported ${name}`)
+            : (zh.value ? `已取消 ${name}` : `Cancelled ${name}`)
+        }
         return saved
       }
-      // 多数据库打包成一个 zip：宿主连续多次保存会被浏览器拦截而只保留第一个文件，
-      // 包内保留 mysql/ai.sql、oracle/ai.sql 等目录结构，解压后与原版 ERMaster 一致
+      // 多数据库打包成一个 zip
       const entries = targets.map((target) => ({
         name: ddlRelativePath(baseName, target),
         data: new TextEncoder().encode(generateDdl(snapshot, target)),
       }))
       const name = ddlZipFileName(baseName)
-      const saved = await saveBinaryFile(name, createZip(entries), 'application/zip')
-      status.value = saved
-        ? (zh.value
-            ? `已导出 ${name}（${targets.length} 个方言）`
-            : `Exported ${name} (${targets.length} dialects)`)
-        : (zh.value ? `已取消 ${name}` : `Cancelled ${name}`)
+      const zipBytes = createZip(entries)
+      const saved = inProject
+        ? await saveProjectExport(name, zipBytes)
+        : await saveBinaryFile(name, zipBytes, 'application/zip')
+      if (!inProject) {
+        status.value = saved
+          ? (zh.value
+              ? `已导出 ${name}（${targets.length} 个方言）`
+              : `Exported ${name} (${targets.length} dialects)`)
+          : (zh.value ? `已取消 ${name}` : `Cancelled ${name}`)
+      }
       return saved
     } catch (cause) {
       status.value = ''
@@ -810,7 +1192,11 @@ export const useDiagramStore = defineStore('diagram', () => {
   async function initialize(): Promise<void> {
     const host = getHost()
     hostAvailable.value = Boolean(host)
-    if (host) await hostReady()
+    if (host) {
+      await hostReady()
+      forceRefreshProjectMode()
+      await loadAutoSaveSetting()
+    }
     onFilesDropped((files) => {
       for (const file of files) loadText(file.name, file.text)
     })
@@ -896,6 +1282,27 @@ export const useDiagramStore = defineStore('diagram', () => {
     newFromTemplate,
     save,
     exportFile,
+    // 工程模式
+    projectFolder,
+    projectFiles,
+    projectPath,
+    autoSave,
+    isProjectMode,
+    projectModeAvailable,
+    forceRefreshProjectMode,
+    canSaveProjectAs,
+    openProject,
+    openProjectFile,
+    closeProject,
+    saveProject,
+    saveProjectAs,
+    createProjectFile,
+    refreshProjectFiles,
+    dirtyConfirmationPending,
+    dirtyConfirmationAction,
+    confirmDirtyClose,
+    cancelDirtyClose,
+    setAutoSave,
     exportDdl,
     loadDdlDatabases,
     rememberDdlDatabases,

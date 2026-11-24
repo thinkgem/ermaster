@@ -92,6 +92,15 @@ const outputName = computed(() => {
   return `${baseName}${extension}`
 })
 
+/** 输出位置提示：工程模式下显示写入工程内的相对路径 */
+const outputLocation = computed(() => {
+  if (!store.isProjectMode || !store.projectPath) return ''
+  // 复用 projectExportPath 逻辑但只返回导出子目录的相对前缀
+  return store.zh
+    ? `将写入工程目录: ${store.projectPath.split('/').slice(0, -1).join('/') || '.'}/db/`
+    : `Will be written in project: ${store.projectPath.split('/').slice(0, -1).join('/') || '.'}/db/`
+})
+
 /** 按格式说明输出内容与本地渲染行为 */
 const hint = computed(() => {
   const zh: Record<ExportFormat, string> = {
@@ -188,6 +197,9 @@ async function runExport(): Promise<void> {
         <div class="export-field">
           <span>{{ store.zh ? '输出文件' : 'Output file' }}</span>
           <code class="export-panel__filename">{{ outputName }}</code>
+          <span v-if="outputLocation" class="muted export-panel__location">
+            {{ outputLocation }}
+          </span>
         </div>
 
         <p class="muted export-panel__hint">{{ hint }}</p>

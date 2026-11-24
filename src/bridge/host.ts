@@ -22,8 +22,27 @@ export interface HostCapabilities {
     read?: boolean
     drop?: boolean
     folderExpansion?: boolean
+    /** 目录句柄（工程模式）：pickFolder / folderList / folderReadText / folderWriteText */
+    folder?: boolean
+    /** 目录内二进制写入（PNG/XLSX 导出直写） */
+    folderBinary?: boolean
   }
   [key: string]: unknown
+}
+
+/** 目录句柄元信息；绝对路径不会暴露给渲染层 */
+export interface ProjectFolderHandle {
+  folderHandleId: string
+  name: string
+}
+
+/** 工程目录内的一条目（relativePath 以 / 分隔，从工程根算起） */
+export interface ProjectEntry {
+  name: string
+  relativePath: string
+  kind: 'file' | 'directory'
+  size?: number
+  modifiedAt?: number
 }
 
 /** fileTransfer.pick 返回的读句柄 */
@@ -57,6 +76,18 @@ interface FileTransferApi {
   cancel(handleId: string): Promise<void>
   onDrop(listener: (files: PickedFile[], meta: { dropId: string; truncated: boolean }) => void): () => void
   onDragState(listener: (active: boolean) => void): () => void
+  /** 原生目录选择框；返回会话级目录句柄，用户取消时为 null */
+  pickFolder?(options?: { readOnly?: boolean }): Promise<ProjectFolderHandle | null>
+  /** 递归列出目录内条目；extensions 大小写不敏感过滤 */
+  folderList?(folderHandleId: string, options?: { subPath?: string; extensions?: string[] }): Promise<{ entries: ProjectEntry[]; truncated: boolean }>
+  /** 读取目录内文件为 UTF-8 文本 */
+  folderReadText?(folderHandleId: string, relativePath: string): Promise<string>
+  /** 写入 UTF-8 文本，自动创建父目录；返回最终绝对路径（仅展示用） */
+  folderWriteText?(folderHandleId: string, relativePath: string, content: string, options?: { create?: boolean }): Promise<string>
+  /** 写入 base64 原始字节（PNG/XLSX） */
+  folderWriteBinary?(folderHandleId: string, relativePath: string, dataBase64: string, options?: { create?: boolean }): Promise<string>
+  /** 释放目录句柄 */
+  closeFolderHandle?(folderHandleId: string): Promise<void>
 }
 
 interface StorageApi {

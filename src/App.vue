@@ -84,10 +84,62 @@ type ActiveDialog =
   | { kind: 'relation'; relationId: string; sourceTableId?: string }
   | { kind: 'columnGroup'; groupId: string }
   | { kind: 'note'; noteId: string }
+  | { kind: 'saveProjectAs' | 'createProjectFile' }
 
 const store = useDiagramStore()
 const activeDialog = shallowRef<ActiveDialog | null>(null)
 const showExport = shallowRef(false)
+
+// ── 工程模式对话框状态 ────────────────────────────────────────────────────
+const saveProjectAsPath = ref('')
+const createProjectFileName = ref('')
+/** 另存为对话框：默认把文件名填进输入 */
+function openSaveProjectAsDialog(): void {
+  saveProjectAsPath.value = store.projectPath || store.fileName
+  activeDialog.value = { kind: 'saveProjectAs' }
+}
+async function submitSaveProjectAs(): Promise<void> {
+  const path = saveProjectAsPath.value.trim()
+  if (!path || !path.endsWith('.erm')) {
+    store.error = store.zh ? '请输入有效工程内路径（以 .erm 结尾）' : 'Enter a valid project path ending with .erm'
+    return
+  }
+  const ok = await store.saveProjectAs(path)
+  if (ok) activeDialog.value = null
+}
+/** 新建文件对话框：校验 .erm 后缀 */
+function openCreateProjectFileDialog(): void {
+  createProjectFileName.value = 'untitled.erm'
+  activeDialog.value = { kind: 'createProjectFile' }
+}
+async function submitCreateProjectFile(): Promise<void> {
+  const path = createProjectFileName.value.trim()
+  if (!path || !path.endsWith('.erm')) {
+    store.error = store.zh ? '请输入有效文件名（以 .erm 结尾）' : 'Enter a valid filename ending with .erm'
+    return
+  }
+  const ok = await store.createProjectFile(path)
+  if (ok) activeDialog.value = null
+}
+
+// ── dirty 关闭确认框调用方：关闭工程 / 切换工程文件 / 切换工程 ────────────
+function handleProjectFileClick(relativePath: string): void {
+  void store.openProjectFile(relativePath)
+}
+function handleCloseProjectClick(): void {
+  void store.closeProject()
+}
+function handleOpenProjectClick(): void {
+  void store.openProject()
+}
+/** dirty 确认后执行自动保存再重放被阻塞的行动 */
+async function handleDirtyConfirm(saveFirst: boolean): Promise<void> {
+  await store.confirmDirtyClose(saveFirst)
+}
+/** dirty 确认框取消 */
+function handleDirtyCancel(): void {
+  store.cancelDirtyClose()
+}
 
 /** 界面主题；默认跟随宿主或系统，切换后写入宿主 storage */
 type Theme = 'light' | 'dark'
@@ -208,6 +260,26 @@ onMounted(() => {
   window.addEventListener('keydown', handleHistoryShortcut)
   void restoreTheme()
   void store.initialize()
+  // 立即同步一次宿主工程模式能力（window.dbxPlugin 可能在 Vue mount 后才注入完整）
+  store.forceRefreshProjectMode()
+  // DEBUG: 宿主能力探测（确认工程模式是否可用）
+  try {
+    const host = getHost() as any
+    const transfer = host?.fileTransfer
+    const caps = host?.capabilities?.fileTransfer
+    console.info('[ERM] host capabilities:', JSON.stringify({
+      pickFileTransfer: transfer ? {
+        pickFolder: !!transfer.pickFolder,
+        folderList: !!transfer.folderList,
+        folderReadText: !!transfer.folderReadText,
+        folderWriteText: !!transfer.folderWriteText,
+        folderWriteBinary: !!transfer.folderWriteBinary,
+        closeFolderHandle: !!transfer.closeFolderHandle,
+      } : null,
+      capsFolder: caps,
+      canUseProjectMode: store.projectModeAvailable,
+    }, null, 2))
+  } catch { /* ignore */ }
 })
 
 onUnmounted(() => {
@@ -456,6 +528,27 @@ function saveNote(draft: NoteDraft): void {
         <!-- 打开文件夹图标：单一闭合轮廓 + 顶部 tab 折角，线条粗细/圆角与左右新建、保存图标一致，视觉重量协调 -->
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       </button>
+      <!-- 工程模式入口：仅宿主支持目录句柄时显示 -->
+      <button
+        v-if="store.projectModeAvailable"
+        class="toolbar__icon"
+        type="button"
+        :title="store.zh ? '打开工程文件夹（支持自动保存与同目录导出）' : 'Open project folder (auto-save and in-place export)'"
+        @click="handleOpenProjectClick"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 12h10M7 16h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <!-- 工程内另存为新路径：只有已在工程模式且打开了文件时可用 -->
+      <button
+        v-if="store.canSaveProjectAs"
+        class="toolbar__icon"
+        type="button"
+        :title="store.zh ? '工程内另存为新路径' : 'Save as in project'"
+        @click="openSaveProjectAsDialog"
+      >
+        <!-- 保存到工程内另一个位置（带箭头指向一个小文件夹轮廓） -->
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 12v5M9 14l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <button
         class="toolbar__icon"
         type="button"
@@ -607,6 +700,61 @@ function saveNote(draft: NoteDraft): void {
         class="app__sidebar"
         :style="{ width: sidebarWidth + 'px' }"
       >
+        <div v-if="store.isProjectMode" class="project-panel">
+          <div class="project-panel__head">
+            <span class="project-panel__name" :title="store.projectFolder?.name">
+              {{ store.projectFolder?.name }}
+            </span>
+            <!-- 新建空 .erm -->
+            <button
+              class="project-panel__mini"
+              type="button"
+              :title="store.zh ? '在工程内新建空 .erm 文件' : 'New empty .erm in project'"
+              @click="openCreateProjectFileDialog"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="14" height="14"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </button>
+            <!-- 刷新侧栏列表（同步外部改动） -->
+            <button
+              class="project-panel__mini"
+              type="button"
+              :title="store.zh ? '刷新工程文件列表' : 'Refresh project list'"
+              @click="void store.refreshProjectFiles()"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="14" height="14"><path d="M4 12a8 8 0 0 1 13.6-5.7L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.6 5.7L4 16M4 20v-4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button
+              class="project-panel__close"
+              type="button"
+              :title="store.zh ? '关闭工程' : 'Close project'"
+              @click="handleCloseProjectClick"
+            >×</button>
+          </div>
+          <label class="project-panel__auto">
+            <input
+              type="checkbox"
+              :checked="store.autoSave"
+              @change="void store.setAutoSave(($event.target as HTMLInputElement).checked)"
+            />
+            <span>{{ store.zh ? '自动保存' : 'Auto-save' }}</span>
+          </label>
+          <ul class="project-panel__list">
+            <li v-for="file in store.projectFiles" :key="file.relativePath">
+              <button
+                class="project-panel__file"
+                :class="{ 'project-panel__file--active': file.relativePath === store.projectPath }"
+                type="button"
+                :title="file.relativePath"
+                @click="handleProjectFileClick(file.relativePath)"
+              >
+                {{ file.relativePath }}
+              </button>
+            </li>
+            <li v-if="!store.projectFiles.length" class="project-panel__empty">
+              {{ store.zh ? '工程内没有 .erm 文件' : 'No .erm files in this project' }}
+            </li>
+          </ul>
+        </div>
         <ObjectTree @open="openSelection" />
       </aside>
       <div
@@ -800,6 +948,90 @@ function saveNote(draft: NoteDraft): void {
         <button class="button button--primary" type="button" @click="confirmDeleteNode">{{ store.zh ? '删除' : 'Delete' }}</button>
       </template>
     </AppDialog>
+
+    <!-- dirty 关闭确认：关闭工程 / 切换文件 / 切换工程都走这里 -->
+    <AppDialog
+      v-if="store.dirtyConfirmationPending"
+      :title="store.zh ? '保存未保存的修改？' : 'Save unsaved changes?'"
+      width="440px"
+      @close="handleDirtyCancel"
+    >
+      <p>
+        {{ store.zh
+          ? '当前文件有未保存的修改。'
+          : 'The current file has unsaved changes.' }}
+      </p>
+      <p class="muted" v-if="store.dirtyConfirmationAction === 'close'">
+        {{ store.zh ? '关闭工程将放弃所有未保存的修改。' : 'Closing the project discards all unsaved changes.' }}
+      </p>
+      <p class="muted" v-else-if="store.dirtyConfirmationAction === 'switch-file'">
+        {{ store.zh ? '切换到其他文件前可以先保存。' : 'You may save before switching to another file.' }}
+      </p>
+      <p class="muted" v-else-if="store.dirtyConfirmationAction === 'switch-project'">
+        {{ store.zh ? '切换到其他工程目录前可以先保存。' : 'You may save before switching project folder.' }}
+      </p>
+      <template #footer>
+        <button class="button" type="button" @click="handleDirtyCancel">{{ store.zh ? '取消' : 'Cancel' }}</button>
+        <button class="button" type="button" @click="void handleDirtyConfirm(false)">{{ store.zh ? '放弃修改' : 'Discard' }}</button>
+        <button class="button button--primary" type="button" @click="void handleDirtyConfirm(true)">
+          {{ store.zh ? '保存后继续' : 'Save & continue' }}
+        </button>
+      </template>
+    </AppDialog>
+
+    <!-- 工程内另存为新路径 -->
+    <AppDialog
+      v-if="activeDialog?.kind === 'saveProjectAs'"
+      :title="store.zh ? '工程内另存为' : 'Save as in project'"
+      width="480px"
+      @close="activeDialog = null"
+    >
+      <p class="muted">
+        {{ store.zh
+          ? '输入工程内新的 .erm 相对路径，例如 src/module/core.erm 或 core.erm。'
+          : 'Enter a new .erm relative path within the project, e.g. src/module/core.erm or core.erm.' }}
+      </p>
+      <input
+        v-model="saveProjectAsPath"
+        class="input"
+        type="text"
+        autofocus
+        :placeholder="store.zh ? '相对路径 (以 .erm 结尾)' : 'Relative path (must end with .erm)'"
+        @keydown.enter="void submitSaveProjectAs()"
+      />
+      <p v-if="store.error" class="banner">{{ store.error }}</p>
+      <template #footer>
+        <button class="button" type="button" @click="activeDialog = null">{{ store.zh ? '取消' : 'Cancel' }}</button>
+        <button class="button button--primary" type="button" @click="void submitSaveProjectAs()">{{ store.zh ? '保存' : 'Save' }}</button>
+      </template>
+    </AppDialog>
+
+    <!-- 工程内新建空 .erm 文件 -->
+    <AppDialog
+      v-if="activeDialog?.kind === 'createProjectFile'"
+      :title="store.zh ? '工程内新建 .erm' : 'New .erm in project'"
+      width="480px"
+      @close="activeDialog = null"
+    >
+      <p class="muted">
+        {{ store.zh
+          ? '输入新文件名（相对工程根），例如 new_module.erm 或 src/my.erm。宿主会自动创建父目录。'
+          : 'Enter a filename relative to the project root, e.g. new_module.erm or src/my.erm. Parent folders are auto-created.' }}
+      </p>
+      <input
+        v-model="createProjectFileName"
+        class="input"
+        type="text"
+        autofocus
+        :placeholder="store.zh ? '相对路径 (以 .erm 结尾)' : 'Relative path (must end with .erm)'"
+        @keydown.enter="void submitCreateProjectFile()"
+      />
+      <p v-if="store.error" class="banner">{{ store.error }}</p>
+      <template #footer>
+        <button class="button" type="button" @click="activeDialog = null">{{ store.zh ? '取消' : 'Cancel' }}</button>
+        <button class="button button--primary" type="button" @click="void submitCreateProjectFile()">{{ store.zh ? '创建' : 'Create' }}</button>
+      </template>
+    </AppDialog>
   </div>
 </template>
 
@@ -921,6 +1153,116 @@ function saveNote(draft: NoteDraft): void {
   height: 100%;
   background: var(--panel);
   overflow: hidden;
+}
+
+/* 工程模式文件列表：工程句柄已授权，点击切换文件，编辑按开关自动保存 */
+.project-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 45%;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.project-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 4px;
+}
+
+.project-panel__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.project-panel__close {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.project-panel__close:hover {
+  color: var(--text);
+}
+
+.project-panel__mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: background-color 0.12s ease, opacity 0.12s ease, color 0.12s ease;
+}
+.project-panel__mini:hover {
+  opacity: 1;
+  color: var(--text);
+  background-color: rgba(128, 128, 128, 0.12);
+}
+
+.project-panel__auto {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 6px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.project-panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 8px;
+  overflow: auto;
+}
+
+.project-panel__file {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-panel__file:hover {
+  background: var(--hover);
+}
+
+.project-panel__file--active {
+  background: var(--accent-soft, rgba(64, 128, 255, 0.16));
+  color: var(--accent, #4080ff);
+  font-weight: 600;
+}
+
+.project-panel__empty {
+  padding: 4px 6px;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .app__sidebar-resizer {

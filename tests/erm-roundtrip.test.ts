@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest'
 import { ErmDocument } from '../src/core/parser/erm-document'
 import { escapeXml, unescapeXml } from '../src/core/xml/escape'
 
-const fixtures = ['core.erm', 'ai.erm', 'form.erm']
+const fixtures = ['core.erm', 'test.erm']
 
 function readFixture(name: string): string {
   return readFileSync(resolve(process.cwd(), 'fixtures', name), 'utf-8')

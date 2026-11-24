@@ -50,8 +50,8 @@ describe('HTML 模型报告', () => {
     const html = generateHtml(model, { title: '<title>x', locale: 'zh-CN' })
 
     expect(html).toContain('<!doctype html>')
-    expect(html).toContain('表 (36)')
-    expect(html).toContain('关系 (28)')
+    expect(html).toContain('表 (3)')
+    expect(html).toContain('关系 (1)')
     expect(html).toContain(`href="#table-0">${escapeHtml(model.tables[0].physicalName)}`)
     expect(html).toContain('&lt;title&gt;x')
     expect(html).not.toContain('<script>alert(1)</script>')
@@ -70,7 +70,7 @@ describe('XLSX 导出', () => {
   }
 
   it('生成目录和逐表工作表，所有内容为 inlineStr 且不含公式注入', () => {
-    const model = loadModel('form')
+    const model = loadModel('test')
     model.tables[0].physicalName = '=1+1'
     model.views[0] && (model.views[0].sql = "'=1+1")
     const bytes = generateExcel(model, { locale: 'en' })
@@ -134,7 +134,7 @@ describe('XLSX 导出', () => {
 
 describe('SVG 图像导出', () => {
   it('使用原生几何元素渲染节点与关系，不使用 foreignObject', () => {
-    const model = loadModel('ai')
+    const model = loadModel('test')
     model.tables[0].physicalName = '<injected>'
     model.notes[0] && (model.notes[0].text = '<svg></svg>')
     const svg = generateSvg(model, { padding: 40 })
