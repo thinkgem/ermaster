@@ -9,7 +9,7 @@
   沙箱内没有父页面 DOM 与文件系统，所有文件操作通过 src/bridge 的宿主桥接完成。
 -->
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useDiagramStore, type Selection } from './stores/diagram'
 import {
   toColumnDraft,
@@ -93,6 +93,18 @@ const showExport = shallowRef(false)
 // ── 工程模式对话框状态 ────────────────────────────────────────────────────
 const saveProjectAsPath = ref('')
 const createProjectFileName = ref('')
+/** 预览对话框内 HTML 的展示方式：渲染 / 源码 */
+const previewMode = ref<'render' | 'source'>('render')
+/** 当前预览文件是否可渲染（是 HTML 且内容为文本） */
+const previewIsHtml = computed(() => {
+  const preview = store.projectFilePreview
+  if (!preview || preview.kind !== 'text') return false
+  return /\.(html?|xhtml)$/i.test(preview.relativePath)
+})
+// 切换到另一个文件时回到渲染模式
+watch(() => store.projectFilePreview?.relativePath, () => {
+  previewMode.value = 'render'
+})
 /** 文件大小格式化；宿主未返回大小时显示占位符 */
 function formatFileSize(size: number | null): string {
   if (size === null) return '—'
@@ -1157,15 +1169,38 @@ function saveNote(draft: NoteDraft): void {
       <p class="muted file-preview__meta">
         {{ store.zh ? '大小' : 'Size' }}：{{ formatFileSize(store.projectFilePreview.size) }}
       </p>
+      <!-- HTML 提供渲染与源码两种方式；渲染使用无脚本沙箱，避免执行页面脚本 -->
+      <div v-if="previewIsHtml" class="file-preview__tabs">
+        <button
+          class="file-preview__tab"
+          :class="{ 'file-preview__tab--active': previewMode === 'render' }"
+          type="button"
+          @click="previewMode = 'render'"
+        >{{ store.zh ? '渲染' : 'Rendered' }}</button>
+        <button
+          class="file-preview__tab"
+          :class="{ 'file-preview__tab--active': previewMode === 'source' }"
+          type="button"
+          @click="previewMode = 'source'"
+        >{{ store.zh ? '源码' : 'Source' }}</button>
+      </div>
+      <iframe
+        v-if="previewIsHtml && previewMode === 'render'"
+        class="file-preview__frame"
+        :srcdoc="store.projectFilePreview.content"
+        sandbox=""
+        referrerpolicy="no-referrer"
+        :title="store.projectFilePreview.name"
+      ></iframe>
       <pre
-        v-if="store.projectFilePreview.kind === 'text'"
+        v-else-if="store.projectFilePreview.kind === 'text'"
         class="file-preview__body"
       >{{ store.projectFilePreview.content }}</pre>
       <p v-else-if="store.projectFilePreview.kind === 'too-large'" class="banner">
         {{ store.zh ? '文件超过 512KB，已跳过内容预览。' : 'File is larger than 512 KB; content preview skipped.' }}
       </p>
       <p v-else class="banner">
-        {{ store.zh ? '二进制文件，暂不支持内容预览。' : 'Binary file; content preview is not supported.' }}
+        {{ store.zh ? '二进制文件（如图片），暂不支持内容预览。' : 'Binary file (e.g. image); content preview is not supported.' }}
       </p>
       <template #footer>
         <button class="button" type="button" @click="store.closeProjectFilePreview()">{{ store.zh ? '关闭' : 'Close' }}</button>
@@ -1280,6 +1315,37 @@ function saveNote(draft: NoteDraft): void {
 .file-preview__meta {
   margin: 0 0 8px;
   font-size: 12px;
+}
+
+/** HTML 渲染 / 源码切换 */
+.file-preview__tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.file-preview__tab {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.file-preview__tab--active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/** HTML 渲染容器；无脚本沙箱 */
+.file-preview__frame {
+  width: 100%;
+  height: 52vh;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
 }
 
 .file-preview__body {
