@@ -83,11 +83,23 @@ export function canUseHostRecentFolders(): boolean {
   return Boolean(getHost()?.fileTransfer?.recentFolders)
 }
 
+/** 宿主是否支持按历史路径免对话框重开 */
+export function canOpenProjectByPath(): boolean {
+  return Boolean(getHost()?.fileTransfer?.openFolderPath)
+}
+
 /** 读取宿主持久化的最近工程目录（名称 + 绝对路径，跨重启有效） */
 export async function listRecentProjectFolders(): Promise<Array<{ name: string; path: string }>> {
   const transfer = getHost()?.fileTransfer
   if (!transfer?.recentFolders) return []
   return transfer.recentFolders()
+}
+
+/** 按历史绝对路径免对话框重开工程目录；失败时调用方回退到原生选择框 */
+export async function openProjectFolderByPath(path: string): Promise<ProjectFolderHandle | null> {
+  const transfer = getHost()?.fileTransfer
+  if (!transfer?.openFolderPath) return null
+  return transfer.openFolderPath(path)
 }
 
 /** 取相对路径的所在目录（以 / 分隔），根目录返回空串 */

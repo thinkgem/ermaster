@@ -92,6 +92,8 @@ interface FileTransferApi {
   closeFolderHandle?(folderHandleId: string): Promise<void>
   /** 最近授权过的工程目录（含绝对路径），宿主持久化，用于定位历史工程 */
   recentFolders?(): Promise<Array<{ name: string; path: string }>>
+  /** 按历史路径免对话框重开目录；宿主只接受本插件授权过的路径 */
+  openFolderPath?(path: string): Promise<ProjectFolderHandle | null>
 }
 
 interface StorageApi {

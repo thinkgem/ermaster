@@ -65,11 +65,13 @@ import { uniqueName } from '../core/model/node-factory'
 import { getHost, hostReady, isZhLocale, type ProjectEntry, type ProjectFolderHandle } from '../bridge/host'
 import { onFilesDropped, pickTextFiles, saveBinaryFile, saveTextFile } from '../bridge/files'
 import {
+  canOpenProjectByPath,
   canUseHostRecentFolders,
   canUseProjectMode,
   closeProjectFolder,
   listProjectErmFiles,
   listRecentProjectFolders,
+  openProjectFolderByPath,
   pickProjectFolder,
   projectExportPath,
   readProjectText,
@@ -831,8 +833,10 @@ export const useDiagramStore = defineStore('diagram', () => {
   }
 
   /**
-   * 从最近工程列表打开：始终弹出原生目录框，并把对话框初始位置设为该工程路径，
-   * 用户确认后重新获得目录授权（跨重启同样有效）。没有路径的旧记录直接弹默认目录。
+   * 从最近工程列表打开：
+   * 1. 有持久化路径且宿主支持 → 免对话框秒开（路径必须是此前授权过的）；
+   * 2. 秒开失败（目录移动/授权失效/旧宿主） → 弹出对话框并定位到该路径，用户确认即可；
+   * 3. 没有路径的旧记录 → 按默认目录弹出对话框。
    */
   async function openRecentProject(index: number, force = false): Promise<boolean> {
     const entry = recentProjects.value[index]
@@ -842,6 +846,15 @@ export const useDiagramStore = defineStore('diagram', () => {
       dirtyConfirmationPending.value = true
       pendingDirtyAction = () => { void openRecentProject(index, true) }
       return false
+    }
+    error.value = ''
+    if (entry.path && canOpenProjectByPath()) {
+      try {
+        const folder = await openProjectFolderByPath(entry.path)
+        if (folder) return await bindProjectFolder(folder)
+      } catch {
+        // 目录已移动或被撤销授权，降级到对话框定位
+      }
     }
     return openProject(true, entry.path ?? undefined)
   }

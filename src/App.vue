@@ -536,7 +536,7 @@ function saveNote(draft: NoteDraft): void {
             <button
               type="button"
               :title="item.path
-                ? (store.zh ? `打开对话框并定位到 ${item.path}` : `Open the picker at ${item.path}`)
+                ? (store.zh ? `${item.path}（已授权则直接打开，否则定位到该目录）` : `${item.path} (opens directly when still granted)`)
                 : (store.zh ? '按默认目录打开' : 'Open at the default folder')"
               @click="handleOpenRecentProject(index)"
             >
