@@ -134,10 +134,10 @@ function handleOpenProjectClick(): void {
 }
 /** 工程历史下拉是否展开 */
 const projectHistoryOpen = ref(false)
-/** 从历史目录打开工程：宿主会把该目录作为原生对话框的初始位置 */
+/** 从历史目录打开工程：本次会话内可直接秒开，否则回退到目录选择框 */
 function handleOpenRecentProject(index: number): void {
   projectHistoryOpen.value = false
-  void store.openProject(false, index)
+  void store.openRecentProject(index)
 }
 /** dirty 确认后执行自动保存再重放被阻塞的行动 */
 async function handleDirtyConfirm(saveFirst: boolean): Promise<void> {
@@ -539,12 +539,18 @@ function saveNote(draft: NoteDraft): void {
         <!-- 点击空白处关闭历史下拉 -->
         <div v-if="projectHistoryOpen" class="toolbar__history-backdrop" @click="projectHistoryOpen = false" />
         <ul v-if="projectHistoryOpen" class="toolbar__history">
-          <li v-for="(name, index) in store.recentProjects" :key="`${name}-${index}`">
-            <button type="button" @click="handleOpenRecentProject(index)">
+          <li v-for="(item, index) in store.recentProjects" :key="`${item.name}-${index}`">
+            <button
+              type="button"
+              :title="item.handleId
+                ? (store.zh ? '直接打开（本次会话已授权）' : 'Open directly (authorized this session)')
+                : (store.zh ? '需要重新选择该目录' : 'Choose the folder again')"
+              @click="handleOpenRecentProject(index)"
+            >
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M1.75 3.5h4.2l1.2 1.6h7.1a.75.75 0 0 1 .75.75v7.4a.75.75 0 0 1-.75.75H1.75a.75.75 0 0 1-.75-.75V4.25a.75.75 0 0 1 .75-.75Z" fill="none" stroke="currentColor" stroke-width="1.1" />
               </svg>
-              <span>{{ name }}</span>
+              <span>{{ item.name }}</span>
             </button>
           </li>
         </ul>

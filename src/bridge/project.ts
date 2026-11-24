@@ -28,22 +28,11 @@ export function canUseProjectMode(): boolean {
   return host?.capabilities.fileTransfer?.folder !== false
 }
 
-/** 打开原生目录选择框；useRecent 时宿主会把上次打开的目录作为初始位置 */
-export async function pickProjectFolder(useRecent = false, recentIndex = 0): Promise<ProjectFolderHandle | null> {
+/** 打开原生目录选择框；用户取消时返回 null */
+export async function pickProjectFolder(): Promise<ProjectFolderHandle | null> {
   const transfer = getHost()?.fileTransfer
   if (!transfer?.pickFolder) return null
-  return transfer.pickFolder(useRecent ? { useRecent: true, recentIndex } : undefined)
-}
-
-/** 列出当前插件最近打开过的工程目录名（最新在前，仅名称） */
-export async function recentProjectNames(): Promise<string[]> {
-  const transfer = getHost()?.fileTransfer
-  if (!transfer?.recentFolders) return []
-  try {
-    return await transfer.recentFolders()
-  } catch {
-    return []
-  }
+  return transfer.pickFolder()
 }
 
 /** 递归列出工程内全部 .erm 文件（扁平列表，relativePath 可直接用于读写） */

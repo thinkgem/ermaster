@@ -71,7 +71,6 @@ import {
   pickProjectFolder,
   projectExportPath,
   readProjectText,
-  recentProjectNames,
   writeProjectBinary,
   writeProjectText,
 } from '../bridge/project'
@@ -210,6 +209,17 @@ function removeNodeReferences(root: XmlElement, nodeId: string): void {
     }
     removeNodeReferences(element, nodeId)
   }
+}
+
+/** 最近工程的本地存储键（仅保存目录名，不保存路径） */
+const RECENT_PROJECTS_KEY = 'erm.project.recent'
+
+/** 最近工程条目；handleId 只在当前会话内有效，用于免对话框秒开 */
+interface RecentProject {
+  /** 工程目录名 */
+  name: string
+  /** 会话级目录句柄；跨会话或关闭工程后为 null */
+  handleId: string | null
 }
 
 /** 模型工作台 store */
@@ -822,28 +832,23 @@ export const useDiagramStore = defineStore('diagram', () => {
    *
    * 当前文档 dirty 且 force=false 时不真正打开，而是设置 pending 状态让 UI 弹框。
    */
-  async function openProject(force = false, recentIndex?: number): Promise<boolean> {
+  async function openProject(force = false): Promise<boolean> {
     if (!force && dirty.value) {
       dirtyConfirmationAction.value = 'switch-project'
       dirtyConfirmationPending.value = true
-      pendingDirtyAction = () => { void openProject(true, recentIndex) }
+      pendingDirtyAction = () => { void openProject(true) }
       return false
     }
     error.value = ''
     try {
-      // recentIndex 有值时让宿主把对应历史目录作为对话框初始位置
-      const folder = await pickProjectFolder(recentIndex !== undefined, recentIndex ?? 0)
+      const folder = await pickProjectFolder()
       if (!folder) return false
-      // 切换工程前释放旧目录句柄
-      if (projectFolder.value) {
-        void closeProjectFolderHandle(projectFolder.value.folderHandleId)
-      }
+      // 切换工程时不释放旧句柄：同一会话内可凭历史记录免对话框秒开，句柄由插件卸载时统一清理
       projectFolder.value = folder
       // 切换工程时重置目录折叠状态，默认全部展开
       projectCollapsedDirs.value = new Set()
       projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
-      // 刷新最近工程历史（宿主在打开成功后会记录）
-      void loadRecentProjects()
+      rememberRecentProject(folder.name, folder.folderHandleId)
       const preferred =
         projectFiles.value.find((file) => file.name === fileName.value) ?? projectFiles.value[0]
       if (preferred) {
@@ -856,6 +861,42 @@ export const useDiagramStore = defineStore('diagram', () => {
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
       return false
+    }
+  }
+
+  /**
+   * 从最近工程列表打开：会话内已有句柄则直接免对话框打开，
+   * 跨会话（句柄为空或已失效）则回退到原生目录选择框。
+   */
+  async function openRecentProject(index: number, force = false): Promise<boolean> {
+    const entry = recentProjects.value[index]
+    if (!entry) return false
+    if (!force && dirty.value) {
+      dirtyConfirmationAction.value = 'switch-project'
+      dirtyConfirmationPending.value = true
+      pendingDirtyAction = () => { void openRecentProject(index, true) }
+      return false
+    }
+    if (!entry.handleId) return openProject(true)
+    error.value = ''
+    try {
+      // 句柄可能在会话内已失效（例如插件重载），此时回退到目录选择框
+      const files = await listProjectErmFiles(entry.handleId)
+      projectFolder.value = { folderHandleId: entry.handleId, name: entry.name }
+      projectCollapsedDirs.value = new Set()
+      projectFiles.value = files
+      rememberRecentProject(entry.name, entry.handleId)
+      const preferred = files.find((file) => file.name === fileName.value) ?? files[0]
+      if (preferred) {
+        await openProjectFile(preferred.relativePath, true)
+      } else {
+        projectPath.value = ''
+        status.value = zh.value ? '工程内没有 .erm 文件' : 'No .erm files found in this project'
+      }
+      return true
+    } catch {
+      entry.handleId = null
+      return openProject(true)
     }
   }
 
@@ -882,11 +923,36 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
   }
 
-  /** 最近打开过的工程目录名（宿主侧记录，最新在前，仅名称） */
-  const recentProjects = ref<string[]>([])
-  /** 从宿主刷新最近工程列表 */
-  async function loadRecentProjects(): Promise<void> {
-    recentProjects.value = await recentProjectNames()
+  /** 最近打开过的工程（插件本地记录；handleId 仅在当前会话内有效） */
+  const recentProjects = ref<RecentProject[]>([])
+  /** 从 localStorage 读取最近工程名称，并尽量复用当前会话已有的目录句柄 */
+  function loadRecentProjects(): void {
+    try {
+      const raw = localStorage.getItem(RECENT_PROJECTS_KEY)
+      const names: string[] = raw ? JSON.parse(raw) : []
+      if (!Array.isArray(names)) return
+      const withHandles = recentProjects.value
+      recentProjects.value = names.map((name) => {
+        const session = withHandles.find((item) => item.name === name && item.handleId)
+        return session ?? { name, handleId: null }
+      })
+    } catch {
+      recentProjects.value = []
+    }
+  }
+  /** 记录 / 更新一条最近工程并持久化名称列表（最多 10 条） */
+  function rememberRecentProject(name: string, handleId: string | null): void {
+    const next = recentProjects.value.filter((item) => item.name !== name)
+    next.unshift({ name, handleId })
+    recentProjects.value = next.slice(0, 10)
+    try {
+      localStorage.setItem(
+        RECENT_PROJECTS_KEY,
+        JSON.stringify(recentProjects.value.map((item) => item.name)),
+      )
+    } catch {
+      // 存储不可用（隐私模式等）时仅保留内存记录
+    }
   }
 
   /** 关闭工程模式，回到单文件模式；force=true 跳过 dirty 检查 */
@@ -897,7 +963,13 @@ export const useDiagramStore = defineStore('diagram', () => {
       pendingDirtyAction = () => { void closeProject(true) }
       return false
     }
-    if (projectFolder.value) await closeProjectFolderHandle(projectFolder.value.folderHandleId)
+    if (projectFolder.value) {
+      const closedHandle = projectFolder.value.folderHandleId
+      await closeProjectFolderHandle(closedHandle)
+      // 句柄已释放，历史中对应条目降级为“仅名称”，下次打开需重新选择目录
+      const item = recentProjects.value.find((entry) => entry.handleId === closedHandle)
+      if (item) item.handleId = null
+    }
     projectFolder.value = null
     projectFiles.value = []
     projectPath.value = ''
@@ -1305,8 +1377,8 @@ export const useDiagramStore = defineStore('diagram', () => {
       await hostReady()
       forceRefreshProjectMode()
       await loadAutoSaveSetting()
-      // 恢复最近打开的工程目录名，供工具栏历史入口使用
-      if (projectModeAvailable.value) void loadRecentProjects()
+      // 恢复最近打开的工程名（handleId 仅在当前会话内有效）
+      loadRecentProjects()
     }
     onFilesDropped((files) => {
       for (const file of files) loadText(file.name, file.text)
@@ -1400,6 +1472,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     projectTreeRows,
     toggleProjectDir,
     recentProjects,
+    openRecentProject,
     loadRecentProjects,
     projectPath,
     autoSave,
