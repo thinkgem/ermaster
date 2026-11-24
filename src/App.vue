@@ -262,24 +262,6 @@ onMounted(() => {
   void store.initialize()
   // 立即同步一次宿主工程模式能力（window.dbxPlugin 可能在 Vue mount 后才注入完整）
   store.forceRefreshProjectMode()
-  // DEBUG: 宿主能力探测（确认工程模式是否可用）
-  try {
-    const host = getHost() as any
-    const transfer = host?.fileTransfer
-    const caps = host?.capabilities?.fileTransfer
-    console.info('[ERM] host capabilities:', JSON.stringify({
-      pickFileTransfer: transfer ? {
-        pickFolder: !!transfer.pickFolder,
-        folderList: !!transfer.folderList,
-        folderReadText: !!transfer.folderReadText,
-        folderWriteText: !!transfer.folderWriteText,
-        folderWriteBinary: !!transfer.folderWriteBinary,
-        closeFolderHandle: !!transfer.closeFolderHandle,
-      } : null,
-      capsFolder: caps,
-      canUseProjectMode: store.projectModeAvailable,
-    }, null, 2))
-  } catch { /* ignore */ }
 })
 
 onUnmounted(() => {
