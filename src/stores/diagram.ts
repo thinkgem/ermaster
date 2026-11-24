@@ -69,7 +69,7 @@ import {
   canUseHostRecentFolders,
   canUseProjectMode,
   closeProjectFolder,
-  listProjectErmFiles,
+  listProjectFiles,
   listRecentProjectFolders,
   openProjectFolderByPath,
   pickProjectFolder,
@@ -176,6 +176,35 @@ function removeNodeReferences(root: XmlElement, nodeId: string): void {
 /** 最近工程的本地存储键（保存名称 + 绝对路径；命令旧记录只有名称） */
 const RECENT_PROJECTS_KEY = 'erm.project.recent'
 
+/** 判断相对路径是否为 .erm 模型文件（不区分大小写） */
+function isErmPath(relativePath: string): boolean {
+  return relativePath.toLowerCase().endsWith('.erm')
+}
+
+/** 可在预览对话框内直接显示文本的扩展名 */
+const TEXT_PREVIEW_EXTENSIONS = new Set([
+  'erm', 'sql', 'html', 'htm', 'xhtml', 'css', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'vue', 'jsx',
+  'json', 'xml', 'yml', 'yaml', 'toml', 'ini', 'conf', 'properties', 'md', 'markdown', 'txt',
+  'log', 'csv', 'tsv', 'sh', 'bash', 'zsh', 'bat', 'cmd', 'ps1', 'java', 'kt', 'rs', 'py', 'go',
+])
+
+/** 单个文本预览的大小上限，超过则只展示路径与大小，避免卡顿 */
+const MAX_TEXT_PREVIEW_BYTES = 512 * 1024
+
+/** 文件预览内容 */
+interface ProjectFilePreview {
+  /** 工程内相对路径 */
+  relativePath: string
+  /** 文件名 */
+  name: string
+  /** 文件大小（宿主未提供时为 null） */
+  size: number | null
+  /** text = 展示内容；binary = 二进制；too-large = 超过预览上限 */
+  kind: 'text' | 'binary' | 'too-large'
+  /** 文本内容（kind=text 时有效） */
+  content: string
+}
+
 /** 最近工程条目：名称 + 绝对路径，路径用于预设原生目录框位置 */
 interface RecentProject {
   /** 工程目录名 */
@@ -229,8 +258,12 @@ export const useDiagramStore = defineStore('diagram', () => {
   // ── 工程模式（DBX 目录句柄）──────────────────────────────────────────────
   /** 当前工程目录句柄；非 null 即处于工程模式 */
   const projectFolder = shallowRef<ProjectFolderHandle | null>(null)
-  /** 工程内全部 .erm 文件（relativePath 可直接用于读写） */
+  /** 工程内全部文件（relativePath 可直接用于读写；.erm 之外的文件只读预览） */
   const projectFiles = ref<ProjectEntry[]>([])
+  /** 当前在预览对话框中展示的非 .erm 文件；null 表示关闭 */
+  const projectFilePreview = ref<ProjectFilePreview | null>(null)
+  /** 新建时目标文件已存在，等待用户确认覆盖的相对路径 */
+  const pendingCreateOverwrite = ref<string | null>(null)
   /** 工程树中被折叠的目录相对路径集合（默认全部展开） */
   const projectCollapsedDirs = ref<Set<string>>(new Set())
   /** 工程文件树的单行（按目录层级深度优先扁平化，便于模板直接渲染） */
@@ -298,8 +331,8 @@ export const useDiagramStore = defineStore('diagram', () => {
   }
   /** 当前打开文件在工程内的相对路径；空串表示文件不属于工程 */
   const projectPath = ref('')
-  /** 自动保存开关，工程模式下生效；默认开启 */
-  const autoSave = ref(true)
+  /** 自动保存开关，工程模式下生效；默认关闭，由用户显式开启 */
+  const autoSave = ref(false)
   /** 是否处于工程模式 */
   const isProjectMode = computed(() => Boolean(projectFolder.value))
   /** 宿主是否支持工程模式（决定是否展示“打开工程”入口） */
@@ -793,10 +826,12 @@ export const useDiagramStore = defineStore('diagram', () => {
     projectFolder.value = folder
     // 切换工程时重置目录折叠状态，默认全部展开
     projectCollapsedDirs.value = new Set()
-    projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
+    projectFiles.value = await listProjectFiles(folder.folderHandleId)
     rememberRecentProject(folder.name, folder.path ?? null)
     const preferred =
-      projectFiles.value.find((file) => file.name === fileName.value) ?? projectFiles.value[0]
+      projectFiles.value.find((file) => file.relativePath === projectPath.value && isErmPath(file.relativePath))
+      ?? projectFiles.value.find((file) => file.name === fileName.value && isErmPath(file.relativePath))
+      ?? projectFiles.value.find((file) => isErmPath(file.relativePath))
     if (preferred) {
       await openProjectFile(preferred.relativePath, true)
     } else {
@@ -1045,7 +1080,7 @@ export const useDiagramStore = defineStore('diagram', () => {
       fileName.value = newRelativePath.split('/').pop() || newRelativePath
       void getHost()?.setTitle?.(fileName.value)
       // 刷新侧栏，新文件会显示出来
-      projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
+      projectFiles.value = await listProjectFiles(folder.folderHandleId)
       status.value = zh.value ? `已保存为 ${newRelativePath}` : `Saved as ${newRelativePath}`
       notify(zh.value ? '已另存为新文件' : 'Saved as new file')
       return true
@@ -1059,13 +1094,19 @@ export const useDiagramStore = defineStore('diagram', () => {
    * 在工程内新建 .erm 文件并打开。
    * 内容取内置模板 fixtures/test.erm（与工具栏“基于模板新建”一致）。
    * path 不带目录时直接放根目录；带目录时宿主会自动创建父级。
+   * 目标已存在且未确认覆盖时，只记录待确认路径并返回 false，由 UI 弹出覆盖提示。
    */
-  async function createProjectFile(newRelativePath: string): Promise<boolean> {
+  async function createProjectFile(newRelativePath: string, overwrite = false): Promise<boolean> {
     const folder = projectFolder.value
     if (!folder) return false
+    if (!overwrite && projectFileExists(newRelativePath)) {
+      pendingCreateOverwrite.value = newRelativePath
+      return false
+    }
+    pendingCreateOverwrite.value = null
     try {
       await writeProjectText(folder.folderHandleId, newRelativePath, templateErmSource)
-      projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
+      projectFiles.value = await listProjectFiles(folder.folderHandleId)
       await openProjectFile(newRelativePath, true)
       notify(zh.value ? `已新建 ${newRelativePath}` : `Created ${newRelativePath}`)
       return true
@@ -1075,12 +1116,69 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
   }
 
+  /** 目标相对路径是否已存在于工程文件列表（忽略开头的 ./ 与 /） */
+  function projectFileExists(relativePath: string): boolean {
+    const target = relativePath.replace(/^\.?\/*/, '')
+    return projectFiles.value.some((file) => file.relativePath === target)
+  }
+
+  /** 用户确认覆盖后，带着 overwrite 标记重新执行新建 */
+  async function confirmCreateOverwrite(): Promise<boolean> {
+    const target = pendingCreateOverwrite.value
+    if (!target) return false
+    return createProjectFile(target, true)
+  }
+
+  /** 放弃覆盖：清空待确认状态 */
+  function cancelCreateOverwrite(): void {
+    pendingCreateOverwrite.value = null
+  }
+
+  /**
+   * 打开工程树中的条目：.erm 进入编辑器，其他文件在预览对话框内展示路径与内容。
+   * （DBX 未向插件开放“在宿主页签打开文件”的能力，二进制文件仅展示路径与大小。）
+   */
+  async function openProjectEntry(relativePath: string): Promise<void> {
+    // 切换条目时先收起上一个预览
+    projectFilePreview.value = null
+    if (isErmPath(relativePath)) {
+      await openProjectFile(relativePath)
+      return
+    }
+    const folder = projectFolder.value
+    if (!folder) return
+    error.value = ''
+    const entry = projectFiles.value.find((file) => file.relativePath === relativePath)
+    const name = relativePath.split('/').pop() || relativePath
+    const extension = name.includes('.') ? name.split('.').pop()?.toLowerCase() ?? '' : ''
+    const size = typeof entry?.size === 'number' ? entry.size : null
+    if (size !== null && size > MAX_TEXT_PREVIEW_BYTES) {
+      projectFilePreview.value = { relativePath, name, size, kind: 'too-large', content: '' }
+      return
+    }
+    if (!TEXT_PREVIEW_EXTENSIONS.has(extension)) {
+      projectFilePreview.value = { relativePath, name, size, kind: 'binary', content: '' }
+      return
+    }
+    try {
+      const content = await readProjectText(folder.folderHandleId, relativePath)
+      projectFilePreview.value = { relativePath, name, size, kind: 'text', content }
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  }
+
+  /** 关闭文件预览对话框 */
+  function closeProjectFilePreview(): void {
+    projectFilePreview.value = null
+  }
+
   /** 让宿主重新列举工程目录，外部改动（IDE 新增文件）同步到侧栏 */
   async function refreshProjectFiles(): Promise<void> {
     const folder = projectFolder.value
     if (!folder) return
     try {
-      projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
+      projectFiles.value = await listProjectFiles(folder.folderHandleId)
       status.value = zh.value ? '已刷新工程列表' : 'Refreshed project list'
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
@@ -1493,6 +1591,12 @@ export const useDiagramStore = defineStore('diagram', () => {
     saveProject,
     saveProjectAs,
     createProjectFile,
+    confirmCreateOverwrite,
+    cancelCreateOverwrite,
+    pendingCreateOverwrite,
+    openProjectEntry,
+    projectFilePreview,
+    closeProjectFilePreview,
     refreshProjectFiles,
     dirtyConfirmationPending,
     dirtyConfirmationAction,

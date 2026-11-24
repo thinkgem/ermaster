@@ -93,6 +93,13 @@ const showExport = shallowRef(false)
 // ── 工程模式对话框状态 ────────────────────────────────────────────────────
 const saveProjectAsPath = ref('')
 const createProjectFileName = ref('')
+/** 文件大小格式化；宿主未返回大小时显示占位符 */
+function formatFileSize(size: number | null): string {
+  if (size === null) return '—'
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+  return `${(size / 1024 / 1024).toFixed(1)} MB`
+}
 /** 另存为对话框：默认把文件名填进输入 */
 function openSaveProjectAsDialog(): void {
   saveProjectAsPath.value = store.projectPath || store.fileName
@@ -110,6 +117,7 @@ async function submitSaveProjectAs(): Promise<void> {
 /** 新建文件对话框：校验 .erm 后缀 */
 function openCreateProjectFileDialog(): void {
   createProjectFileName.value = 'untitled.erm'
+  store.cancelCreateOverwrite()
   activeDialog.value = { kind: 'createProjectFile' }
 }
 /**
@@ -133,9 +141,21 @@ async function submitCreateProjectFile(): Promise<void> {
   if (ok) activeDialog.value = null
 }
 
+/** 确认覆盖已存在的工程文件 */
+async function confirmCreateProjectFileOverwrite(): Promise<void> {
+  const ok = await store.confirmCreateOverwrite()
+  if (ok) activeDialog.value = null
+}
+
+/** 取消覆盖：留在新建对话框继续修改名称 */
+function cancelCreateProjectFileOverwrite(): void {
+  store.cancelCreateOverwrite()
+}
+
 // ── dirty 关闭确认框调用方：关闭工程 / 切换工程文件 / 切换工程 ────────────
 function handleProjectFileClick(relativePath: string): void {
-  void store.openProjectFile(relativePath)
+  // .erm 进入编辑器；其他文件在预览对话框中显示路径与内容
+  void store.openProjectEntry(relativePath)
 }
 function handleCloseProjectClick(): void {
   void store.closeProject()
@@ -694,6 +714,15 @@ function saveNote(draft: NoteDraft): void {
         {{ store.fileName }}<span v-if="store.dirty" class="toolbar__dirty"> *</span>
       </span>
       <span v-if="store.status" class="muted">{{ store.status }}</span>
+      <!-- 自动保存开关：仅工程模式可用，放在右上角帮助按钮之前 -->
+      <label v-if="store.isProjectMode" class="toolbar__autosave" :title="store.zh ? '编辑后自动写回工程文件' : 'Write changes back automatically'">
+        <input
+          type="checkbox"
+          :checked="store.autoSave"
+          @change="void store.setAutoSave(($event.target as HTMLInputElement).checked)"
+        />
+        <span>{{ store.zh ? '自动保存' : 'Auto-save' }}</span>
+      </label>
       <span class="toolbar__sep"></span>
       <button
         class="toolbar__icon"
@@ -753,14 +782,6 @@ function saveNote(draft: NoteDraft): void {
               @click="handleCloseProjectClick"
             >×</button>
           </div>
-          <label class="project-panel__auto">
-            <input
-              type="checkbox"
-              :checked="store.autoSave"
-              @change="void store.setAutoSave(($event.target as HTMLInputElement).checked)"
-            />
-            <span>{{ store.zh ? '自动保存' : 'Auto-save' }}</span>
-          </label>
           <ul class="project-panel__list">
             <li v-for="row in store.projectTreeRows" :key="row.path">
               <!-- 目录行：SVG 折叠箭头（展开时旋转 90°）+ 文件夹图标 -->
@@ -822,7 +843,7 @@ function saveNote(draft: NoteDraft): void {
               </button>
             </li>
             <li v-if="!store.projectFiles.length" class="project-panel__empty">
-              {{ store.zh ? '工程内没有 .erm 文件' : 'No .erm files in this project' }}
+              {{ store.zh ? '工程内没有文件' : 'No files in this project' }}
             </li>
           </ul>
         </div>
@@ -1089,18 +1110,65 @@ function saveNote(draft: NoteDraft): void {
           ? '输入新文件名（相对工程根），例如 new_module.erm 或 src/my.erm；新文件内容以 test.erm 为模板。宿主会自动创建父目录。'
           : 'Enter a filename relative to the project root, e.g. new_module.erm or src/my.erm. The new file is created from test.erm. Parent folders are auto-created.' }}
       </p>
+      <p v-if="store.pendingCreateOverwrite" class="banner">
+        {{ store.zh
+          ? `文件 ${store.pendingCreateOverwrite} 已存在，是否覆盖磁盘上的文件？`
+          : `${store.pendingCreateOverwrite} already exists. Overwrite the file on disk?` }}
+      </p>
       <input
         v-model="createProjectFileName"
         class="input"
         type="text"
         autofocus
+        :disabled="Boolean(store.pendingCreateOverwrite)"
         :placeholder="store.zh ? '相对路径 (以 .erm 结尾)' : 'Relative path (must end with .erm)'"
         @keydown.enter="void submitCreateProjectFile()"
       />
       <p v-if="store.error" class="banner">{{ store.error }}</p>
       <template #footer>
-        <button class="button" type="button" @click="activeDialog = null">{{ store.zh ? '取消' : 'Cancel' }}</button>
-        <button class="button button--primary" type="button" @click="void submitCreateProjectFile()">{{ store.zh ? '创建' : 'Create' }}</button>
+        <button
+          class="button"
+          type="button"
+          @click="store.pendingCreateOverwrite ? cancelCreateProjectFileOverwrite() : (activeDialog = null)"
+        >{{ store.zh ? '取消' : 'Cancel' }}</button>
+        <button
+          v-if="!store.pendingCreateOverwrite"
+          class="button button--primary"
+          type="button"
+          @click="void submitCreateProjectFile()"
+        >{{ store.zh ? '创建' : 'Create' }}</button>
+        <button
+          v-else
+          class="button button--primary"
+          type="button"
+          @click="void confirmCreateProjectFileOverwrite()"
+        >{{ store.zh ? '覆盖' : 'Overwrite' }}</button>
+      </template>
+    </AppDialog>
+
+    <!-- 工程内非 .erm 文件预览：显示路径、大小与文本内容 -->
+    <AppDialog
+      v-if="store.projectFilePreview"
+      :title="store.projectFilePreview.name"
+      width="720px"
+      @close="store.closeProjectFilePreview()"
+    >
+      <p class="muted file-preview__path">{{ store.projectFilePreview.relativePath }}</p>
+      <p class="muted file-preview__meta">
+        {{ store.zh ? '大小' : 'Size' }}：{{ formatFileSize(store.projectFilePreview.size) }}
+      </p>
+      <pre
+        v-if="store.projectFilePreview.kind === 'text'"
+        class="file-preview__body"
+      >{{ store.projectFilePreview.content }}</pre>
+      <p v-else-if="store.projectFilePreview.kind === 'too-large'" class="banner">
+        {{ store.zh ? '文件超过 512KB，已跳过内容预览。' : 'File is larger than 512 KB; content preview skipped.' }}
+      </p>
+      <p v-else class="banner">
+        {{ store.zh ? '二进制文件，暂不支持内容预览。' : 'Binary file; content preview is not supported.' }}
+      </p>
+      <template #footer>
+        <button class="button" type="button" @click="store.closeProjectFilePreview()">{{ store.zh ? '关闭' : 'Close' }}</button>
       </template>
     </AppDialog>
     <!-- 保存 / 导出成功提示（工程模式） -->
@@ -1182,6 +1250,51 @@ function saveNote(draft: NoteDraft): void {
   height: 20px;
   margin: 0 4px;
   background: var(--border);
+}
+
+/** 工具栏自动保存开关（工程模式，帮助按钮之前） */
+.toolbar__autosave {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.toolbar__autosave input {
+  margin: 0;
+  cursor: pointer;
+}
+
+/** 非 .erm 文件预览对话框 */
+.file-preview__path {
+  margin: 0 0 4px;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.file-preview__meta {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.file-preview__body {
+  max-height: 52vh;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2, rgba(127, 127, 127, 0.06));
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /** 图标按钮统一风格 */
@@ -1400,16 +1513,6 @@ function saveNote(draft: NoteDraft): void {
   opacity: 1;
   color: var(--text);
   background-color: rgba(128, 128, 128, 0.12);
-}
-
-.project-panel__auto {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px 6px;
-  font-size: 12px;
-  color: var(--muted);
-  cursor: pointer;
 }
 
 .project-panel__list {

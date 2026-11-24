@@ -38,11 +38,11 @@ export async function pickProjectFolder(defaultPath?: string): Promise<ProjectFo
   return transfer.pickFolder(defaultPath ? { defaultPath } : undefined)
 }
 
-/** 递归列出工程内全部 .erm 文件（扁平列表，relativePath 可直接用于读写） */
-export async function listProjectErmFiles(folderHandleId: string): Promise<ProjectEntry[]> {
+/** 递归列出工程内全部文件（扁平列表，relativePath 可直接用于读写） */
+export async function listProjectFiles(folderHandleId: string): Promise<ProjectEntry[]> {
   const transfer = getHost()?.fileTransfer
   if (!transfer?.folderList) return []
-  const { entries } = await transfer.folderList(folderHandleId, { extensions: ['erm'] })
+  const { entries } = await transfer.folderList(folderHandleId)
   return entries
     .filter((entry) => entry.kind === 'file')
     .sort((left, right) =>
