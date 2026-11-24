@@ -17,9 +17,6 @@
 import { getHost, type ProjectEntry, type ProjectFolderHandle } from './host'
 import { bytesToBase64 } from './files'
 
-/** 工程导出的产物子目录名，位于 .erm 所在目录下 */
-export const PROJECT_EXPORT_DIR = 'db'
-
 /** 当前宿主是否支持工程模式（目录句柄） */
 export function canUseProjectMode(): boolean {
   const host = getHost()
@@ -31,11 +28,22 @@ export function canUseProjectMode(): boolean {
   return host?.capabilities.fileTransfer?.folder !== false
 }
 
-/** 让用户选择一个工程目录；取消时返回 null */
-export async function pickProjectFolder(): Promise<ProjectFolderHandle | null> {
+/** 打开原生目录选择框；useRecent 时宿主会把上次打开的目录作为初始位置 */
+export async function pickProjectFolder(useRecent = false, recentIndex = 0): Promise<ProjectFolderHandle | null> {
   const transfer = getHost()?.fileTransfer
   if (!transfer?.pickFolder) return null
-  return transfer.pickFolder()
+  return transfer.pickFolder(useRecent ? { useRecent: true, recentIndex } : undefined)
+}
+
+/** 列出当前插件最近打开过的工程目录名（最新在前，仅名称） */
+export async function recentProjectNames(): Promise<string[]> {
+  const transfer = getHost()?.fileTransfer
+  if (!transfer?.recentFolders) return []
+  try {
+    return await transfer.recentFolders()
+  } catch {
+    return []
+  }
 }
 
 /** 递归列出工程内全部 .erm 文件（扁平列表，relativePath 可直接用于读写） */
@@ -45,7 +53,9 @@ export async function listProjectErmFiles(folderHandleId: string): Promise<Proje
   const { entries } = await transfer.folderList(folderHandleId, { extensions: ['erm'] })
   return entries
     .filter((entry) => entry.kind === 'file')
-    .sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+    .sort((left, right) =>
+      left.relativePath.localeCompare(right.relativePath, undefined, { numeric: true, sensitivity: 'base' }),
+    )
 }
 
 /** 读取工程内指定 .erm 的文本内容 */
@@ -83,10 +93,11 @@ function dirOf(relativePath: string): string {
 }
 
 /**
- * 计算导出产物的工程内相对路径：.erm 所在目录下的 db/ 子目录。
- * 例如 erm/core.erm + core.sql → erm/db/core.sql
+ * 计算导出产物的工程内相对路径：直接放在 .erm 所在目录。
+ * 例如 erm/core.erm + core.sql → erm/core.sql；子目录下的 .erm 同理
+ * （db/mysq/teset.erm + mysql/teset.sql → db/mysq/mysql/teset.sql）。
  */
 export function projectExportPath(ermRelativePath: string, fileName: string): string {
   const dir = dirOf(ermRelativePath)
-  return dir ? `${dir}/${PROJECT_EXPORT_DIR}/${fileName}` : `${PROJECT_EXPORT_DIR}/${fileName}`
+  return dir ? `${dir}/${fileName}` : fileName
 }

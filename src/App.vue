@@ -132,6 +132,13 @@ function handleCloseProjectClick(): void {
 function handleOpenProjectClick(): void {
   void store.openProject()
 }
+/** 工程历史下拉是否展开 */
+const projectHistoryOpen = ref(false)
+/** 从历史目录打开工程：宿主会把该目录作为原生对话框的初始位置 */
+function handleOpenRecentProject(index: number): void {
+  projectHistoryOpen.value = false
+  void store.openProject(false, index)
+}
 /** dirty 确认后执行自动保存再重放被阻塞的行动 */
 async function handleDirtyConfirm(saveFirst: boolean): Promise<void> {
   await store.confirmDirtyClose(saveFirst)
@@ -510,16 +517,38 @@ function saveNote(draft: NoteDraft): void {
         <!-- 打开文件夹图标：单一闭合轮廓 + 顶部 tab 折角，线条粗细/圆角与左右新建、保存图标一致，视觉重量协调 -->
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       </button>
-      <!-- 工程模式入口：仅宿主支持目录句柄时显示 -->
-      <button
-        v-if="store.projectModeAvailable"
-        class="toolbar__icon"
-        type="button"
-        :title="store.zh ? '打开工程文件夹（支持自动保存与同目录导出）' : 'Open project folder (auto-save and in-place export)'"
-        @click="handleOpenProjectClick"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 12h10M7 16h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      </button>
+      <!-- 工程模式入口：仅宿主支持目录句柄时显示；带最近工程历史下拉 -->
+      <div v-if="store.projectModeAvailable" class="toolbar__split">
+        <button
+          class="toolbar__icon"
+          type="button"
+          :title="store.zh ? '打开工程文件夹（支持自动保存与同目录导出）' : 'Open project folder (auto-save and in-place export)'"
+          @click="handleOpenProjectClick"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 12h10M7 16h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <button
+          v-if="store.recentProjects.length"
+          class="toolbar__icon toolbar__icon--mini"
+          type="button"
+          :title="store.zh ? '最近打开的工程' : 'Recent projects'"
+          @click="projectHistoryOpen = !projectHistoryOpen"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <!-- 点击空白处关闭历史下拉 -->
+        <div v-if="projectHistoryOpen" class="toolbar__history-backdrop" @click="projectHistoryOpen = false" />
+        <ul v-if="projectHistoryOpen" class="toolbar__history">
+          <li v-for="(name, index) in store.recentProjects" :key="`${name}-${index}`">
+            <button type="button" @click="handleOpenRecentProject(index)">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M1.75 3.5h4.2l1.2 1.6h7.1a.75.75 0 0 1 .75.75v7.4a.75.75 0 0 1-.75.75H1.75a.75.75 0 0 1-.75-.75V4.25a.75.75 0 0 1 .75-.75Z" fill="none" stroke="currentColor" stroke-width="1.1" />
+              </svg>
+              <span>{{ name }}</span>
+            </button>
+          </li>
+        </ul>
+      </div>
       <!-- 工程内另存为新路径：只有已在工程模式且打开了文件时可用 -->
       <button
         v-if="store.canSaveProjectAs"
@@ -722,29 +751,60 @@ function saveNote(draft: NoteDraft): void {
           </label>
           <ul class="project-panel__list">
             <li v-for="row in store.projectTreeRows" :key="row.path">
-              <!-- 目录行：点击折叠 / 展开 -->
+              <!-- 目录行：SVG 折叠箭头（展开时旋转 90°）+ 文件夹图标 -->
               <button
                 v-if="row.isDir"
                 class="project-panel__file project-panel__file--dir"
                 type="button"
-                :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
+                :style="{ paddingLeft: `${6 + row.depth * 14}px` }"
                 :title="row.path"
                 @click="store.toggleProjectDir(row.path)"
               >
-                <span class="project-panel__chevron">{{ row.expanded ? '▾' : '▸' }}</span>
+                <svg
+                  class="project-panel__chevron"
+                  :class="{ 'project-panel__chevron--open': row.expanded }"
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M6 3.5 10.5 8 6 12.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <svg class="project-panel__icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    d="M1.75 3.5h4.2l1.2 1.6h7.1a.75.75 0 0 1 .75.75v7.4a.75.75 0 0 1-.75.75H1.75a.75.75 0 0 1-.75-.75V4.25a.75.75 0 0 1 .75-.75Z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.1"
+                  />
+                </svg>
                 <span class="project-panel__label">{{ row.name }}</span>
               </button>
-              <!-- 文件行：点击打开，当前文件高亮 -->
+              <!-- 文件行：文件图标 + 名称，当前文件高亮 -->
               <button
                 v-else
                 class="project-panel__file"
                 :class="{ 'project-panel__file--active': row.path === store.projectPath }"
                 type="button"
-                :style="{ paddingLeft: `${22 + row.depth * 14}px` }"
+                :style="{ paddingLeft: `${6 + row.depth * 14 + 28}px` }"
                 :title="row.path"
                 @click="handleProjectFileClick(row.path)"
               >
-                {{ row.name }}
+                <svg class="project-panel__icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    d="M4 1.75h5.5L13 5.25v9a.75.75 0 0 1-.75.75h-8.5a.75.75 0 0 1-.75-.75v-11.5a.75.75 0 0 1 .75-.75Z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.1"
+                  />
+                  <path d="M9.25 1.9V5.4h3.5" fill="none" stroke="currentColor" stroke-width="1.1" />
+                </svg>
+                <span class="project-panel__label">{{ row.name }}</span>
               </button>
             </li>
             <li v-if="!store.projectFiles.length" class="project-panel__empty">
@@ -1029,6 +1089,10 @@ function saveNote(draft: NoteDraft): void {
         <button class="button button--primary" type="button" @click="void submitCreateProjectFile()">{{ store.zh ? '创建' : 'Create' }}</button>
       </template>
     </AppDialog>
+    <!-- 保存 / 导出成功提示（工程模式） -->
+    <Transition name="toast">
+      <div v-if="store.toast" class="app__toast" role="status">{{ store.toast }}</div>
+    </Transition>
   </div>
 </template>
 
@@ -1037,6 +1101,33 @@ function saveNote(draft: NoteDraft): void {
   display: flex;
   flex-direction: column;
   height: 100%;
+  position: relative;
+}
+
+/* 右上角成功提示 */
+.app__toast {
+  position: fixed;
+  top: 56px;
+  right: 20px;
+  z-index: 60;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: rgba(32, 40, 52, 0.94);
+  color: #fff;
+  font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+
+.toast-enter-active,
+.toast-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
 }
 
 .toolbar {
@@ -1093,6 +1184,78 @@ function saveNote(draft: NoteDraft): void {
   color: var(--text);
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+/* 打开工程 + 历史箭头组合 */
+.toolbar__split {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.toolbar__icon--mini {
+  width: 16px;
+  height: 30px;
+}
+
+.toolbar__icon--mini svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 历史下拉：点击遮罩关闭 */
+.toolbar__history-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.toolbar__history {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 50;
+  min-width: 190px;
+  max-width: 320px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface, #fff);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+}
+
+.toolbar__history button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toolbar__history button:hover {
+  background: var(--hover);
+}
+
+.toolbar__history svg {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
+.toolbar__history span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .toolbar__icon:hover:not(:disabled) {
@@ -1231,7 +1394,9 @@ function saveNote(draft: NoteDraft): void {
 }
 
 .project-panel__file {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 5px;
   width: 100%;
   text-align: left;
   border: 0;
@@ -1242,7 +1407,6 @@ function saveNote(draft: NoteDraft): void {
   border-radius: 4px;
   cursor: pointer;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -1252,17 +1416,32 @@ function saveNote(draft: NoteDraft): void {
 
 /* 目录行：chevron 与名称对齐 */
 .project-panel__file--dir {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  color: var(--text);
 }
 
+/* 折叠箭头：默认指向右侧，展开时旋转 90 度 */
 .project-panel__chevron {
   flex: 0 0 12px;
   width: 12px;
-  font-size: 10px;
-  line-height: 1;
+  height: 12px;
   color: var(--muted);
+  transition: transform 0.12s ease;
+}
+
+.project-panel__chevron--open {
+  transform: rotate(90deg);
+}
+
+/* 目录 / 文件图标 */
+.project-panel__icon {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
+.project-panel__file--active .project-panel__icon {
+  color: var(--accent, #4080ff);
 }
 
 .project-panel__label {

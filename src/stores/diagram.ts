@@ -71,6 +71,7 @@ import {
   pickProjectFolder,
   projectExportPath,
   readProjectText,
+  recentProjectNames,
   writeProjectBinary,
   writeProjectText,
 } from '../bridge/project'
@@ -222,6 +223,18 @@ export const useDiagramStore = defineStore('diagram', () => {
   const selection = ref<Selection>({ kind: 'diagram' })
   const hostAvailable = ref(false)
   const status = ref('')
+  /** 轻量成功提示文本（右上角 toast），空串表示不显示 */
+  const toast = ref('')
+  /** toast 自动消失计时器 */
+  let toastTimer: ReturnType<typeof setTimeout> | null = null
+  /** 显示一条短暂的成功提示；连续触发会重置计时 */
+  function notify(text: string): void {
+    toast.value = text
+    if (toastTimer) clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => {
+      toast.value = ''
+    }, 2400)
+  }
   /** VueFlow 根容器引用，用于 PNG 即见即所得导出（可选，无 DOM 时回退到 model→SVG→PNG） */
   const vueFlowRoot = shallowRef<HTMLElement | null>(null)
 
@@ -286,10 +299,14 @@ export const useDiagramStore = defineStore('diagram', () => {
       }
     }
     const rows: ProjectTreeRow[] = []
-    /** 深度优先遍历：目录在前、同类型按名称排序 */
+    /** 深度优先遍历：目录在前、同类型按名称自然排序（8,9,10,11 而非 10,11,8,9） */
     const walk = (node: Node, depth: number): void => {
       node.children.sort((left, right) =>
-        left.isDir === right.isDir ? left.name.localeCompare(right.name) : left.isDir ? -1 : 1,
+        left.isDir === right.isDir
+          ? left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: 'base' })
+          : left.isDir
+            ? -1
+            : 1,
       )
       for (const child of node.children) {
         const expanded = child.isDir && !projectCollapsedDirs.value.has(child.path)
@@ -805,16 +822,17 @@ export const useDiagramStore = defineStore('diagram', () => {
    *
    * 当前文档 dirty 且 force=false 时不真正打开，而是设置 pending 状态让 UI 弹框。
    */
-  async function openProject(force = false): Promise<boolean> {
+  async function openProject(force = false, recentIndex?: number): Promise<boolean> {
     if (!force && dirty.value) {
       dirtyConfirmationAction.value = 'switch-project'
       dirtyConfirmationPending.value = true
-      pendingDirtyAction = () => { void openProject(true) }
+      pendingDirtyAction = () => { void openProject(true, recentIndex) }
       return false
     }
     error.value = ''
     try {
-      const folder = await pickProjectFolder()
+      // recentIndex 有值时让宿主把对应历史目录作为对话框初始位置
+      const folder = await pickProjectFolder(recentIndex !== undefined, recentIndex ?? 0)
       if (!folder) return false
       // 切换工程前释放旧目录句柄
       if (projectFolder.value) {
@@ -824,6 +842,8 @@ export const useDiagramStore = defineStore('diagram', () => {
       // 切换工程时重置目录折叠状态，默认全部展开
       projectCollapsedDirs.value = new Set()
       projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
+      // 刷新最近工程历史（宿主在打开成功后会记录）
+      void loadRecentProjects()
       const preferred =
         projectFiles.value.find((file) => file.name === fileName.value) ?? projectFiles.value[0]
       if (preferred) {
@@ -862,6 +882,13 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
   }
 
+  /** 最近打开过的工程目录名（宿主侧记录，最新在前，仅名称） */
+  const recentProjects = ref<string[]>([])
+  /** 从宿主刷新最近工程列表 */
+  async function loadRecentProjects(): Promise<void> {
+    recentProjects.value = await recentProjectNames()
+  }
+
   /** 关闭工程模式，回到单文件模式；force=true 跳过 dirty 检查 */
   async function closeProject(force = false): Promise<boolean> {
     if (!force && dirty.value) {
@@ -897,6 +924,7 @@ export const useDiagramStore = defineStore('diagram', () => {
       currentText.value = text
       savedText.value = text
       status.value = zh.value ? `已保存 ${path}` : `Saved ${path}`
+      notify(zh.value ? '已保存' : 'Saved')
       return true
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
@@ -904,7 +932,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
   }
 
-  /** 工程模式下的导出：写入 .erm 同目录的 db/ 子目录 */
+  /** 工程模式下的导出：写入 .erm 所在目录 */
   async function saveProjectExport(name: string, content: string | Uint8Array): Promise<boolean> {
     const folder = projectFolder.value
     if (!folder || !projectPath.value) return false
@@ -942,6 +970,7 @@ export const useDiagramStore = defineStore('diagram', () => {
       // 刷新侧栏，新文件会显示出来
       projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
       status.value = zh.value ? `已保存为 ${newRelativePath}` : `Saved as ${newRelativePath}`
+      notify(zh.value ? '已另存为新文件' : 'Saved as new file')
       return true
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
@@ -1137,8 +1166,11 @@ export const useDiagramStore = defineStore('diagram', () => {
         : typeof content === 'string'
           ? await saveTextFile(name, content, contentType)
           : await saveBinaryFile(name, content, contentType)
-      if (saved && !(projectFolder.value && projectPath.value)) {
-        status.value = zh.value ? `已导出 ${name}` : `Exported ${name}`
+      if (saved) {
+        if (!(projectFolder.value && projectPath.value)) {
+          status.value = zh.value ? `已导出 ${name}` : `Exported ${name}`
+        }
+        notify(zh.value ? `已导出 ${name}` : `Exported ${name}`)
       }
       return saved
     } catch (cause) {
@@ -1194,9 +1226,9 @@ export const useDiagramStore = defineStore('diagram', () => {
    * 按用户选择顺序逐个另存 DDL。
    * 所有文件共用同一份 XML 快照，取消或失败立即停止，且不改变文档保存基线和历史。
    *
-   * 工程模式下静默写入 .erm 同目录的 db/ 子目录：
-   *   单库 → db/core.sql
-   *   多库 → db/core-sql.zip（包内 mysql/core.sql、oracle/core.sql）
+   * 工程模式下静默写入 .erm 所在目录：
+   *   单库 → core.sql
+   *   多库 → mysql/core.sql、oracle/core.sql…（按方言分目录，不打包）
    */
   async function exportDdlBatch(targetDatabases: string[]): Promise<boolean> {
     const currentDocument = document.value
@@ -1224,9 +1256,10 @@ export const useDiagramStore = defineStore('diagram', () => {
             ? (zh.value ? `已导出 ${name}` : `Exported ${name}`)
             : (zh.value ? `已取消 ${name}` : `Cancelled ${name}`)
         }
+        if (saved) notify(zh.value ? `已导出 ${name}` : `Exported ${name}`)
         return saved
       }
-      // 多数据库：工程模式下逐个写入独立目录与文件（db/<方言>/<名称>.sql），
+      // 多数据库：工程模式下按方言逐个写入 .erm 同目录（mysql/名称.sql、oracle/名称.sql…），
       // 便于直接纳入版本管理；非工程模式（浏览器/单文件）仍打包为 zip 下载
       if (inProject) {
         let written = 0
@@ -1237,8 +1270,9 @@ export const useDiagramStore = defineStore('diagram', () => {
           written += 1
         }
         status.value = zh.value
-          ? `已导出 ${written} 个方言到 db/ 目录`
-          : `Exported ${written} dialects into db/`
+          ? `已导出 ${written} 个方言到工程目录`
+          : `Exported ${written} dialects into the project`
+        notify(zh.value ? `已导出 ${written} 个方言` : `Exported ${written} dialects`)
         return true
       }
       // 多数据库打包成一个 zip（仅在无工程目录句柄时使用）
@@ -1254,6 +1288,7 @@ export const useDiagramStore = defineStore('diagram', () => {
             ? `已导出 ${name}（${targets.length} 个方言）`
             : `Exported ${name} (${targets.length} dialects)`)
         : (zh.value ? `已取消 ${name}` : `Cancelled ${name}`)
+      if (saved) notify(zh.value ? `已导出 ${name}` : `Exported ${name}`)
       return saved
     } catch (cause) {
       status.value = ''
@@ -1270,6 +1305,8 @@ export const useDiagramStore = defineStore('diagram', () => {
       await hostReady()
       forceRefreshProjectMode()
       await loadAutoSaveSetting()
+      // 恢复最近打开的工程目录名，供工具栏历史入口使用
+      if (projectModeAvailable.value) void loadRecentProjects()
     }
     onFilesDropped((files) => {
       for (const file of files) loadText(file.name, file.text)
@@ -1314,6 +1351,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     selection,
     hostAvailable,
     status,
+    toast,
     vueFlowRoot,
     setVueFlowRoot,
     dirty,
@@ -1361,6 +1399,8 @@ export const useDiagramStore = defineStore('diagram', () => {
     projectFiles,
     projectTreeRows,
     toggleProjectDir,
+    recentProjects,
+    loadRecentProjects,
     projectPath,
     autoSave,
     isProjectMode,

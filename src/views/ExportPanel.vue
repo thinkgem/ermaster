@@ -92,20 +92,20 @@ const outputName = computed(() => {
   return `${baseName}${extension}`
 })
 
-/** 输出位置提示：工程模式下显示写入工程内的相对路径 */
+/** 输出位置提示：工程模式下显示写入工程内的相对路径（与 .erm 同目录） */
 const outputLocation = computed(() => {
   if (!store.isProjectMode || !store.projectPath) return ''
-  // 复用 projectExportPath 逻辑但只返回导出子目录的相对前缀
+  const dir = store.projectPath.split('/').slice(0, -1).join('/') || '.'
   return store.zh
-    ? `将写入工程目录: ${store.projectPath.split('/').slice(0, -1).join('/') || '.'}/db/`
-    : `Will be written in project: ${store.projectPath.split('/').slice(0, -1).join('/') || '.'}/db/`
+    ? `将写入工程目录: ${dir}`
+    : `Will be written in project: ${dir}`
 })
 
 /** 按格式说明输出内容与本地渲染行为 */
 const hint = computed(() => {
   const zh: Record<ExportFormat, string> = {
     ddl: store.isProjectMode
-      ? '选择 1 个数据库时直接写入 db/core.sql；选择多个时按方言分目录写入 db/（mysql/core.sql、oracle/core.sql 等），不打包为 zip。'
+      ? '选择 1 个数据库时直接写入 .erm 同目录的 core.sql；选择多个时按方言分目录（mysql/core.sql、oracle/core.sql 等），不打包为 zip。'
       : '选择 1 个数据库时直接另存为 core.sql；选择多个时打包为一个 core-sql.zip，包内按方言分目录（mysql/core.sql、oracle/core.sql 等）。',
     html: '生成包含表、列、索引、关系、视图、序列和词典的单文件报告，样式内嵌，可离线打开。',
     xlsx: '生成目录和每表一个工作表的真实 Excel 文件；关系、视图、序列、词典和列分组按需附加。',
@@ -114,7 +114,7 @@ const hint = computed(() => {
   }
   const en: Record<ExportFormat, string> = {
     ddl: store.isProjectMode
-      ? 'One database writes db/core.sql directly. Multiple databases are written into db/ with one folder per dialect (mysql/core.sql, oracle/core.sql) instead of a zip archive.'
+      ? 'One database writes core.sql next to the .erm file. Multiple databases get one folder per dialect (mysql/core.sql, oracle/core.sql) instead of a zip archive.'
       : 'One database saves core.sql directly. Multiple databases are packed into core-sql.zip with one folder per dialect (mysql/core.sql, oracle/core.sql).',
     html: 'Creates a self-contained offline report with tables, columns, indexes, relations, views, sequences, words and groups.',
     xlsx: 'Creates a real Excel workbook with a directory, one sheet per table, and auxiliary sheets when data exists.',

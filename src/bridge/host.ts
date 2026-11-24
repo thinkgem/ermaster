@@ -76,8 +76,10 @@ interface FileTransferApi {
   cancel(handleId: string): Promise<void>
   onDrop(listener: (files: PickedFile[], meta: { dropId: string; truncated: boolean }) => void): () => void
   onDragState(listener: (active: boolean) => void): () => void
-  /** 原生目录选择框；返回会话级目录句柄，用户取消时为 null */
-  pickFolder?(options?: { readOnly?: boolean }): Promise<ProjectFolderHandle | null>
+  /** 原生目录选择框；返回会话级目录句柄，用户取消时为 null。useRecent 会用该插件上次打开的目录作为初始位置 */
+  pickFolder?(options?: { readOnly?: boolean; useRecent?: boolean; recentIndex?: number }): Promise<ProjectFolderHandle | null>
+  /** 最近打开过的工程目录名（最新在前，仅名称），用于历史入口 */
+  recentFolders?(): Promise<string[]>
   /** 递归列出目录内条目；extensions 大小写不敏感过滤 */
   folderList?(folderHandleId: string, options?: { subPath?: string; extensions?: string[] }): Promise<{ entries: ProjectEntry[]; truncated: boolean }>
   /** 读取目录内文件为 UTF-8 文本 */
