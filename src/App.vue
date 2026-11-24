@@ -721,15 +721,30 @@ function saveNote(draft: NoteDraft): void {
             <span>{{ store.zh ? '自动保存' : 'Auto-save' }}</span>
           </label>
           <ul class="project-panel__list">
-            <li v-for="file in store.projectFiles" :key="file.relativePath">
+            <li v-for="row in store.projectTreeRows" :key="row.path">
+              <!-- 目录行：点击折叠 / 展开 -->
               <button
-                class="project-panel__file"
-                :class="{ 'project-panel__file--active': file.relativePath === store.projectPath }"
+                v-if="row.isDir"
+                class="project-panel__file project-panel__file--dir"
                 type="button"
-                :title="file.relativePath"
-                @click="handleProjectFileClick(file.relativePath)"
+                :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
+                :title="row.path"
+                @click="store.toggleProjectDir(row.path)"
               >
-                {{ file.relativePath }}
+                <span class="project-panel__chevron">{{ row.expanded ? '▾' : '▸' }}</span>
+                <span class="project-panel__label">{{ row.name }}</span>
+              </button>
+              <!-- 文件行：点击打开，当前文件高亮 -->
+              <button
+                v-else
+                class="project-panel__file"
+                :class="{ 'project-panel__file--active': row.path === store.projectPath }"
+                type="button"
+                :style="{ paddingLeft: `${22 + row.depth * 14}px` }"
+                :title="row.path"
+                @click="handleProjectFileClick(row.path)"
+              >
+                {{ row.name }}
               </button>
             </li>
             <li v-if="!store.projectFiles.length" class="project-panel__empty">
@@ -1233,6 +1248,27 @@ function saveNote(draft: NoteDraft): void {
 
 .project-panel__file:hover {
   background: var(--hover);
+}
+
+/* 目录行：chevron 与名称对齐 */
+.project-panel__file--dir {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.project-panel__chevron {
+  flex: 0 0 12px;
+  width: 12px;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.project-panel__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .project-panel__file--active {

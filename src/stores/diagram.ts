@@ -246,6 +246,67 @@ export const useDiagramStore = defineStore('diagram', () => {
   const projectFolder = shallowRef<ProjectFolderHandle | null>(null)
   /** 工程内全部 .erm 文件（relativePath 可直接用于读写） */
   const projectFiles = ref<ProjectEntry[]>([])
+  /** 工程树中被折叠的目录相对路径集合（默认全部展开） */
+  const projectCollapsedDirs = ref<Set<string>>(new Set())
+  /** 工程文件树的单行（按目录层级深度优先扁平化，便于模板直接渲染） */
+  interface ProjectTreeRow {
+    /** 节点显示名（目录名或文件名） */
+    name: string
+    /** 相对工程根的路径 */
+    path: string
+    /** 是否为目录 */
+    isDir: boolean
+    /** 缩进层级，0 为顶层 */
+    depth: number
+    /** 目录当前是否展开（文件恒为 false） */
+    expanded: boolean
+  }
+  /** 把扁平的工程文件列表按 '/' 重建为树，并展平为带缩进的行 */
+  const projectTreeRows = computed<ProjectTreeRow[]>(() => {
+    interface Node {
+      name: string
+      path: string
+      isDir: boolean
+      children: Node[]
+    }
+    const rootNode: Node = { name: '', path: '', isDir: true, children: [] }
+    for (const file of projectFiles.value) {
+      const segments = file.relativePath.split('/')
+      let cursor = rootNode
+      for (let index = 0; index < segments.length; index += 1) {
+        const name = segments[index]
+        const isFile = index === segments.length - 1
+        const path = segments.slice(0, index + 1).join('/')
+        let child = cursor.children.find((node) => node.name === name && node.isDir === !isFile)
+        if (!child) {
+          child = { name, path, isDir: !isFile, children: [] }
+          cursor.children.push(child)
+        }
+        cursor = child
+      }
+    }
+    const rows: ProjectTreeRow[] = []
+    /** 深度优先遍历：目录在前、同类型按名称排序 */
+    const walk = (node: Node, depth: number): void => {
+      node.children.sort((left, right) =>
+        left.isDir === right.isDir ? left.name.localeCompare(right.name) : left.isDir ? -1 : 1,
+      )
+      for (const child of node.children) {
+        const expanded = child.isDir && !projectCollapsedDirs.value.has(child.path)
+        rows.push({ name: child.name, path: child.path, isDir: child.isDir, depth, expanded })
+        if (child.isDir && expanded) walk(child, depth + 1)
+      }
+    }
+    walk(rootNode, 0)
+    return rows
+  })
+  /** 折叠或展开工程树中的某个目录 */
+  function toggleProjectDir(path: string): void {
+    const next = new Set(projectCollapsedDirs.value)
+    if (next.has(path)) next.delete(path)
+    else next.add(path)
+    projectCollapsedDirs.value = next
+  }
   /** 当前打开文件在工程内的相对路径；空串表示文件不属于工程 */
   const projectPath = ref('')
   /** 自动保存开关，工程模式下生效；默认开启 */
@@ -760,6 +821,8 @@ export const useDiagramStore = defineStore('diagram', () => {
         void closeProjectFolderHandle(projectFolder.value.folderHandleId)
       }
       projectFolder.value = folder
+      // 切换工程时重置目录折叠状态，默认全部展开
+      projectCollapsedDirs.value = new Set()
       projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
       const preferred =
         projectFiles.value.find((file) => file.name === fileName.value) ?? projectFiles.value[0]
@@ -1296,6 +1359,8 @@ export const useDiagramStore = defineStore('diagram', () => {
     // 工程模式
     projectFolder,
     projectFiles,
+    projectTreeRows,
+    toggleProjectDir,
     projectPath,
     autoSave,
     isProjectMode,
