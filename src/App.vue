@@ -112,6 +112,17 @@ function openCreateProjectFileDialog(): void {
   createProjectFileName.value = 'untitled.erm'
   activeDialog.value = { kind: 'createProjectFile' }
 }
+/**
+ * 工具栏加号：工程模式下新建工程文件（内容基于 test.erm），
+ * 否则按原行为基于内置模板新建一个未命名模型。
+ */
+function handleNewFileClick(): void {
+  if (store.isProjectMode) {
+    openCreateProjectFileDialog()
+    return
+  }
+  void store.newFromTemplate()
+}
 async function submitCreateProjectFile(): Promise<void> {
   const path = createProjectFileName.value.trim()
   if (!path || !path.endsWith('.erm')) {
@@ -499,25 +510,7 @@ function saveNote(draft: NoteDraft): void {
     <header class="toolbar">
       <span class="toolbar__brand">ERMaster</span>
       <span class="toolbar__sep"></span>
-      <!-- 文件操作组 -->
-      <button
-        class="toolbar__icon"
-        type="button"
-        :title="store.zh ? '基于模板新建模型' : 'New model from template'"
-        @click="void store.newFromTemplate()"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      </button>
-      <button
-        class="toolbar__icon"
-        type="button"
-        :title="store.zh ? '打开 .erm 文件' : 'Open .erm file'"
-        @click="openFile"
-      >
-        <!-- 打开文件夹图标：单一闭合轮廓 + 顶部 tab 折角，线条粗细/圆角与左右新建、保存图标一致，视觉重量协调 -->
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-      </button>
-      <!-- 工程模式入口：仅宿主支持目录句柄时显示；带最近工程历史下拉 -->
+      <!-- 工程模式入口：放在工具栏第一位；仅宿主支持目录句柄时显示，带最近工程历史下拉 -->
       <div v-if="store.projectModeAvailable" class="toolbar__split">
         <button
           class="toolbar__icon"
@@ -555,6 +548,26 @@ function saveNote(draft: NoteDraft): void {
           </li>
         </ul>
       </div>
+      <!-- 文件操作组：工程模式下新建工程文件（基于 test.erm），单文件模式下基于模板新建模型 -->
+      <button
+        class="toolbar__icon"
+        type="button"
+        :title="store.isProjectMode
+          ? (store.zh ? '在工程内新建 .erm（基于 test.erm）' : 'New .erm in project (from test.erm)')
+          : (store.zh ? '基于模板新建模型' : 'New model from template')"
+        @click="handleNewFileClick"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :title="store.zh ? '打开 .erm 文件' : 'Open .erm file'"
+        @click="openFile"
+      >
+        <!-- 打开文件夹图标：单一闭合轮廓 + 顶部 tab 折角，线条粗细/圆角与左右新建、保存图标一致，视觉重量协调 -->
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      </button>
       <!-- 工程内另存为新路径：只有已在工程模式且打开了文件时可用 -->
       <button
         v-if="store.canSaveProjectAs"
@@ -722,15 +735,7 @@ function saveNote(draft: NoteDraft): void {
             <span class="project-panel__name" :title="store.projectFolder?.name">
               {{ store.projectFolder?.name }}
             </span>
-            <!-- 新建空 .erm -->
-            <button
-              class="project-panel__mini"
-              type="button"
-              :title="store.zh ? '在工程内新建空 .erm 文件' : 'New empty .erm in project'"
-              @click="openCreateProjectFileDialog"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" width="14" height="14"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            </button>
+            <!-- 新建工程文件统一走工具栏加号，这里只保留刷新与关闭 -->
             <!-- 刷新侧栏列表（同步外部改动） -->
             <button
               class="project-panel__mini"
@@ -1074,14 +1079,14 @@ function saveNote(draft: NoteDraft): void {
     <!-- 工程内新建空 .erm 文件 -->
     <AppDialog
       v-if="activeDialog?.kind === 'createProjectFile'"
-      :title="store.zh ? '工程内新建 .erm' : 'New .erm in project'"
+      :title="store.zh ? '新建工程文件（基于 test.erm）' : 'New project file (from test.erm)'"
       width="480px"
       @close="activeDialog = null"
     >
       <p class="muted">
         {{ store.zh
-          ? '输入新文件名（相对工程根），例如 new_module.erm 或 src/my.erm。宿主会自动创建父目录。'
-          : 'Enter a filename relative to the project root, e.g. new_module.erm or src/my.erm. Parent folders are auto-created.' }}
+          ? '输入新文件名（相对工程根），例如 new_module.erm 或 src/my.erm；新文件内容以 test.erm 为模板。宿主会自动创建父目录。'
+          : 'Enter a filename relative to the project root, e.g. new_module.erm or src/my.erm. The new file is created from test.erm. Parent folders are auto-created.' }}
       </p>
       <input
         v-model="createProjectFileName"

@@ -74,54 +74,12 @@ import {
   writeProjectBinary,
   writeProjectText,
 } from '../bridge/project'
+// 内置模板（fixtures/test.erm）直接内联进构建产物：
+// 插件 UI 运行在 sandbox iframe 中，打包后无法 fetch 包内文件，运行时会报 "Load failed"。
+import templateErmSource from '../../fixtures/test.erm?raw'
 
 /** 支持的模型导出格式 */
 export type ExportFormat = 'ddl' | 'html' | 'xlsx' | 'svg' | 'png'
-
-/** 工程模式下新建空 .erm 的最小骨架，只有 diagram + settings + 空 contents */
-const PROJECT_SCAFFOLD = `<?xml version="1.0" encoding="UTF-8"?>
-<diagram version="1.0">
-  <settings>
-    <database>MySQL</database>
-    <schema></schema>
-    <line_style>1</line_style>
-    <notation>0</notation>
-  </settings>
-  <contents>
-    <table>
-      <id>table-1</id>
-      <table_name>
-        <physical_name>sample</physical_name>
-        <logical_name>sample</logical_name>
-      </table_name>
-      <columns>
-        <normal_column>
-          <id>column-1</id>
-          <physical_name>id</physical_name>
-          <logical_name>编号</logical_name>
-          <type>bigint</type>
-          <constraint></constraint>
-          <primary_key>true</primary_key>
-          <not_null>true</not_null>
-          <unique_key>true</unique_key>
-        </normal_column>
-      </columns>
-    </table>
-  </contents>
-  <erd>
-    <nodes>
-      <node_element>
-        <id>table-1</id>
-        <kind>table</kind>
-        <name>sample</name>
-        <x>80</x>
-        <y>80</y>
-        <width>180</width>
-        <height>120</height>
-      </node_element>
-    </nodes>
-  </erd>
-</diagram>`
 
 /** 多数据库选择：优先宿主 storage，不可用时回退 localStorage；浏览器预览也能跨会话记忆 */
 const DDL_DATABASES_STORAGE_KEY = 'erm.export.ddlDatabases'
@@ -809,15 +767,12 @@ export const useDiagramStore = defineStore('diagram', () => {
 
   /**
    * 基于内置模板新建模型。
-   * 模板来自 fixtures/test.erm，包含完整的词典、表、关系等，
+   * 模板来自 fixtures/test.erm（构建时内联），包含完整的词典、表、关系等，
    * 用户可在此基础上修改并另存为自己的模型。
    */
   async function newFromTemplate(): Promise<void> {
     try {
-      const response = await fetch(new URL('../../fixtures/test.erm', import.meta.url).href)
-      if (!response.ok) throw new Error(`模板文件加载失败：${response.status}`)
-      const text = await response.text()
-      loadText('untitled.erm', text)
+      loadText('untitled.erm', templateErmSource)
       // 模板新建不属于工程文件，直到用户手动保存
       projectPath.value = ''
       status.value = zh.value ? '已基于模板新建模型' : 'Created model from template'
@@ -1077,16 +1032,18 @@ export const useDiagramStore = defineStore('diagram', () => {
   }
 
   /**
-   * 在工程根目录下新建一个最小 .erm 骨架文件并打开。
+   * 在工程内新建 .erm 文件并打开。
+   * 内容取内置模板 fixtures/test.erm（与工具栏“基于模板新建”一致）。
    * path 不带目录时直接放根目录；带目录时宿主会自动创建父级。
    */
   async function createProjectFile(newRelativePath: string): Promise<boolean> {
     const folder = projectFolder.value
     if (!folder) return false
     try {
-      await writeProjectText(folder.folderHandleId, newRelativePath, PROJECT_SCAFFOLD)
+      await writeProjectText(folder.folderHandleId, newRelativePath, templateErmSource)
       projectFiles.value = await listProjectErmFiles(folder.folderHandleId)
-      await openProjectFile(newRelativePath)
+      await openProjectFile(newRelativePath, true)
+      notify(zh.value ? `已新建 ${newRelativePath}` : `Created ${newRelativePath}`)
       return true
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
