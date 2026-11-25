@@ -290,29 +290,24 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
   const palette: SvgPalette = { ...DEFAULT_PALETTE, ...options.palette }
   const background = options.background ?? palette.background
   const nodeOverrides = options.nodeOverrides ?? {}
-  // 合并 override 后的节点几何
-  const items: CanvasItem[] = [...model.tables, ...model.views, ...model.notes].map(snapItem)
-  const mergedItems = items.map((item) => {
+  // override 只覆盖节点位置（与 VueFitView 之后的画布对齐）；
+  // 节点尺寸由内容自适应（dimensionsOf）决定，避免 fitView 压缩导致字段截断。
+  const baseItems: CanvasItem[] = [...model.tables, ...model.views, ...model.notes].map(snapItem)
+  const adjustedItems: CanvasItem[] = baseItems.map((item) => {
     const ov = nodeOverrides[item.id]
-    if (!ov) return null
-    const dim = dimensionsOf(item)
-    return {
-      item,
+    if (!ov) return item
+    return Object.assign({}, item, {
       x: Math.round(ov.x ?? item.x),
       y: Math.round(ov.y ?? item.y),
-      width: Math.round(ov.width ?? dim.width),
-      height: Math.round(ov.height ?? dim.height),
-    }
-  }).filter((v): v is NonNullable<typeof v> => Boolean(v))
-  // 如果没有任何 override（浏览器预览），退回默认
-  const itemsWithGeom = mergedItems.length === 0
-    ? items.map((item) => {
-        const dim = dimensionsOf(item)
-        return { item, x: item.x, y: item.y, width: dim.width, height: dim.height }
-      })
-    : mergedItems
-  const itemMap = new Map(items.map((item) => [item.id, item]))
+    })
+  })
+  // itemMap 是 layoutRelation / connectionPoint 的数据源，必须带 override 后的 x/y
+  const itemMap = new Map(adjustedItems.map((item) => [item.id, item]))
   const relations = model.relations.map((relation) => layoutRelation(relation, itemMap)).filter((item): item is RelationLayout => Boolean(item))
+  const itemsWithGeom = adjustedItems.map((item) => {
+    const dim = dimensionsOf(item)
+    return { item, x: item.x, y: item.y, width: dim.width, height: dim.height }
+  })
   let minX = Number.POSITIVE_INFINITY
   let minY = Number.POSITIVE_INFINITY
   let maxX = Number.NEGATIVE_INFINITY
@@ -353,7 +348,7 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
 <defs><marker id="relation-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="${palette.muted}"/></marker></defs>
 <rect x="${n(viewX)}" y="${n(viewY)}" width="${n(width)}" height="${n(height)}" fill="${escapeXml(background)}"/>
 <g id="relations">${relationSvg}</g>
-<g id="nodes">${itemsWithGeom.map((geom, index) => renderNode(geom.item, index, palette, background, { x: geom.x, y: geom.y, width: geom.width, height: geom.height })).join('')}</g>
+<g id="nodes">${itemsWithGeom.map((geom, index) => renderNode(geom.item, index, palette, background, { x: geom.x, y: geom.y })).join('')}</g>
 </svg>
 `
 }
