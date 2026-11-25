@@ -233,7 +233,7 @@ async function runExport(): Promise<void> {
 
         <div class="export-field">
           <span>{{ store.zh ? '输出文件' : 'Output files' }}</span>
-          <code v-for="name in outputNames" :key="name" class="export-panel__filename">{{ name }}</code>
+          <code class="export-panel__filename">{{ outputNames.join(store.zh ? '、' : ', ') }}</code>
           <span v-if="outputLocation" class="muted export-panel__location">
             {{ outputLocation }}
           </span>
@@ -387,7 +387,6 @@ async function runExport(): Promise<void> {
 }
 
 .export-panel__filename {
-  display: block;
   overflow-wrap: anywhere;
   font-family: var(--mono);
 }
