@@ -62,8 +62,8 @@ interface RelationLayout {
 }
 
 /**
- * 计算导出节点尺寸：表格宽高按内容自适应，不沿用画布上手动拖拽的尺寸，
- * 保证所有字段名、类型都能完整显示且不出现多余空白。
+ * 计算导出节点尺寸：表格宽高由内容决定，不沿用画布上手动拖拽的尺寸，
+ * 保证所有字段名、类型都能完整显示、不出现省略号。
  */
 function dimensionsOf(item: CanvasItem): { width: number; height: number } {
   if (item.kind === 'note') {
@@ -72,15 +72,18 @@ function dimensionsOf(item: CanvasItem): { width: number; height: number } {
       height: Math.round(item.height > 0 ? item.height : 80),
     }
   }
-  // 宽度至少容纳：标志位 + 字段名 + 类型 + 内边距，避免长字段名被省略
-  const titleWidth = 14 + textWidth(displayNames(item), 11)
+  // type 区域固定上限 110px，与 renderNode 中 typeWidth 的上界对齐
+  const TYPE_MAX = 110
+  const NAME_TYPE_GAP = 20
+  // 宽度至少容纳：左侧内边距 + 标志位 + 字段名 + 间隔 + 类型区 + 右侧内边距
+  const titleWidth = 12 + textWidth(displayNames(item), 11)
   const columnWidth = item.columns.reduce((max, column) => {
     const name = item.kind === 'view' ? column.logicalName || column.physicalName : displayNames(column)
-    const needed = 6 + FLAGS_WIDTH + textWidth(name, 10) + 12 + textWidth(column.type, 9) + 6
+    const needed = 6 + FLAGS_WIDTH + textWidth(name, 10) + NAME_TYPE_GAP + TYPE_MAX + 6
     return Math.max(max, needed)
   }, 0)
-  // 取整让文本落在整像素上，1:1 导出时字迹不会因半像素而发虚
-  const width = Math.round(Math.min(520, Math.max(item.width > 0 ? item.width : 240, titleWidth, columnWidth)))
+  // 节点宽度由内容决定，不再硬上限，也不被画布上手动拉窄的尺寸锁死
+  const width = Math.round(Math.max(240, titleWidth, columnWidth))
   return { width, height: HEADER_HEIGHT + 2 + item.columns.length * ROW_HEIGHT + 4 }
 }
 
