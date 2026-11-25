@@ -15,6 +15,11 @@ import AppDialog from './AppDialog.vue'
 import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
 import TablePropertiesFields from './TablePropertiesFields.vue'
 
+const props = defineProps<{
+  /** 打开时默认选中的页签，供导出面板直达导出选项 */
+  initialTab?: 'canvas' | 'database' | 'advanced' | 'export'
+}>()
+
 const emit = defineEmits<{
   close: []
   save: [draft: ErSettingsDraft]
@@ -28,7 +33,7 @@ const form = reactive<ErSettingsDraft>({
   ddlTarget: { ...initial.ddlTarget },
   tableProperties: { ...initial.tableProperties },
 })
-const tab = shallowRef<'canvas' | 'database' | 'advanced' | 'export'>('canvas')
+const tab = shallowRef<'canvas' | 'database' | 'advanced' | 'export'>(props.initialTab ?? 'canvas')
 const validationError = shallowRef('')
 
 const databaseOptions: SearchableOption[] = dialectProfiles.map((profile) => ({ value: profile.id, label: profile.id }))
@@ -123,7 +128,7 @@ function save(): void {
       <button class="button" :class="{ 'button--primary': tab === 'canvas' }" type="button" @click="tab = 'canvas'">{{ store.zh ? '画布详情' : 'Canvas' }}</button>
       <button class="button" :class="{ 'button--primary': tab === 'database' }" type="button" @click="tab = 'database'">{{ store.zh ? '数据库' : 'Database' }}</button>
       <button class="button" :class="{ 'button--primary': tab === 'advanced' }" type="button" @click="tab = 'advanced'">{{ store.zh ? '高级' : 'Advanced' }}</button>
-      <button class="button" :class="{ 'button--primary': tab === 'export' }" type="button" @click="tab = 'export'">{{ store.zh ? '导出设置' : 'Export' }}</button>
+      <button class="button" :class="{ 'button--primary': tab === 'export' }" type="button" @click="tab = 'export'">{{ store.zh ? '导出选项' : 'Export options' }}</button>
     </div>
 
     <section v-if="tab === 'canvas'" class="settings-dialog__canvas">

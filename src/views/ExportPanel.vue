@@ -16,6 +16,8 @@ import { useDiagramStore, type ExportFormat } from '../stores/diagram'
 
 const emit = defineEmits<{
   close: []
+  /** 打开 ERM 设置的导出选项页签 */
+  openOptions: []
 }>()
 
 const store = useDiagramStore()
@@ -199,6 +201,9 @@ async function runExport(): Promise<void> {
               </button>
               <button class="button button--mini" type="button" :disabled="exporting" @click="clearDatabases">
                 {{ store.zh ? '清空' : 'Clear' }}
+              </button>
+              <button class="button button--mini" type="button" :disabled="exporting" @click="emit('openOptions')">
+                {{ store.zh ? '导出选项' : 'Export options' }}
               </button>
             </span>
           </div>

@@ -78,7 +78,8 @@ function cancelPlacement(): void {
 
 /** 根组件只协调弹窗种类和稳定 id，具体草稿由对应弹窗持有 */
 type ActiveDialog =
-  | { kind: 'help' | 'tree' | 'details' | 'settings' | 'columnGroups' }
+  | { kind: 'help' | 'tree' | 'details' | 'columnGroups' }
+  | { kind: 'settings'; tab?: 'canvas' | 'database' | 'advanced' | 'export' }
   | { kind: 'table'; tableId: string }
   | { kind: 'column'; ownerId: string; columnId: string; columnGroupId?: string }
   | { kind: 'relation'; relationId: string; sourceTableId?: string }
@@ -792,7 +793,11 @@ function saveNote(draft: NoteDraft): void {
     </header>
 
     <div v-if="store.error && !activeDialog" class="banner">{{ store.error }}</div>
-    <ExportPanel v-if="showExport && store.model" @close="showExport = false" />
+    <ExportPanel
+      v-if="showExport && store.model"
+      @close="showExport = false"
+      @open-options="activeDialog = { kind: 'settings', tab: 'export' }"
+    />
 
     <main v-if="store.model" class="workspace">
       <aside
@@ -951,6 +956,7 @@ function saveNote(draft: NoteDraft): void {
 
     <SettingsDialog
       v-else-if="activeDialog?.kind === 'settings'"
+      :initial-tab="activeDialog.tab"
       @close="activeDialog = null"
       @save="saveSettings"
     />
