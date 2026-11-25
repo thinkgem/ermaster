@@ -14,8 +14,9 @@
  * 1. computeRelationOffsets — 纯函数，根据当前布局自动计算散开百分比，供 edges computed 使用
  * 2. assignRelationOffsets — 有副作用，把计算结果回写到 XML，供 autoLayout 后调用
  *
- * 排序策略：对所有关系按 target 节点中心 Y → X → id 升序排一个全局 rank，
- * 每个 (nodeId, side) 组内按 rank 排序，两端用同一 rank 保证不会交叉。
+ * 排序策略：把关系的两端都视为某条边上的“线头”，按 (节点, 边) 汇总后，
+ * 以对端节点中心坐标排序，再用 centeredPct 居中对称散开。
+ * 同一节点的同一条边上，来自 source 和 target 的线头会一起分配，避免两端落在同一位置。
  */
 import { tableEntryRefs } from './editor'
 import { writeElementField } from './editor'
@@ -194,10 +195,12 @@ function centeredPct(k: number, N: number): number {
  * 纯函数：根据节点几何和关系列表，计算每条关系的连接点百分比。
  *
  * 核心算法：
- * 1. 对每条关系算出 sourceSide/targetSide + target 节点中心坐标作为全局排序键
- * 2. 按全局排序键给所有关系排一个 rank
- * 3. 对每个 (nodeId, side) 组内的关系，按 rank 排序后用 centeredPct 分配
- * 4. 两端用同一个全局 rank，保证多条线 source 端和 target 端的相对顺序一致 → 无交叉
+ * 1. 把每条关系的两端都当作一条“线头”：source 端落在 source 节点某条边，
+ *    target 端落在 target 节点某条边
+ * 2. 按 (节点, 边) 汇总所有线头——同一节点的同一条边既可能是别人的 source，
+ *    也可能是别人的 target，必须一起参与分配，否则两端会落在相同百分比上而重叠
+ * 3. 组内按对端节点在连接边方向上的中心坐标排序（line->left/right 用 Y，top/bottom 用 X），
+ *    再用 centeredPct 居中对称散开，保证多条线不重叠且不交叉
  *
  * 返回值是 Map<relationId, RelationOffset>，供 edges computed 直接使用。
  */
@@ -208,18 +211,44 @@ export function computeRelationOffsets(
   const result = new Map<string, RelationOffset>()
   if (relations.length === 0 || nodes.size === 0) return result
 
-  // 1. 收集所有有效关系 + 计算 sourceSide/targetSide + 全局排序键
-  type RankedRel = {
-    relation: RelationModel
-    sourceId: string
-    targetId: string
-    sourceSide: Side
-    targetSide: Side
-    globalKey: number
-    rank: number
+  /**
+   * 一条关系在某个节点某条边上的落点。
+   * order/order2 取对端节点中心坐标，用于同侧线头的稳定排序。
+   */
+  type Endpoint = {
+    relationId: string
+    role: 'source' | 'target'
+    nodeId: string
+    side: Side
+    order: number
+    order2: number
   }
 
-  const ranked: RankedRel[] = []
+  /** 生成某个节点某条边上的线头，排序键取对端节点中心 */
+  function endpointOf(
+    relationId: string,
+    role: 'source' | 'target',
+    node: NodeGeom,
+    side: Side,
+    other: NodeGeom,
+  ): Endpoint {
+    const otherCenterX = other.x + other.width / 2
+    const otherCenterY = other.y + other.height / 2
+    // 左右边按对端 Y 排序，上下边按对端 X 排序
+    const verticalSide = side === 'left' || side === 'right'
+    return {
+      relationId,
+      role,
+      nodeId: node.id,
+      side,
+      order: verticalSide ? otherCenterY : otherCenterX,
+      order2: verticalSide ? otherCenterX : otherCenterY,
+    }
+  }
+
+  // 1. 计算每条关系两端的边，并收集到 (节点, 边) 分组
+  const groups = new Map<string, Endpoint[]>()
+  const sidesOf = new Map<string, { sourceSide: Side; targetSide: Side; sourceId: string; targetId: string }>()
   for (const relation of relations) {
     const source = nodes.get(relation.sourceTableId)
     const target = nodes.get(relation.targetTableId)
@@ -227,55 +256,46 @@ export function computeRelationOffsets(
     const sides = source.id === target.id
       ? { source: 'right' as Side, target: 'bottom' as Side }
       : sideBetween(source, target)
-    // 全局排序键：target 中心 Y 为主，X 为辅，保证 Y 优先
-    const targetCenterY = target.y + target.height / 2
-    const targetCenterX = target.x + target.width / 2
-    const globalKey = targetCenterY * 100000 + targetCenterX
-    ranked.push({ relation, sourceId: source.id, targetId: target.id, sourceSide: sides.source, targetSide: sides.target, globalKey, rank: 0 })
+    sidesOf.set(relation.id, {
+      sourceSide: sides.source,
+      targetSide: sides.target,
+      sourceId: source.id,
+      targetId: target.id,
+    })
+    for (const endpoint of [
+      endpointOf(relation.id, 'source', source, sides.source, target),
+      endpointOf(relation.id, 'target', target, sides.target, source),
+    ]) {
+      const key = `${endpoint.nodeId}|${endpoint.side}`
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key)!.push(endpoint)
+    }
   }
 
-  // 2. 排序并分配全局 rank
-  ranked.sort((a, b) => {
-    if (a.globalKey !== b.globalKey) return a.globalKey - b.globalKey
-    return a.relation.id.localeCompare(b.relation.id)
-  })
-  for (let i = 0; i < ranked.length; i++) ranked[i].rank = i
-
-  // 3. 构建 (nodeId, side) → 关系列表的分组
-  const sourceGroups = new Map<string, RankedRel[]>()
-  const targetGroups = new Map<string, RankedRel[]>()
-  for (const r of ranked) {
-    const sk = `${r.sourceId}|${r.sourceSide}`
-    const tk = `${r.targetId}|${r.targetSide}`
-    if (!sourceGroups.has(sk)) sourceGroups.set(sk, [])
-    sourceGroups.get(sk)!.push(r)
-    if (!targetGroups.has(tk)) targetGroups.set(tk, [])
-    targetGroups.get(tk)!.push(r)
-  }
-
-  // 4. 对每个组按 rank 排序，分配 centeredPct
-  const sourceOffsetMap = new Map<string, number>()
-  const targetOffsetMap = new Map<string, number>()
-  for (const list of sourceGroups.values()) {
-    list.sort((a, b) => a.rank - b.rank)
+  // 2. 每条 (节点, 边) 组内居中对称散开，source 和 target 共用同一套百分比
+  const offsetByEnd = new Map<string, number>()
+  for (const list of groups.values()) {
+    list.sort((a, b) =>
+      a.order - b.order
+      || a.order2 - b.order2
+      || a.relationId.localeCompare(b.relationId))
     const N = list.length
-    list.forEach((r, k) => sourceOffsetMap.set(r.relation.id, centeredPct(k, N)))
-  }
-  for (const list of targetGroups.values()) {
-    list.sort((a, b) => a.rank - b.rank)
-    const N = list.length
-    list.forEach((r, k) => targetOffsetMap.set(r.relation.id, centeredPct(k, N)))
+    list.forEach((endpoint, k) => {
+      offsetByEnd.set(`${endpoint.relationId}|${endpoint.role}`, centeredPct(k, N))
+    })
   }
 
-  // 5. 组装结果
-  for (const r of ranked) {
-    result.set(r.relation.id, {
-      sourceId: r.sourceId,
-      targetId: r.targetId,
-      sourceSide: r.sourceSide,
-      targetSide: r.targetSide,
-      sourceOffsetPct: sourceOffsetMap.get(r.relation.id)!,
-      targetOffsetPct: targetOffsetMap.get(r.relation.id)!,
+  // 3. 组装结果
+  for (const relation of relations) {
+    const sides = sidesOf.get(relation.id)
+    if (!sides) continue
+    result.set(relation.id, {
+      sourceId: sides.sourceId,
+      targetId: sides.targetId,
+      sourceSide: sides.sourceSide,
+      targetSide: sides.targetSide,
+      sourceOffsetPct: offsetByEnd.get(`${relation.id}|source`)!,
+      targetOffsetPct: offsetByEnd.get(`${relation.id}|target`)!,
     })
   }
 
