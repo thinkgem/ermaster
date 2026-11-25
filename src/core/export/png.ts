@@ -41,6 +41,7 @@ async function rasterize(svg: string, scale: number, background = '#ffffff'): Pr
     canvas.height = Math.max(1, Math.ceil(height * scale))
     const context = canvas.getContext('2d')
     if (!context) throw new Error('当前浏览器无法创建 Canvas 2D 上下文')
+    context.imageSmoothingQuality = 'high'
     context.fillStyle = background
     context.fillRect(0, 0, canvas.width, canvas.height)
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
@@ -54,20 +55,30 @@ async function rasterize(svg: string, scale: number, background = '#ffffff'): Pr
 }
 
 /**
+ * 默认按屏幕像素密度输出：布局保持画布 1:1，像素密度跟随屏幕（Retina 为 2×）。
+ * 这一点很关键——10px 的中文在 1 倍像素下只有 10 个像素高，无论用什么渲染器都会
+ * 显得单薄发虚；画布本身是按屏幕密度（2×）绘制的，导出图必须同样是 2× 才能与画布
+ * 一样清晰。
+ */
+function defaultScale(): number {
+  if (typeof window === 'undefined') return 1
+  return Math.max(1, Math.min(3, Math.round(window.devicePixelRatio || 1)))
+}
+
+/**
  * 生成 PNG 字节流。
  *
- * 统一走“模型 → 矢量 SVG → 栅格化”的路径，并按画布 100% 布局输出（scale=1）：
- * foreignObject 快照在 Chromium 里会先按 CSS 尺寸把 HTML 画成位图再放大，文字因此
- * 发虚；矢量路径在目标分辨率下重新排版字形，半像素坐标也已在 SVG 侧取整，所以
- * 1:1 输出同样清晰。
+ * 统一走“模型 → 矢量 SVG → 栅格化”的路径：foreignObject 快照在 Chromium 里
+ * 会先按 CSS 尺寸把 HTML 画成位图再放大，文字因此发虚；矢量路径在目标分辨率下
+ * 重新排版字形，配合整数视口与整数坐标，任意像素密度都不会重采样。
  * @param model 领域模型
- * @param options 导出选项；未传 scale 时按 100%（1:1）输出
+ * @param options 导出选项；未传 scale 时按屏幕像素密度输出（布局仍为 1:1）
  */
 export async function generatePng(
   model: DiagramModel,
   options: PngExportOptions = {},
 ): Promise<Uint8Array> {
-  const scale = options.scale ?? 1
+  const scale = options.scale ?? defaultScale()
   const svg = generateSvg(model, { padding: options.padding, background: options.background, palette: options.palette })
   return rasterize(svg, scale, options.background ?? '#ffffff')
 }

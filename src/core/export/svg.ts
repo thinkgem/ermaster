@@ -297,10 +297,12 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
     maxY = 100
   }
   const padding = options.padding ?? 32
-  const width = Math.max(1, maxX - minX + padding * 2)
-  const height = Math.max(1, maxY - minY + padding * 2)
-  const viewX = minX - padding
-  const viewY = minY - padding
+  // 视口起点向下取整、尺寸向上取整：保证 SVG 根尺寸为整数，
+  // 栅格化时不会因为 0.x 像素的缩放而重采样整张图（发虚的主因）。
+  const viewX = Math.floor(minX - padding)
+  const viewY = Math.floor(minY - padding)
+  const width = Math.max(1, Math.ceil(maxX + padding) - viewX)
+  const height = Math.max(1, Math.ceil(maxY + padding) - viewY)
   const relationSvg = relations.map(({ relation, points, label }) => {
     const path = points.map((point, index) => `${index ? 'L' : 'M'}${n(point.x)},${n(point.y)}`).join(' ')
     const start = points[0]
