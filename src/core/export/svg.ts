@@ -7,6 +7,7 @@
 /** 将 DiagramModel 的原始坐标、尺寸、颜色和关系折点渲染为自包含 SVG。 */
 import type { DiagramModel, NoteModel, RelationModel, TableModel, ViewModel } from '../model/types'
 import { escapeXml } from '../xml/escape'
+import { collectNodeGeoms, computeRelationOffsets, nodeGeomOf, type NodeGeom, type RelationOffset, type Side } from '../model/relation-layout'
 
 /** 可绘制的画布节点，定义留在 core 内，不反向依赖 Vue 画布 */
 type CanvasItem = TableModel | ViewModel | NoteModel
@@ -58,14 +59,6 @@ interface Point {
   y: number
 }
 
-type Side = 'top' | 'right' | 'bottom' | 'left'
-
-interface RelationLayout {
-  relation: RelationModel
-  points: Point[]
-  label: Point
-}
-
 /**
  * 计算导出节点尺寸：表格宽高由内容决定，不沿用画布上手动拖拽的尺寸，
  * 保证所有字段名、类型都能完整显示、不出现省略号。
@@ -92,26 +85,96 @@ function dimensionsOf(item: CanvasItem): { width: number; height: number } {
   return { width, height: HEADER_HEIGHT + 2 + item.columns.length * ROW_HEIGHT + 4 }
 }
 
-/** 按节点相对位置选择最近的四向连接点 */
-function sideBetween(source: CanvasItem, target: CanvasItem): { source: Side; target: Side } {
-  const sourceSize = dimensionsOf(source)
-  const targetSize = dimensionsOf(target)
-  const dx = target.x + targetSize.width / 2 - source.x - sourceSize.width / 2
-  const dy = target.y + targetSize.height / 2 - source.y - sourceSize.height / 2
-  if (Math.abs(dx) > Math.abs(dy)) return dx >= 0 ? { source: 'right', target: 'left' } : { source: 'left', target: 'right' }
-  return dy >= 0 ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
+/** edgePoint — 与 RelationEdge.vue 完全一致：在指定 side 上按百分比取点 */
+function edgePoint(
+  node: NodeGeom,
+  side: Side,
+  offsetPct: number,
+): Point {
+  const x = node.x
+  const y = node.y
+  const w = node.width
+  const h = node.height
+  switch (side) {
+    case 'top':    return { x: x + w * offsetPct / 100, y }
+    case 'bottom': return { x: x + w * offsetPct / 100, y: y + h }
+    case 'left':   return { x,                           y: y + h * offsetPct / 100 }
+    case 'right':  return { x: x + w,                    y: y + h * offsetPct / 100 }
+  }
 }
 
-/** 计算节点边缘连接点 */
-function connectionPoint(item: CanvasItem, side: Side): Point {
-  const { width, height } = dimensionsOf(item)
-  if (side === 'top') return { x: item.x + width / 2, y: item.y }
-  if (side === 'right') return { x: item.x + width, y: item.y + height / 2 }
-  if (side === 'bottom') return { x: item.x + width / 2, y: item.y + height }
-  return { x: item.x, y: item.y + height / 2 }
+/** 自引用绕圈折线 — 与 RelationEdge.vue 一致 */
+function selfLoopPoints(sp: Point, tp: Point, w: number, h: number): Point[] {
+  const offset = Math.max(40, Math.min(w, h) * 0.3)
+  const corner1X = sp.x + offset
+  const corner1Y = sp.y
+  const corner2X = corner1X
+  const corner2Y = tp.y + offset
+  const corner3X = tp.x
+  const corner3Y = corner2Y
+  return [sp, { x: corner1X, y: corner1Y }, { x: corner2X, y: corner2Y }, { x: corner3X, y: corner3Y }, tp]
 }
 
-/** 计算折线按弧长取中点，关系名称不会全部堆在节点中点 */
+/**
+ * 展开关系线的全部折线点 — 与 RelationEdge.vue 的 points computed 完全一致。
+ * - 有 bendpoints：按 bendpoints 展开（支持自引用的相对折点展开）
+ * - 自引用：绕节点的折线
+ * - 普通关系：直线（source → target 连接点）
+ */
+function computePoints(
+  relation: RelationModel,
+  source: NodeGeom,
+  target: NodeGeom,
+  sourceOffsetPct: number,
+  targetOffsetPct: number,
+): Point[] {
+  const sp = edgePoint(source, sideOf(source, target).source, sourceOffsetPct)
+  const tp = edgePoint(target, sideOf(source, target).target, targetOffsetPct)
+
+  if (relation.bendpoints.length > 0) {
+    const result: Point[] = [sp]
+    for (const bendpoint of relation.bendpoints) {
+      if (!bendpoint.relative) {
+        result.push({ x: bendpoint.x, y: bendpoint.y })
+      } else {
+        const x = source.x + source.width * (1 + bendpoint.x / 100)
+        const y = source.y + source.height * (1 + bendpoint.y / 100)
+        result.push({ x, y: sp.y }, { x, y: sp.y }, { x, y })
+      }
+    }
+    result.push(tp)
+    return result
+  }
+
+  if (source.id === target.id) {
+    return selfLoopPoints(sp, tp, source.width, source.height)
+  }
+
+  return [sp, tp]
+}
+
+/** 从 relation-layout 复用的 sideBetween — 边界框 gap 算法 */
+function sideOf(source: NodeGeom, target: NodeGeom): { source: Side; target: Side } {
+  return importSideBetween(source, target)
+}
+
+/** 通过 relation-layout.sideBetween 复用边界框判断 */
+function importSideBetween(source: NodeGeom, target: NodeGeom): { source: Side; target: Side } {
+  // relation-layout.ts 的 sideBetween 用边界框 gap 判断
+  const sLeft = source.x, sRight = source.x + source.width, sTop = source.y, sBottom = source.y + source.height
+  const tLeft = target.x, tRight = target.x + target.width, tTop = target.y, tBottom = target.y + target.height
+  let dx = 0, dy = 0
+  if (sRight < tLeft) dx = tLeft - sRight
+  else if (tRight < sLeft) dx = sLeft - tRight
+  if (sBottom < tTop) dy = tTop - sBottom
+  else if (tBottom < sTop) dy = sTop - tBottom
+  if (dx === 0 && dy > 0) return tTop > sBottom ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
+  if (dy === 0 && dx > 0) return tLeft > sRight ? { source: 'right', target: 'left' } : { source: 'left', target: 'right' }
+  if (dx >= dy) return tLeft > sRight ? { source: 'right', target: 'left' } : { source: 'left', target: 'right' }
+  return tTop > sBottom ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
+}
+
+/** 计算折线沿连线方向的中点，供 SVG 基数/标签位置使用 */
 function midpoint(points: Point[]): Point {
   const lengths = points.slice(1).map((point, index) => Math.hypot(point.x - points[index].x, point.y - points[index].y))
   const half = lengths.reduce((sum, length) => sum + length, 0) / 2
@@ -130,27 +193,43 @@ function midpoint(points: Point[]): Point {
   return points[0] ?? { x: 0, y: 0 }
 }
 
-/** 展开绝对与相对折点；source 为父表，target 为外键子表 */
-function layoutRelation(relation: RelationModel, items: Map<string, CanvasItem>): RelationLayout | undefined {
-  const source = items.get(relation.sourceTableId)
-  const target = items.get(relation.targetTableId)
-  if (!source || !target) return undefined
-  const sides = source.id === target.id ? { source: 'right' as Side, target: 'bottom' as Side } : sideBetween(source, target)
-  const start = connectionPoint(source, sides.source)
-  const end = connectionPoint(target, sides.target)
-  const points = [start]
-  for (const bendpoint of relation.bendpoints) {
-    if (!bendpoint.relative) {
-      points.push({ x: bendpoint.x, y: bendpoint.y })
-      continue
-    }
-    const size = dimensionsOf(source)
-    const x = source.x + size.width * (1 + bendpoint.x / 100)
-    const y = source.y + size.height * (1 + bendpoint.y / 100)
-    points.push({ x, y: start.y }, { x, y }, { x: end.x, y })
-  }
-  points.push(end)
-  return { relation, points, label: midpoint(points) }
+/** RelationEdge.vue 同款：标签位置在 target 端沿连线退 48px + 法线偏移 */
+function labelPoint(sp: Point, tp: Point, sourceCenter: Point, targetCenter: Point): Point {
+  const dx = tp.x - sp.x, dy = tp.y - sp.y
+  const len = Math.hypot(dx, dy) || 1
+  const dir = { dx: dx / len, dy: dy / len }
+  const nx = -dir.dy, ny = dir.dx
+  const x = tp.x - dir.dx * 48
+  const y = tp.y - dir.dy * 48
+  const cand1X = x + nx * 8, cand1Y = y + ny * 8
+  const cand2X = x - nx * 8, cand2Y = y - ny * 8
+  const nodeCenterX = (sourceCenter.x + targetCenter.x) / 2
+  const nodeCenterY = (sourceCenter.y + targetCenter.y) / 2
+  const d1 = Math.hypot(cand1X - nodeCenterX, cand1Y - nodeCenterY)
+  const d2 = Math.hypot(cand2X - nodeCenterX, cand2Y - nodeCenterY)
+  return d1 >= d2 ? { x: cand1X, y: cand1Y } : { x: cand2X, y: cand2Y }
+}
+
+/** RelationEdge.vue 同款：source 端基数沿连线方向推 14px + 法线偏移 */
+function sourceCardinalityPoint(sp: Point, tp: Point): Point {
+  const dx = tp.x - sp.x, dy = tp.y - sp.y
+  const len = Math.hypot(dx, dy) || 1
+  const dir = { dx: dx / len, dy: dy / len }
+  const nx = -dir.dy, ny = dir.dx
+  const x = sp.x + dir.dx * 14
+  const y = sp.y + dir.dy * 14
+  return ny <= 0 ? { x: x + nx * 6, y: y + ny * 6 } : { x: x - nx * 6, y: y - ny * 6 }
+}
+
+/** RelationEdge.vue 同款：target 端基数沿连线反方向推 14px + 法线偏移 */
+function targetCardinalityPoint(sp: Point, tp: Point): Point {
+  const dx = tp.x - sp.x, dy = tp.y - sp.y
+  const len = Math.hypot(dx, dy) || 1
+  const dir = { dx: dx / len, dy: dy / len }
+  const nx = -dir.dy, ny = dir.dx
+  const x = tp.x - dir.dx * 14
+  const y = tp.y - dir.dy * 14
+  return ny <= 0 ? { x: x + nx * 6, y: y + ny * 6 } : { x: x - nx * 6, y: y - ny * 6 }
 }
 
 /** 格式化坐标，避免浮点尾数让导出文件无意义膨胀 */
@@ -285,70 +364,101 @@ function renderNode(
   return lines.join('')
 }
 
-/** 生成完整 SVG 图像；所有图形均为原生 SVG 元素，不使用 foreignObject */
+/** 生成完整 SVG 图像；所有图形均为原生 SVG 元素，不使用 foreignObject。
+ * 节点几何 = collectNodeGeoms + canvas override；关系线 = computeRelationOffsets + RelationEdge.vue 同款折点展开。 */
 export function generateSvg(model: DiagramModel, options: SvgExportOptions = {}): string {
   const palette: SvgPalette = { ...DEFAULT_PALETTE, ...options.palette }
   const background = options.background ?? palette.background
   const nodeOverrides = options.nodeOverrides ?? {}
-  // override 只覆盖节点位置（与 VueFitView 之后的画布对齐）；
-  // 节点尺寸由内容自适应（dimensionsOf）决定，避免 fitView 压缩导致字段截断。
-  const baseItems: CanvasItem[] = [...model.tables, ...model.views, ...model.notes].map(snapItem)
-  const adjustedItems: CanvasItem[] = baseItems.map((item) => {
-    const ov = nodeOverrides[item.id]
-    if (!ov) return item
-    return Object.assign({}, item, {
-      x: Math.round(ov.x ?? item.x),
-      y: Math.round(ov.y ?? item.y),
+
+  // 1. 节点几何：先用 relation-layout.ts 的 nodeGeomOf（与画布 edges computed 同源），
+  //    再用 canvas 实际值覆盖（x/y 位置对齐 fitView，width/height 覆盖手动 resize）。
+  const baseNodes = collectNodeGeoms(model)
+  const nodes = new Map<string, NodeGeom>()
+  for (const [id, geom] of baseNodes) {
+    const ov = nodeOverrides[id]
+    nodes.set(id, {
+      id,
+      x: Math.round(ov?.x ?? geom.x),
+      y: Math.round(ov?.y ?? geom.y),
+      width: Math.round(ov?.width ?? geom.width),
+      height: Math.round(ov?.height ?? geom.height),
     })
+  }
+
+  // 2. 每条关系的 side + 散开百分比 —— 和 RelationEdge.vue 同款算法
+  const offsets = computeRelationOffsets(model.relations, nodes)
+
+  // 3. 构造渲染数据：节点（给 renderNode 用）+ 关系折线（给 SVG path 用）
+  const canvasItems: CanvasItem[] = [...model.tables, ...model.views, ...model.notes].map(snapItem)
+  const itemMap = new Map(canvasItems.map((item) => [item.id, item]))
+  const itemsWithGeom = canvasItems.map((item) => {
+    const geom = nodes.get(item.id)!
+    return { item, x: geom.x, y: geom.y, width: geom.width, height: geom.height }
   })
-  // itemMap 是 layoutRelation / connectionPoint 的数据源，必须带 override 后的 x/y
-  const itemMap = new Map(adjustedItems.map((item) => [item.id, item]))
-  const relations = model.relations.map((relation) => layoutRelation(relation, itemMap)).filter((item): item is RelationLayout => Boolean(item))
-  const itemsWithGeom = adjustedItems.map((item) => {
-    const dim = dimensionsOf(item)
-    return { item, x: item.x, y: item.y, width: dim.width, height: dim.height }
-  })
+
+  const relationPaths = model.relations
+    .map((relation) => {
+      const source = nodes.get(relation.sourceTableId)
+      const target = nodes.get(relation.targetTableId)
+      if (!source || !target) return null
+      const off = offsets.get(relation.id)
+      const sp = edgePoint(source, off?.sourceSide ?? sideOf(source, target).source, off?.sourceOffsetPct ?? 50)
+      const tp = edgePoint(target, off?.targetSide ?? sideOf(source, target).target, off?.targetOffsetPct ?? 50)
+      const points = computePoints(relation, source, target, off?.sourceOffsetPct ?? 50, off?.targetOffsetPct ?? 50)
+      const sourceCenter = { x: source.x + source.width / 2, y: source.y + source.height / 2 }
+      const targetCenter = { x: target.x + target.width / 2, y: target.y + target.height / 2 }
+      return { relation, points, label: labelPoint(sp, tp, sourceCenter, targetCenter),
+        srcCard: sourceCardinalityPoint(sp, tp), tgtCard: targetCardinalityPoint(sp, tp) }
+    })
+    .filter((r): r is NonNullable<typeof r> => Boolean(r))
+
+  // 4. 计算 SVG 视口（所有节点 + 所有关系点的边界框）
   let minX = Number.POSITIVE_INFINITY
   let minY = Number.POSITIVE_INFINITY
   let maxX = Number.NEGATIVE_INFINITY
   let maxY = Number.NEGATIVE_INFINITY
   const include = (point: Point): void => {
-    minX = Math.min(minX, point.x)
-    minY = Math.min(minY, point.y)
-    maxX = Math.max(maxX, point.x)
-    maxY = Math.max(maxY, point.y)
+    minX = Math.min(minX, point.x); minY = Math.min(minY, point.y)
+    maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y)
   }
   for (const geom of itemsWithGeom) {
     include({ x: geom.x, y: geom.y })
     include({ x: geom.x + geom.width, y: geom.y + geom.height })
   }
-  for (const relation of relations) relation.points.forEach(include)
-  if (!Number.isFinite(minX)) {
-    minX = 0
-    minY = 0
-    maxX = 100
-    maxY = 100
-  }
+  for (const rel of relationPaths) rel.points.forEach(include)
+  if (!Number.isFinite(minX)) { minX = 0; minY = 0; maxX = 100; maxY = 100 }
+
   const padding = options.padding ?? 32
-  // 视口起点向下取整、尺寸向上取整：保证 SVG 根尺寸为整数，
-  // 栅格化时不会因为 0.x 像素的缩放而重采样整张图（发虚的主因）。
   const viewX = Math.floor(minX - padding)
   const viewY = Math.floor(minY - padding)
   const width = Math.max(1, Math.ceil(maxX + padding) - viewX)
   const height = Math.max(1, Math.ceil(maxY + padding) - viewY)
-  const relationSvg = relations.map(({ relation, points, label }) => {
+
+  // 5. 序列化 SVG：关系线用 path，节点用原生 <rect> + <text>
+  const relationSvg = relationPaths.map(({ relation, points, label, srcCard, tgtCard }) => {
     const path = points.map((point, index) => `${index ? 'L' : 'M'}${n(point.x)},${n(point.y)}`).join(' ')
-    const start = points[0]
-    const end = points[points.length - 1]
-    return `<g data-relation-id="${escapeXml(relation.id)}"><path d="${path}" fill="none" stroke="${palette.muted}" stroke-width="1.2" marker-end="url(#relation-arrow)"/>${relation.name ? `<text x="${n(label.x)}" y="${n(label.y - 6)}" fill="${palette.text}" font-size="10" text-anchor="middle" stroke="${background}" stroke-width="3" paint-order="stroke">${escapeXml(relation.name)}</text>` : ''}${relation.parentCardinality ? `<text x="${n(start.x)}" y="${n(start.y - 7)}" fill="${palette.muted}" font-size="10" text-anchor="middle" stroke="${background}" stroke-width="3" paint-order="stroke">${escapeXml(relation.parentCardinality)}</text>` : ''}${relation.childCardinality ? `<text x="${n(end.x)}" y="${n(end.y - 7)}" fill="${palette.muted}" font-size="10" text-anchor="middle" stroke="${background}" stroke-width="3" paint-order="stroke">${escapeXml(relation.childCardinality)}</text>` : ''}</g>`
+    let svg = `<g data-relation-id="${escapeXml(relation.id)}"><path d="${path}" fill="none" stroke="${palette.muted}" stroke-width="1.2" marker-end="url(#relation-arrow)"/>`
+    if (relation.name) {
+      svg += `<text x="${n(label.x)}" y="${n(label.y)}" fill="${palette.text}" font-size="10" text-anchor="middle" dominant-baseline="middle">${escapeXml(relation.name)}</text>`
+    }
+    if (relation.parentCardinality) {
+      svg += `<text x="${n(srcCard.x)}" y="${n(srcCard.y)}" fill="${palette.muted}" font-size="10" text-anchor="middle" dominant-baseline="middle">${escapeXml(relation.parentCardinality)}</text>`
+    }
+    if (relation.childCardinality) {
+      svg += `<text x="${n(tgtCard.x)}" y="${n(tgtCard.y)}" fill="${palette.muted}" font-size="10" text-anchor="middle" dominant-baseline="middle">${escapeXml(relation.childCardinality)}</text>`
+    }
+    svg += '</g>'
+    return svg
   }).join('')
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" viewBox="${n(viewX)} ${n(viewY)} ${n(width)} ${n(height)}" role="img" aria-label="ER diagram" font-family="Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif">
 <title>${escapeXml(model.database)} ER diagram</title>
-<defs><marker id="relation-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="${palette.muted}"/></marker></defs>
+<defs><marker id="relation-arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L10,5 L0,10 Z" fill="${palette.muted}"/></marker></defs>
 <rect x="${n(viewX)}" y="${n(viewY)}" width="${n(width)}" height="${n(height)}" fill="${escapeXml(background)}"/>
 <g id="relations">${relationSvg}</g>
-<g id="nodes">${itemsWithGeom.map((geom, index) => renderNode(geom.item, index, palette, background, { x: geom.x, y: geom.y })).join('')}</g>
+<g id="nodes">${itemsWithGeom.map((geom, index) => renderNode(geom.item, index, palette, background, { x: geom.x, y: geom.y, width: geom.width, height: geom.height })).join('')}</g>
 </svg>
 `
 }
