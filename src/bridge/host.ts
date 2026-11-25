@@ -26,6 +26,10 @@ export interface HostCapabilities {
     folder?: boolean
     /** 目录内二进制写入（PNG/XLSX 导出直写） */
     folderBinary?: boolean
+    /** 目录内二进制读取（图片预览） */
+    folderBinaryRead?: boolean
+    /** 在 DBX 页签 / 系统程序中打开目录内文件 */
+    folderOpen?: boolean
   }
   [key: string]: unknown
 }
@@ -84,6 +88,10 @@ interface FileTransferApi {
   folderList?(folderHandleId: string, options?: { subPath?: string; extensions?: string[] }): Promise<{ entries: ProjectEntry[]; truncated: boolean }>
   /** 读取目录内文件为 UTF-8 文本 */
   folderReadText?(folderHandleId: string, relativePath: string): Promise<string>
+  /** 读取目录内文件为 base64 原始字节（图片预览） */
+  folderReadBinary?(folderHandleId: string, relativePath: string): Promise<string>
+  /** 在插件外打开文件：app = DBX 页签（SQL），system = 系统默认程序 */
+  openFolderFile?(folderHandleId: string, relativePath: string, target: 'app' | 'system'): Promise<void>
   /** 写入 UTF-8 文本，自动创建父目录；返回最终绝对路径（仅展示用） */
   folderWriteText?(folderHandleId: string, relativePath: string, content: string, options?: { create?: boolean }): Promise<string>
   /** 写入 base64 原始字节（PNG/XLSX） */

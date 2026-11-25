@@ -74,7 +74,10 @@ import {
   openProjectFolderByPath,
   pickProjectFolder,
   projectExportPath,
+  readProjectBinary,
   readProjectText,
+  openProjectFileExternally,
+  openProjectFileInApp,
   writeProjectBinary,
   writeProjectText,
 } from '../bridge/project'
@@ -191,6 +194,17 @@ const TEXT_PREVIEW_EXTENSIONS = new Set([
 /** 单个文本预览的大小上限，超过则只展示路径与大小，避免卡顿 */
 const MAX_TEXT_PREVIEW_BYTES = 512 * 1024
 
+/** 可在预览对话框内查看的图片扩展名与 MIME */
+const IMAGE_PREVIEW_MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+}
+
 /** 文件预览内容 */
 interface ProjectFilePreview {
   /** 工程内相对路径 */
@@ -199,10 +213,18 @@ interface ProjectFilePreview {
   name: string
   /** 文件大小（宿主未提供时为 null） */
   size: number | null
-  /** text = 展示内容；binary = 二进制；too-large = 超过预览上限 */
-  kind: 'text' | 'binary' | 'too-large'
+  /** text = 展示内容；image = 图片；binary = 二进制；too-large = 超过预览上限 */
+  kind: 'text' | 'image' | 'binary' | 'too-large'
   /** 文本内容（kind=text 时有效） */
   content: string
+  /** 图片 data URL（kind=image 时按需加载） */
+  dataUrl: string
+}
+
+/** 取小写扩展名，无扩展名返回空串 */
+function extensionOf(relativePath: string): string {
+  const name = relativePath.split('/').pop() ?? relativePath
+  return name.includes('.') ? name.split('.').pop()?.toLowerCase() ?? '' : ''
 }
 
 /** 最近工程条目：名称 + 绝对路径，路径用于预设原生目录框位置 */
@@ -1136,7 +1158,7 @@ export const useDiagramStore = defineStore('diagram', () => {
 
   /**
    * 打开工程树中的条目：.erm 进入编辑器，其他文件在预览对话框内展示路径与内容。
-   * （DBX 未向插件开放“在宿主页签打开文件”的能力，二进制文件仅展示路径与大小。）
+   * 图片按需加载，SQL 可在 DBX 页签打开，XLSX 等交给系统默认程序。
    */
   async function openProjectEntry(relativePath: string): Promise<void> {
     // 切换条目时先收起上一个预览
@@ -1150,19 +1172,23 @@ export const useDiagramStore = defineStore('diagram', () => {
     error.value = ''
     const entry = projectFiles.value.find((file) => file.relativePath === relativePath)
     const name = relativePath.split('/').pop() || relativePath
-    const extension = name.includes('.') ? name.split('.').pop()?.toLowerCase() ?? '' : ''
+    const extension = extensionOf(relativePath)
     const size = typeof entry?.size === 'number' ? entry.size : null
+    if (IMAGE_PREVIEW_MIME[extension]) {
+      projectFilePreview.value = { relativePath, name, size, kind: 'image', content: '', dataUrl: '' }
+      return
+    }
     if (size !== null && size > MAX_TEXT_PREVIEW_BYTES) {
-      projectFilePreview.value = { relativePath, name, size, kind: 'too-large', content: '' }
+      projectFilePreview.value = { relativePath, name, size, kind: 'too-large', content: '', dataUrl: '' }
       return
     }
     if (!TEXT_PREVIEW_EXTENSIONS.has(extension)) {
-      projectFilePreview.value = { relativePath, name, size, kind: 'binary', content: '' }
+      projectFilePreview.value = { relativePath, name, size, kind: 'binary', content: '', dataUrl: '' }
       return
     }
     try {
       const content = await readProjectText(folder.folderHandleId, relativePath)
-      projectFilePreview.value = { relativePath, name, size, kind: 'text', content }
+      projectFilePreview.value = { relativePath, name, size, kind: 'text', content, dataUrl: '' }
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
     }
@@ -1171,6 +1197,47 @@ export const useDiagramStore = defineStore('diagram', () => {
   /** 关闭文件预览对话框 */
   function closeProjectFilePreview(): void {
     projectFilePreview.value = null
+  }
+
+  /** 加载当前预览图片的 base64 内容（按钮触发，避免大图自动读取） */
+  async function loadPreviewImage(): Promise<void> {
+    const folder = projectFolder.value
+    const preview = projectFilePreview.value
+    if (!folder || !preview || preview.kind !== 'image') return
+    const mime = IMAGE_PREVIEW_MIME[extensionOf(preview.relativePath)]
+    if (!mime) return
+    try {
+      const base64 = await readProjectBinary(folder.folderHandleId, preview.relativePath)
+      projectFilePreview.value = { ...preview, dataUrl: `data:${mime};base64,${base64}` }
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  }
+
+  /** 在 DBX 页签打开当前预览文件（SQL/脚本） */
+  async function openPreviewInApp(): Promise<void> {
+    const folder = projectFolder.value
+    const preview = projectFilePreview.value
+    if (!folder || !preview) return
+    try {
+      await openProjectFileInApp(folder.folderHandleId, preview.relativePath)
+      notify(zh.value ? `已在 DBX 中打开 ${preview.name}` : `Opened ${preview.name} in DBX`)
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  }
+
+  /** 用系统默认程序打开当前预览文件（XLSX 等） */
+  async function openPreviewExternally(): Promise<void> {
+    const folder = projectFolder.value
+    const preview = projectFilePreview.value
+    if (!folder || !preview) return
+    try {
+      await openProjectFileExternally(folder.folderHandleId, preview.relativePath)
+      notify(zh.value ? `已用系统应用打开 ${preview.name}` : `Opened ${preview.name} with the system app`)
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+    }
   }
 
   /** 让宿主重新列举工程目录，外部改动（IDE 新增文件）同步到侧栏 */
@@ -1597,6 +1664,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     openProjectEntry,
     projectFilePreview,
     closeProjectFilePreview,
+    loadPreviewImage,
+    openPreviewInApp,
+    openPreviewExternally,
     refreshProjectFiles,
     dirtyConfirmationPending,
     dirtyConfirmationAction,

@@ -105,6 +105,16 @@ const previewIsHtml = computed(() => {
 watch(() => store.projectFilePreview?.relativePath, () => {
   previewMode.value = 'render'
 })
+/** 预览文件扩展名（小写） */
+const previewExtension = computed(() => {
+  const path = store.projectFilePreview?.relativePath ?? ''
+  const name = path.split('/').pop() ?? ''
+  return name.includes('.') ? name.split('.').pop()?.toLowerCase() ?? '' : ''
+})
+/** SQL/脚本可在 DBX 页签打开 */
+const previewCanOpenInApp = computed(() => ['sql', 'js', 'ts'].includes(previewExtension.value))
+/** 表格类交给系统默认程序打开 */
+const previewCanOpenExternal = computed(() => ['xlsx', 'xls', 'xlsm', 'csv'].includes(previewExtension.value))
 /** 文件大小格式化；宿主未返回大小时显示占位符 */
 function formatFileSize(size: number | null): string {
   if (size === null) return '—'
@@ -1196,13 +1206,35 @@ function saveNote(draft: NoteDraft): void {
         v-else-if="store.projectFilePreview.kind === 'text'"
         class="file-preview__body"
       >{{ store.projectFilePreview.content }}</pre>
+      <img
+        v-if="store.projectFilePreview.kind === 'image' && store.projectFilePreview.dataUrl"
+        class="file-preview__image"
+        :src="store.projectFilePreview.dataUrl"
+        :alt="store.projectFilePreview.name"
+      />
+      <p v-else-if="store.projectFilePreview.kind === 'image'" class="muted">
+        {{ store.zh ? '点击下方「查看图片」加载预览。' : 'Click “View image” below to load the preview.' }}
+      </p>
       <p v-else-if="store.projectFilePreview.kind === 'too-large'" class="banner">
         {{ store.zh ? '文件超过 512KB，已跳过内容预览。' : 'File is larger than 512 KB; content preview skipped.' }}
       </p>
       <p v-else class="banner">
-        {{ store.zh ? '二进制文件（如图片），暂不支持内容预览。' : 'Binary file (e.g. image); content preview is not supported.' }}
+        {{ store.zh ? '二进制文件，暂不支持内容预览。' : 'Binary file; content preview is not supported.' }}
       </p>
+      <p v-if="store.error" class="banner">{{ store.error }}</p>
       <template #footer>
+        <button v-if="previewCanOpenInApp" class="button" type="button" @click="void store.openPreviewInApp()">
+          {{ store.zh ? '在 DBX 中打开' : 'Open in DBX' }}
+        </button>
+        <button v-if="previewCanOpenExternal" class="button" type="button" @click="void store.openPreviewExternally()">
+          {{ store.zh ? '用系统应用打开' : 'Open with system app' }}
+        </button>
+        <button
+          v-if="store.projectFilePreview.kind === 'image' && !store.projectFilePreview.dataUrl"
+          class="button"
+          type="button"
+          @click="void store.loadPreviewImage()"
+        >{{ store.zh ? '查看图片' : 'View image' }}</button>
         <button class="button" type="button" @click="store.closeProjectFilePreview()">{{ store.zh ? '关闭' : 'Close' }}</button>
       </template>
     </AppDialog>
@@ -1346,6 +1378,18 @@ function saveNote(draft: NoteDraft): void {
   border: 1px solid var(--border);
   border-radius: 6px;
   background: #fff;
+}
+
+/** 图片预览 */
+.file-preview__image {
+  display: block;
+  max-width: 100%;
+  max-height: 52vh;
+  margin: 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  object-fit: contain;
 }
 
 .file-preview__body {

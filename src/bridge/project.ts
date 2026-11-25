@@ -71,6 +71,27 @@ export async function writeProjectBinary(folderHandleId: string, relativePath: s
   await transfer.folderWriteBinary(folderHandleId, relativePath, bytesToBase64(bytes), { create: true })
 }
 
+/** 读取工程内二进制文件为 base64（图片预览） */
+export async function readProjectBinary(folderHandleId: string, relativePath: string): Promise<string> {
+  const transfer = getHost()?.fileTransfer
+  if (!transfer?.folderReadBinary) throw new Error('当前宿主不支持读取工程二进制文件')
+  return transfer.folderReadBinary(folderHandleId, relativePath)
+}
+
+/** 在 DBX 页签打开工程内的 SQL/脚本文件 */
+export async function openProjectFileInApp(folderHandleId: string, relativePath: string): Promise<void> {
+  const transfer = getHost()?.fileTransfer
+  if (!transfer?.openFolderFile) throw new Error('当前宿主不支持在 DBX 中打开文件')
+  await transfer.openFolderFile(folderHandleId, relativePath, 'app')
+}
+
+/** 用系统默认程序打开工程内文件（XLSX 等） */
+export async function openProjectFileExternally(folderHandleId: string, relativePath: string): Promise<void> {
+  const transfer = getHost()?.fileTransfer
+  if (!transfer?.openFolderFile) throw new Error('当前宿主不支持用系统应用打开文件')
+  await transfer.openFolderFile(folderHandleId, relativePath, 'system')
+}
+
 /** 释放工程目录句柄 */
 export async function closeProjectFolder(folderHandleId: string): Promise<void> {
   const transfer = getHost()?.fileTransfer
