@@ -1226,7 +1226,7 @@ function saveNote(draft: NoteDraft): void {
         {{ store.zh ? '文件超过 10MB，已跳过内容预览。' : 'File is larger than 10 MB; content preview skipped.' }}
       </p>
       <p v-else class="banner">
-        {{ store.zh ? '二进制文件，暂不支持内容预览。' : 'Binary file; content preview is not supported.' }}
+        {{ store.zh ? '暂不支持该文件格式内容预览。' : 'Content preview is not supported for this file format.' }}
       </p>
       <p v-if="store.error" class="banner">{{ store.error }}</p>
       <template #footer>

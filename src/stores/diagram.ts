@@ -184,11 +184,11 @@ function isErmPath(relativePath: string): boolean {
   return relativePath.toLowerCase().endsWith('.erm')
 }
 
-/** 可在预览对话框内直接显示文本的扩展名 */
-const TEXT_PREVIEW_EXTENSIONS = new Set([
-  'erm', 'sql', 'html', 'htm', 'xhtml', 'css', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'vue', 'jsx',
-  'json', 'xml', 'yml', 'yaml', 'toml', 'ini', 'conf', 'properties', 'md', 'markdown', 'txt',
-  'log', 'csv', 'tsv', 'sh', 'bash', 'zsh', 'bat', 'cmd', 'ps1', 'java', 'kt', 'rs', 'py', 'go',
+/** 已知的二进制扩展名：不做文本读取，直接提示不支持预览 */
+const BINARY_FILE_EXTENSIONS = new Set([
+  'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'xlsm', 'ppt',
+  'pptx', 'jar', 'war', 'class', 'exe', 'dll', 'so', 'dylib', 'bin', 'dmg', 'pkg', 'mp3', 'mp4',
+  'mov', 'avi', 'wav', 'ttf', 'otf', 'woff', 'woff2', 'db', 'sqlite', 'parquet',
 ])
 
 /** 单个文本预览的大小上限，超过则只展示路径与大小，避免卡顿 */
@@ -1184,15 +1184,16 @@ export const useDiagramStore = defineStore('diagram', () => {
       projectFilePreview.value = { relativePath, name, size, kind: 'too-large', content: '', dataUrl: '' }
       return
     }
-    if (!TEXT_PREVIEW_EXTENSIONS.has(extension)) {
+    if (BINARY_FILE_EXTENSIONS.has(extension)) {
       projectFilePreview.value = { relativePath, name, size, kind: 'binary', content: '', dataUrl: '' }
       return
     }
+    // 未知扩展名也尝试按文本读取：编码不兼容时再提示不支持预览
     try {
       const content = await readProjectText(folder.folderHandleId, relativePath)
       projectFilePreview.value = { relativePath, name, size, kind: 'text', content, dataUrl: '' }
-    } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : String(cause)
+    } catch {
+      projectFilePreview.value = { relativePath, name, size, kind: 'binary', content: '', dataUrl: '' }
     }
   }
 
