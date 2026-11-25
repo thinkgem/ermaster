@@ -92,6 +92,22 @@ export type ExportFormat = 'ddl' | 'html' | 'xlsx' | 'svg' | 'png'
 /** 多数据库选择：优先宿主 storage，不可用时回退 localStorage；浏览器预览也能跨会话记忆 */
 const DDL_DATABASES_STORAGE_KEY = 'erm.export.ddlDatabases'
 
+/**
+ * 宿主插件桥单次请求上限 2MiB（JSON 序列化后的字节数），留 64KiB 余量给路径等参数。
+ * 超过上限时宿主会返回 “Plugin bridge request is too large”，需要退回分块另存通道。
+ */
+const BRIDGE_PAYLOAD_LIMIT = 2 * 1024 * 1024 - 64 * 1024
+
+/** 估算写入工程目录时单次桥接请求的载荷大小 */
+function silentWritePayloadBytes(content: string | Uint8Array): number {
+  if (typeof content === 'string') {
+    // 文本作为 JSON 字符串字段传输，换行、引号和中文字符都会被转义
+    return new TextEncoder().encode(JSON.stringify(content)).byteLength
+  }
+  // 二进制以 base64 字符串传输，体积约为原始字节的 4/3
+  return Math.ceil(content.byteLength / 3) * 4
+}
+
 /** localStorage 安全读写，宿主不可用时兜底 */
 function readLocalDdlDatabases(): string[] | null {
   try {
@@ -1130,10 +1146,28 @@ export const useDiagramStore = defineStore('diagram', () => {
   }
 
   /** 工程模式下的导出：写入 .erm 所在目录 */
-  async function saveProjectExport(name: string, content: string | Uint8Array): Promise<boolean> {
+  async function saveProjectExport(
+    name: string,
+    content: string | Uint8Array,
+    contentType = 'application/octet-stream',
+  ): Promise<boolean> {
     const folder = projectFolder.value
     if (!folder || !projectPath.value) return false
     const target = projectExportPath(projectPath.value, name)
+    // 宿主桥接单请求上限 2MiB，超限时退回分块另存通道，
+    // 避免大图导出 PNG 时报 “Plugin bridge request is too large”
+    if (silentWritePayloadBytes(content) > BRIDGE_PAYLOAD_LIMIT) {
+      const saved = typeof content === 'string'
+        ? await saveTextFile(name, content, contentType)
+        : await saveBinaryFile(name, content, contentType)
+      if (saved) {
+        status.value = zh.value
+          ? `${target} 超出工程写入上限，已改用另存为对话框导出`
+          : `${target} exceeds the project write limit; exported via Save As`
+        notify(status.value)
+      }
+      return saved
+    }
     try {
       if (typeof content === 'string') {
         await writeProjectText(folder.folderHandleId, target, content)
@@ -1512,7 +1546,7 @@ export const useDiagramStore = defineStore('diagram', () => {
         content = await generatePng(diagram, { palette, background: palette.background, nodeOverrides })
       }
       const saved = projectFolder.value && projectPath.value
-        ? await saveProjectExport(name, content)
+        ? await saveProjectExport(name, content, contentType)
         : typeof content === 'string'
           ? await saveTextFile(name, content, contentType)
           : await saveBinaryFile(name, content, contentType)
@@ -1615,7 +1649,7 @@ export const useDiagramStore = defineStore('diagram', () => {
         let written = 0
         for (const target of targets) {
           const relativeName = ddlRelativePath(baseName, target)
-          const ok = await saveProjectExport(relativeName, generateDdl(snapshot, target))
+          const ok = await saveProjectExport(relativeName, generateDdl(snapshot, target), 'application/sql;charset=utf-8')
           if (!ok) return false
           written += 1
         }
