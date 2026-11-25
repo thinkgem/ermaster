@@ -286,8 +286,10 @@ export const useDiagramStore = defineStore('diagram', () => {
   const projectFilePreview = ref<ProjectFilePreview | null>(null)
   /** 新建时目标文件已存在，等待用户确认覆盖的相对路径 */
   const pendingCreateOverwrite = ref<string | null>(null)
-  /** 工程树中被折叠的目录相对路径集合（默认全部展开） */
+  /** 工程树中被显式折叠的目录相对路径集合 */
   const projectCollapsedDirs = ref<Set<string>>(new Set())
+  /** 工程树中被显式展开的深层目录（默认只展开一级，二级及以下需手动展开） */
+  const projectExpandedDirs = ref<Set<string>>(new Set())
   /** 工程文件树的单行（按目录层级深度优先扁平化，便于模板直接渲染） */
   interface ProjectTreeRow {
     /** 节点显示名（目录名或文件名） */
@@ -336,7 +338,10 @@ export const useDiagramStore = defineStore('diagram', () => {
             : 1,
       )
       for (const child of node.children) {
-        const expanded = child.isDir && !projectCollapsedDirs.value.has(child.path)
+        // 默认只展开一级：顶层目录展开，二级及以下默认折叠，用户手动展开后才显示
+        const expanded = child.isDir
+          && !projectCollapsedDirs.value.has(child.path)
+          && (depth === 0 || projectExpandedDirs.value.has(child.path))
         rows.push({ name: child.name, path: child.path, isDir: child.isDir, depth, expanded })
         if (child.isDir && expanded) walk(child, depth + 1)
       }
@@ -344,12 +349,20 @@ export const useDiagramStore = defineStore('diagram', () => {
     walk(rootNode, 0)
     return rows
   })
-  /** 折叠或展开工程树中的某个目录 */
+  /** 折叠或展开工程树中的某个目录（记录显式状态，覆盖默认展开规则） */
   function toggleProjectDir(path: string): void {
-    const next = new Set(projectCollapsedDirs.value)
-    if (next.has(path)) next.delete(path)
-    else next.add(path)
-    projectCollapsedDirs.value = next
+    const collapsed = new Set(projectCollapsedDirs.value)
+    const expanded = new Set(projectExpandedDirs.value)
+    const row = projectTreeRows.value.find((item) => item.path === path)
+    if (row?.expanded) {
+      collapsed.add(path)
+      expanded.delete(path)
+    } else {
+      collapsed.delete(path)
+      expanded.add(path)
+    }
+    projectCollapsedDirs.value = collapsed
+    projectExpandedDirs.value = expanded
   }
   /** 当前打开文件在工程内的相对路径；空串表示文件不属于工程 */
   const projectPath = ref('')
@@ -846,8 +859,9 @@ export const useDiagramStore = defineStore('diagram', () => {
    */
   async function bindProjectFolder(folder: ProjectFolderHandle): Promise<boolean> {
     projectFolder.value = folder
-    // 切换工程时重置目录折叠状态，默认全部展开
+    // 切换工程时重置目录折叠状态（默认只展开一级）
     projectCollapsedDirs.value = new Set()
+    projectExpandedDirs.value = new Set()
     projectFiles.value = await listProjectFiles(folder.folderHandleId)
     rememberRecentProject(folder.name, folder.path ?? null)
     const preferred =
