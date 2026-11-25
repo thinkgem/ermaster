@@ -1240,6 +1240,24 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
   }
 
+  /**
+   * 在系统文件管理器中显示当前预览文件。
+   * 宿主只支持“用系统默认程序打开路径”，这里传入文件所在目录，
+   * 效果是打开访达/资源管理器并进入该目录（无法自动选中文件）。
+   */
+  async function revealPreviewInFolder(): Promise<void> {
+    const folder = projectFolder.value
+    const preview = projectFilePreview.value
+    if (!folder || !preview) return
+    const separator = preview.relativePath.lastIndexOf('/')
+    const directory = separator > 0 ? preview.relativePath.slice(0, separator) : '.'
+    try {
+      await openProjectFileExternally(folder.folderHandleId, directory)
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  }
+
   /** 让宿主重新列举工程目录，外部改动（IDE 新增文件）同步到侧栏 */
   async function refreshProjectFiles(): Promise<void> {
     const folder = projectFolder.value
@@ -1667,6 +1685,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     loadPreviewImage,
     openPreviewInApp,
     openPreviewExternally,
+    revealPreviewInFolder,
     refreshProjectFiles,
     dirtyConfirmationPending,
     dirtyConfirmationAction,

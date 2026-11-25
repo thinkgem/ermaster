@@ -115,6 +115,13 @@ const previewExtension = computed(() => {
 const previewCanOpenInApp = computed(() => ['sql', 'js', 'ts'].includes(previewExtension.value))
 /** 表格类交给系统默认程序打开 */
 const previewCanOpenExternal = computed(() => ['xlsx', 'xls', 'xlsm', 'csv'].includes(previewExtension.value))
+/** 系统文件管理器名称（按运行平台显示不同文案） */
+const fileManagerLabel = computed(() => {
+  const ua = navigator.userAgent
+  if (/Mac/i.test(ua)) return store.zh ? '在访达中显示' : 'Show in Finder'
+  if (/Windows/i.test(ua)) return store.zh ? '在资源管理器中显示' : 'Show in Explorer'
+  return store.zh ? '在文件管理器中显示' : 'Show in file manager'
+})
 /** 文件大小格式化；宿主未返回大小时显示占位符 */
 function formatFileSize(size: number | null): string {
   if (size === null) return '—'
@@ -1235,6 +1242,7 @@ function saveNote(draft: NoteDraft): void {
           type="button"
           @click="void store.loadPreviewImage()"
         >{{ store.zh ? '查看图片' : 'View image' }}</button>
+        <button class="button" type="button" @click="void store.revealPreviewInFolder()">{{ fileManagerLabel }}</button>
         <button class="button" type="button" @click="store.closeProjectFilePreview()">{{ store.zh ? '关闭' : 'Close' }}</button>
       </template>
     </AppDialog>
