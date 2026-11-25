@@ -37,6 +37,26 @@ describe('resolveStaticFileTarget', () => {
     expect(resolveStaticFileTarget('?file=https://evil.test/a.erm', BASE)).toBeNull()
     expect(resolveStaticFileTarget('?file=.hidden.erm', BASE)).toBeNull()
   })
+
+  it('拒绝单次与多次 URL 编码的穿越写法', () => {
+    // URLSearchParams 解码一次后仍是 ../secret.erm
+    expect(resolveStaticFileTarget('?file=%2e%2e%2fsecret.erm', BASE)).toBeNull()
+    // 二次编码：解码一次得到 %2e%2e%2f，需要继续展开才能识别
+    expect(resolveStaticFileTarget('?file=%252e%252e%252fsecret.erm', BASE)).toBeNull()
+    // 编码的反斜杠
+    expect(resolveStaticFileTarget('?file=..%5C..%5Csecret.erm', BASE)).toBeNull()
+    // 带 files 前缀的穿越
+    expect(resolveStaticFileTarget('?file=files%2F..%2Findex.html', BASE)).toBeNull()
+    // 空字节与控制字符
+    expect(resolveStaticFileTarget('?file=%2500test.erm', BASE)).toBeNull()
+  })
+
+  it('允许中文与空格文件名', () => {
+    const chinese = resolveStaticFileTarget('?file=测试.erm', BASE)
+    expect(chinese?.name).toBe('测试.erm')
+    expect(chinese?.url.startsWith('https://er.example.com/app/files/')).toBe(true)
+    expect(resolveStaticFileTarget('?file=core copy.erm', BASE)?.name).toBe('core copy.erm')
+  })
 })
 
 describe('loadStaticFileFromQuery', () => {
