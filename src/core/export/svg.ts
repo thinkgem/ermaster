@@ -61,12 +61,16 @@ interface RelationLayout {
   label: Point
 }
 
-/** 与画布一致，缺失尺寸时提供异常文件的显示兜底 */
+/**
+ * 计算导出节点尺寸：表格宽高按内容自适应，不沿用画布上手动拖拽的尺寸，
+ * 保证所有字段都能完整显示且不出现多余空白。
+ */
 function dimensionsOf(item: CanvasItem): { width: number; height: number } {
-  return {
-    width: item.width > 0 ? item.width : item.kind === 'note' ? 180 : 240,
-    height: item.height > 0 ? item.height : item.kind === 'note' ? 80 : Math.max(52, 36 + item.columns.length * 17),
+  const width = item.width > 0 ? item.width : item.kind === 'note' ? 180 : 240
+  if (item.kind === 'note') {
+    return { width, height: item.height > 0 ? item.height : 80 }
   }
+  return { width, height: HEADER_HEIGHT + 2 + item.columns.length * ROW_HEIGHT + 4 }
 }
 
 /** 按节点相对位置选择最近的四向连接点 */
