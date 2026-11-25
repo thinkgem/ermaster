@@ -1421,6 +1421,7 @@ export const useDiagramStore = defineStore('diagram', () => {
       text: read('--text', '#1f2329'),
       muted: read('--muted', '#7a828e'),
       accent: read('--accent', '#2f6fed'),
+      panel: read('--panel', '#f7f8fa'),
     }
   }
 

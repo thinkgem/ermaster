@@ -5,9 +5,10 @@
  */
 
 /** 将 DiagramModel 的原始坐标、尺寸、颜色和关系折点渲染为自包含 SVG。 */
-import type { DiagramModel, NoteModel, RelationModel, TableModel, ViewModel } from '../model/types'
+import type { ColumnGroupModel, DiagramModel, NoteModel, RelationModel, TableModel, ViewModel } from '../model/types'
 import { escapeXml } from '../xml/escape'
 import { collectNodeGeoms, computeRelationOffsets, nodeGeomOf, type NodeGeom, type RelationOffset, type Side } from '../model/relation-layout'
+import { tableEntryRefs, type TableEntryRef } from '../model/editor'
 
 /** 可绘制的画布节点，定义留在 core 内，不反向依赖 Vue 画布 */
 type CanvasItem = TableModel | ViewModel | NoteModel
@@ -37,6 +38,8 @@ export interface SvgPalette {
   muted: string
   /** 强调色（主键标识等） */
   accent: string
+  /** 面板 / GROUP header 底色 */
+  panel: string
 }
 
 /** 浅色主题默认值，与 style.css 中的 :root 变量保持一致 */
@@ -46,6 +49,7 @@ const DEFAULT_PALETTE: SvgPalette = {
   text: '#1f2329',
   muted: '#7a828e',
   accent: '#2f6fed',
+  panel: '#f7f8fa',
 }
 
 /** 画布节点卡片尺寸常量，与 DiagramNode.vue 的 CSS 对齐 */
@@ -60,29 +64,56 @@ interface Point {
 }
 
 /**
- * 计算导出节点尺寸：表格宽高由内容决定，不沿用画布上手动拖拽的尺寸，
- * 保证所有字段名、类型都能完整显示、不出现省略号。
+ * 计算导出节点尺寸：
+ * - 表/视图：宽度按最宽字段行 + 类型列；高度按 blocks（普通列 + 组 header + 组内列）
+ * - 备注：直接取 item.width/height（可手动 resize），缺省 180×80
+ *
+ * 画布上的真实尺寸由 CSS flex 计算，canvas override 会覆盖这里的估算值。
  */
-function dimensionsOf(item: CanvasItem): { width: number; height: number } {
+function dimensionsOf(item: CanvasItem, columnGroups: ColumnGroupModel[] = []): { width: number; height: number } {
   if (item.kind === 'note') {
     return {
       width: Math.round(item.width > 0 ? item.width : 180),
       height: Math.round(item.height > 0 ? item.height : 80),
     }
   }
-  // type 区域固定上限 110px，与 renderNode 中 typeWidth 的上界对齐
-  const TYPE_MAX = 110
+  // type 列宽度按最宽 type 估算（mono 字体）
+  const typeColWidth = Math.max(...item.columns.map((c) => textWidth(c.type, 9)), 0) + 12 + 6
   const NAME_TYPE_GAP = 20
-  // 宽度至少容纳：左侧内边距 + 标志位 + 字段名 + 间隔 + 类型区 + 右侧内边距
   const titleWidth = 12 + textWidth(displayNames(item), 11)
-  const columnWidth = item.columns.reduce((max, column) => {
-    const name = item.kind === 'view' ? column.logicalName || column.physicalName : displayNames(column)
-    const needed = 6 + FLAGS_WIDTH + textWidth(name, 10) + NAME_TYPE_GAP + TYPE_MAX + 6
-    return Math.max(max, needed)
-  }, 0)
-  // 节点宽度由内容决定，不再硬上限，也不被画布上手动拉窄的尺寸锁死
-  const width = Math.round(Math.max(240, titleWidth, columnWidth))
-  return { width, height: HEADER_HEIGHT + 2 + item.columns.length * ROW_HEIGHT + 4 }
+
+  let maxFieldRowWidth = 0
+  let bodyRows = 0
+  if (item.kind === 'view') {
+    for (const column of item.columns) {
+      const name = column.logicalName || column.physicalName
+      maxFieldRowWidth = Math.max(maxFieldRowWidth, 6 + FLAGS_WIDTH + textWidth(name, 10) + NAME_TYPE_GAP + typeColWidth + 6)
+    }
+    bodyRows = item.columns.length
+  } else {
+    const table = item
+    const refs = tableEntryRefs(table)
+    for (const ref of refs) {
+      if (ref.kind === 'column') {
+        const col = table.columns.find((c) => c.id === ref.id)
+        if (col) {
+          const name = displayNames(col)
+          maxFieldRowWidth = Math.max(maxFieldRowWidth, 6 + FLAGS_WIDTH + textWidth(name, 10) + NAME_TYPE_GAP + typeColWidth + 6)
+          bodyRows += 1
+        }
+      } else {
+        // 组：先加 GROUP header（后续 bodyRows 中每行算 ROW_HEIGHT；GROUP header 20 ≈ ROW_HEIGHT 一样先放 1 行）
+        // 组内各列也要算宽度
+        bodyRows += 1  // GROUP header ≈ ROW_HEIGHT（虽然实际是 20px，差值小）
+        for (const col of table.columns.filter((c) => c.columnGroupId === ref.id)) {
+          maxFieldRowWidth = Math.max(maxFieldRowWidth, 6 + FLAGS_WIDTH + textWidth(displayNames(col), 10) + NAME_TYPE_GAP + typeColWidth + 6)
+          bodyRows += 1
+        }
+      }
+    }
+  }
+  const width = Math.round(Math.max(240, titleWidth, maxFieldRowWidth))
+  return { width, height: HEADER_HEIGHT + 2 + bodyRows * ROW_HEIGHT + 4 }
 }
 
 /** edgePoint — 与 RelationEdge.vue 完全一致：在指定 side 上按百分比取点 */
@@ -298,6 +329,7 @@ function renderNode(
   index: number,
   palette: SvgPalette,
   background: string,
+  columnGroups: ColumnGroupModel[],
   override?: { x?: number; y?: number; width?: number; height?: number },
 ): string {
   const dim = dimensionsOf(item)
@@ -325,44 +357,91 @@ function renderNode(
 
   const title = displayNames(item)
   const foreground = contrastText(item.color)
-  // 卡片：白底（或当前主题背景）+ 细边框 + 圆角，与画布卡片一致
   lines.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${background}" stroke="${palette.border}"/>`,
     `<g clip-path="url(#${clipId})"><rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(HEADER_HEIGHT)}" fill="${color}"/>`,
     `<text x="${n(x + 7)}" y="${n(y + 19)}" fill="${foreground}" font-size="11" font-weight="700">${escapeXml(title)}</text>`,
     '</g>')
-  // type 列宽度：与 canvas .diagram-node__column-type 一致（mono 字体 + padding-left:12px + 右侧留 6px）
-  // canvas 用 flex:0 0 auto + margin-left:auto 自然撑开类型列，SVG 里也按内容自然宽度算
-  const maxTypeWidth = Math.max(...item.columns.map((column) => textWidth(column.type, 9)), 0)
-  const typeWidth = maxTypeWidth + 12 + 6
-  item.columns.forEach((column, columnIndex) => {
-    const rowTop = y + HEADER_HEIGHT + 2 + columnIndex * ROW_HEIGHT
-    if (rowTop > y + height - 4) return
-    const baseline = rowTop + 15
-    // 行背景：主键淡黄、被引用淡绿，外键左侧 3px 蓝条，与画布高亮规则一致
-    if (column.primaryKey) {
-      lines.push(`<rect x="${n(x + 1)}" y="${n(rowTop)}" width="${n(width - 2)}" height="${ROW_HEIGHT}" fill="#f2b705" fill-opacity="0.08"/>`)
-    } else if (column.referencedByRelationIds.length > 0) {
-      lines.push(`<rect x="${n(x + 1)}" y="${n(rowTop)}" width="${n(width - 2)}" height="${ROW_HEIGHT}" fill="#10b981" fill-opacity="0.08"/>`)
-    }
-    if (column.foreignKey) {
-      lines.push(`<rect x="${n(x + 1)}" y="${n(rowTop)}" width="3" height="${ROW_HEIGHT}" fill="#3b82f6"/>`)
-    }
-    // 标志位：PK / RK / FK / NN，颜色与画布一致
-    const flags: Array<{ text: string; color: string }> = []
-    if (column.primaryKey) flags.push({ text: 'PK', color: '#b45309' })
-    else if (column.referencedByRelationIds.length > 0) flags.push({ text: 'RK', color: '#059669' })
-    if (column.foreignKey) flags.push({ text: 'FK', color: '#2563eb' })
-    if (column.notNull) flags.push({ text: 'NN', color: palette.muted })
-    flags.forEach((flag, flagIndex) => {
-      lines.push(`<text x="${n(x + 6 + flagIndex * 17)}" y="${n(baseline)}" fill="${flag.color}" font-size="8" font-weight="700">${flag.text}</text>`)
+
+  // 构造 blocks：与 DiagramNode.vue 的 blocks computed 完全一致。
+  // - 视图：所有列都是普通块
+  // - 表：按 tableEntryRefs 顺序（普通列 + 组入口），组展开其内部所有列
+  interface Block {
+    entry: TableEntryRef
+    groupName: string
+    columns: typeof item.columns
+  }
+  let blocks: Block[]
+  if (item.kind === 'view') {
+    blocks = item.columns.map((column) => ({ entry: { kind: 'column', id: column.id }, groupName: '', columns: [column] }))
+  } else {
+    const table = item
+    const normalColumns = new Map(table.columns.filter((c) => !c.columnGroupId).map((c) => [c.id, c]))
+    const groupNames = new Map(columnGroups.map((g) => [g.id, g.groupName]))
+    const refs = tableEntryRefs(table)
+    blocks = refs.map((ref) => {
+      if (ref.kind === 'column') {
+        const col = normalColumns.get(ref.id)
+        return { entry: ref, groupName: '', columns: col ? [col] : [] }
+      }
+      return {
+        entry: ref,
+        groupName: groupNames.get(ref.id) ?? ref.id,
+        columns: table.columns.filter((c) => c.columnGroupId === ref.id),
+      }
     })
-    // 字段名：不截断（canvas 用 white-space: nowrap 撑节点宽度），类型右对齐
-    const logical = item.kind === 'view' ? column.logicalName || column.physicalName : displayNames(column)
-    const nameX = x + 6 + FLAGS_WIDTH
-    const typeRight = x + width - 6
-    lines.push(`<text x="${n(nameX)}" y="${n(baseline)}" fill="${palette.text}" font-size="10">${escapeXml(logical)}</text>`,
-      `<text x="${n(typeRight)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">${escapeXml(column.type)}</text>`)
-  })
+  }
+
+  // 按 blocks 渲染表体：组先画 GROUP 分隔行（20px 高、左侧蓝色 GROUP 标签 + 组名 + 拖动手柄 ⋮⋮），
+  // 再画组内各列；普通列直接画。列渲染逻辑与画布完全一致。
+  const bodyStartY = y + HEADER_HEIGHT + 2
+  let cursorY = bodyStartY
+  for (const block of blocks) {
+    if (block.entry.kind === 'group' && block.columns.length > 0) {
+      // GROUP 分隔行：高度 20px、背景浅灰、左侧 2px accent 竖线、GROUP 标签 + 组名 + 拖动手柄
+      const groupHeaderTop = cursorY
+      const groupHeaderHeight = 20
+      lines.push(`<g clip-path="url(#${clipId})">`)
+      lines.push(`<rect x="${n(x + 1)}" y="${n(groupHeaderTop)}" width="${n(width - 2)}" height="${groupHeaderHeight}" fill="${palette.panel}"/>`)
+      lines.push(`<rect x="${n(x + 1)}" y="${n(groupHeaderTop)}" width="2" height="${groupHeaderHeight}" fill="${palette.accent}" opacity="0.6"/>`)
+      // GROUP 小标签（7px 大写）
+      lines.push(`<text x="${n(x + 6)}" y="${n(groupHeaderTop + 14)}" fill="${palette.accent}" font-size="7" font-weight="700" letter-spacing="0.4">GROUP</text>`)
+      // 组名
+      lines.push(`<text x="${n(x + 34)}" y="${n(groupHeaderTop + 14)}" fill="${palette.text}" font-size="10" font-weight="600">${escapeXml(block.groupName)}</text>`)
+      // 拖动手柄占位（画布有 ⋮⋮，SVG 导出为视觉一致性留空位）
+      const handleX = x + width - 20
+      lines.push(`<text x="${n(handleX)}" y="${n(groupHeaderTop + 14)}" fill="${palette.muted}" font-size="9" text-anchor="end">⋮⋮</text>`)
+      lines.push('</g>')
+      cursorY += groupHeaderHeight
+    }
+    for (const column of block.columns) {
+      const rowTop = cursorY
+      cursorY += ROW_HEIGHT
+      const baseline = rowTop + 15
+      if (rowTop > y + height - 4) break
+      // 行背景：主键淡黄、被引用淡绿、外键 3px 蓝条
+      if (column.primaryKey) {
+        lines.push(`<rect x="${n(x + 1)}" y="${n(rowTop)}" width="${n(width - 2)}" height="${ROW_HEIGHT}" fill="#f2b705" fill-opacity="0.08"/>`)
+      } else if (column.referencedByRelationIds.length > 0) {
+        lines.push(`<rect x="${n(x + 1)}" y="${n(rowTop)}" width="${n(width - 2)}" height="${ROW_HEIGHT}" fill="#10b981" fill-opacity="0.08"/>`)
+      }
+      if (column.foreignKey) {
+        lines.push(`<rect x="${n(x + 1)}" y="${n(rowTop)}" width="3" height="${ROW_HEIGHT}" fill="#3b82f6"/>`)
+      }
+      // 标志位（canvas 里 PK 优先于 RK；FK、NN、U 独立）
+      const flags: Array<{ text: string; color: string }> = []
+      if (column.primaryKey) flags.push({ text: 'PK', color: '#b45309' })
+      else if (column.referencedByRelationIds.length > 0) flags.push({ text: 'RK', color: '#059669' })
+      if (column.foreignKey) flags.push({ text: 'FK', color: '#2563eb' })
+      if (column.notNull) flags.push({ text: 'NN', color: palette.muted })
+      if (column.uniqueKey) flags.push({ text: 'U', color: palette.accent })
+      flags.forEach((flag, flagIndex) => {
+        lines.push(`<text x="${n(x + 6 + flagIndex * 17)}" y="${n(baseline)}" fill="${flag.color}" font-size="8" font-weight="700">${flag.text}</text>`)
+      })
+      const logical = item.kind === 'view' ? column.logicalName || column.physicalName : displayNames(column)
+      lines.push(`<text x="${n(x + 6 + FLAGS_WIDTH)}" y="${n(baseline)}" fill="${palette.text}" font-size="10">${escapeXml(logical)}</text>`,
+        `<text x="${n(x + width - 6)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">${escapeXml(column.type)}</text>`)
+    }
+  }
   lines.push('</g>')
   return lines.join('')
 }
@@ -463,7 +542,7 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
 <defs><marker id="relation-arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L10,5 L0,10 Z" fill="${palette.muted}"/></marker></defs>
 <rect x="${n(viewX)}" y="${n(viewY)}" width="${n(width)}" height="${n(height)}" fill="${escapeXml(background)}"/>
 <g id="relations">${relationSvg}</g>
-<g id="nodes">${itemsWithGeom.map((geom, index) => renderNode(geom.item, index, palette, background, { x: geom.x, y: geom.y, width: geom.width, height: geom.height })).join('')}</g>
+<g id="nodes">${itemsWithGeom.map((geom, index) => renderNode(geom.item, index, palette, background, model.columnGroups, { x: geom.x, y: geom.y, width: geom.width, height: geom.height })).join('')}</g>
 </svg>
 `
 }
