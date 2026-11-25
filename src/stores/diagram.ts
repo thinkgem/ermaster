@@ -19,6 +19,7 @@ import { generateHtml } from '../core/export/html'
 import { generatePng } from '../core/export/png'
 import { generateSvg } from '../core/export/svg'
 import type { SvgPalette } from '../core/export/svg'
+import { generatePngFromDom, vueFlowToSvg } from '../core/export/dom-snapshot'
 import { ddlFileName, ddlRelativePath, ddlZipFileName } from '../core/export/paths'
 import { createZip } from '../core/export/zip'
 import { projectDiagram } from '../core/model/projector'
@@ -259,13 +260,16 @@ export const useDiagramStore = defineStore('diagram', () => {
       toast.value = ''
     }, 2400)
   }
-  /** VueFlow 根容器引用，PNG 导出已改为矢量路径，不再依赖画布 DOM */
+  /** VueFlow 根容器引用，SVG/PNG 导出统一从它的 DOM 快照生成 */
   const vueFlowRoot = shallowRef<HTMLElement | null>(null)
 
   /** 设置 VueFlow DOM 引用，由 DiagramCanvas 在 mounted 时调用 */
   function setVueFlowRoot(el: HTMLElement | null): void {
     vueFlowRoot.value = el
   }
+
+  /** 让整个模型 fit 进当前视口，供导出前调用；由 DiagramCanvas 挂上实现 */
+  const fitDiagramAction = shallowRef<(() => Promise<void>) | null>(null)
 
   const zh = computed(() => isZhLocale())
   const database = computed(() => model.value?.database ?? '')
@@ -1452,15 +1456,27 @@ export const useDiagramStore = defineStore('diagram', () => {
       } else if (format === 'svg') {
         name = `${baseName}.svg`
         contentType = 'image/svg+xml;charset=utf-8'
-        content = generateSvg(diagram, { palette: exportPalette() })
+        // 有 VueFlow 画布时从 DOM 快照出（和画布视觉 100% 一致），无画布时回退到 model 渲染
+        const root = vueFlowRoot.value
+        if (root && fitDiagramAction.value) {
+          await fitDiagramAction.value()
+          await new Promise((resolve) => setTimeout(resolve, 40))
+          content = vueFlowToSvg(root).svg
+        } else {
+          content = generateSvg(diagram, { palette: exportPalette() })
+        }
       } else {
         name = `${baseName}.png`
         contentType = 'image/png'
-        const palette = exportPalette()
-        content = await generatePng(diagram, {
-          palette,
-          background: palette.background,
-        })
+        const root = vueFlowRoot.value
+        if (root && fitDiagramAction.value) {
+          await fitDiagramAction.value()
+          await new Promise((resolve) => setTimeout(resolve, 40))
+          content = await generatePngFromDom(root)
+        } else {
+          const palette = exportPalette()
+          content = await generatePng(diagram, { palette, background: palette.background })
+        }
       }
       const saved = projectFolder.value && projectPath.value
         ? await saveProjectExport(name, content)
@@ -1656,6 +1672,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     notify,
     vueFlowRoot,
     setVueFlowRoot,
+    fitDiagramAction,
     dirty,
     canUndo,
     canRedo,

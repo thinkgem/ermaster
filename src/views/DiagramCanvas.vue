@@ -483,14 +483,19 @@ function handlePlacementKeydown(event: KeyboardEvent): void {
 
 onMounted(() => {
   window.addEventListener('keydown', handlePlacementKeydown)
-  // 把 VueFlow 根容器传给 store，用于 PNG 即见即所得导出
+  // 把 VueFlow 根容器传给 store，用于 SVG/PNG 导出统一 DOM 快照
   const vueFlowEl = canvasEl.value?.querySelector('.vue-flow') as HTMLElement | null
   store.setVueFlowRoot(vueFlowEl)
+  // 把 fitEntireDiagram 挂给 store，导出前先让整个模型进入视口
+  store.fitDiagramAction = async () => {
+    await fitEntireDiagram(0)
+  }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handlePlacementKeydown)
   store.setVueFlowRoot(null)
+  store.fitDiagramAction = null
 })
 
 /** 放置 overlay 的 pointerdown：在画布上确认放置位置 */
