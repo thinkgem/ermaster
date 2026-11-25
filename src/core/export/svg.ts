@@ -17,6 +17,11 @@ export interface SvgExportOptions {
   background?: string
   /** 主题调色板；不传时使用与画布一致的浅色默认值 */
   palette?: Partial<SvgPalette>
+  /**
+   * 画布节点几何覆盖：key 为节点 id，值为 VueFlow 当前 computedPosition + dimensions。
+   * 传入后，导出完全跟画布几何一致，而不是重新从 model 计算。
+   */
+  nodeOverrides?: Record<string, { x?: number; y?: number; width?: number; height?: number }>
 }
 
 /** 与画布主题变量一一对应的调色板，用于让导出图与画布风格保持视觉一致 */
@@ -209,21 +214,31 @@ function snapItem<T extends CanvasItem>(item: T): T {
 }
 
 /** 渲染单个表、视图或备注节点，样式对齐画布卡片 */
-function renderNode(item: CanvasItem, index: number, palette: SvgPalette, background: string): string {
-  const { width, height } = dimensionsOf(item)
+function renderNode(
+  item: CanvasItem,
+  index: number,
+  palette: SvgPalette,
+  background: string,
+  override?: { x?: number; y?: number; width?: number; height?: number },
+): string {
+  const dim = dimensionsOf(item)
+  const x = Math.round(override?.x ?? item.x)
+  const y = Math.round(override?.y ?? item.y)
+  const width = Math.round(override?.width ?? dim.width)
+  const height = Math.round(override?.height ?? dim.height)
   const color = `rgb(${item.color.r},${item.color.g},${item.color.b})`
   const clipId = `node-clip-${index}`
   const lines: string[] = [`<g data-node-id="${escapeXml(item.id)}" data-kind="${item.kind}">`,
-    `<defs><clipPath id="${clipId}"><rect x="${n(item.x)}" y="${n(item.y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}"/></clipPath></defs>`]
+    `<defs><clipPath id="${clipId}"><rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}"/></clipPath></defs>`]
   if (item.kind === 'note') {
     // 备注：与画布一致，使用节点颜色做底色、按对比度选文字颜色
-    lines.push(`<rect x="${n(item.x)}" y="${n(item.y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${color}" stroke="${palette.border}"/>`)
+    lines.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${color}" stroke="${palette.border}"/>`)
     const fontSize = item.fontSize > 0 ? item.fontSize : 11
     const lineHeight = Math.round(fontSize * 1.4)
     const textLines = wrapText(item.text, Math.max(0, width - 16), fontSize)
     const maxLines = Math.max(0, Math.floor((height - 16) / lineHeight))
     const content = textLines.slice(0, maxLines)
-      .map((line, lineIndex) => `<tspan x="${n(item.x + 8)}" y="${n(item.y + 8 + fontSize + lineIndex * lineHeight)}">${escapeXml(line)}</tspan>`)
+      .map((line, lineIndex) => `<tspan x="${n(x + 8)}" y="${n(y + 8 + fontSize + lineIndex * lineHeight)}">${escapeXml(line)}</tspan>`)
       .join('')
     lines.push(`<text fill="${contrastText(item.color)}" font-size="${fontSize}" font-family="${escapeXml(item.fontName || 'inherit')}" clip-path="url(#${clipId})">${content}</text>`, '</g>')
     return lines.join('')
@@ -232,23 +247,23 @@ function renderNode(item: CanvasItem, index: number, palette: SvgPalette, backgr
   const title = displayNames(item)
   const foreground = contrastText(item.color)
   // 卡片：白底（或当前主题背景）+ 细边框 + 圆角，与画布卡片一致
-  lines.push(`<rect x="${n(item.x)}" y="${n(item.y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${background}" stroke="${palette.border}"/>`,
-    `<g clip-path="url(#${clipId})"><rect x="${n(item.x)}" y="${n(item.y)}" width="${n(width)}" height="${n(HEADER_HEIGHT)}" fill="${color}"/>`,
-    `<text x="${n(item.x + 7)}" y="${n(item.y + 19)}" fill="${foreground}" font-size="11" font-weight="700">${escapeXml(fitText(title, width - 14, 11))}</text>`,
+  lines.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${background}" stroke="${palette.border}"/>`,
+    `<g clip-path="url(#${clipId})"><rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(HEADER_HEIGHT)}" fill="${color}"/>`,
+    `<text x="${n(x + 7)}" y="${n(y + 19)}" fill="${foreground}" font-size="11" font-weight="700">${escapeXml(fitText(title, width - 14, 11))}</text>`,
     '</g>')
   const typeWidth = Math.min(110, Math.max(36, width * 0.36))
   item.columns.forEach((column, columnIndex) => {
-    const rowTop = item.y + HEADER_HEIGHT + 2 + columnIndex * ROW_HEIGHT
-    if (rowTop > item.y + height - 4) return
+    const rowTop = y + HEADER_HEIGHT + 2 + columnIndex * ROW_HEIGHT
+    if (rowTop > y + height - 4) return
     const baseline = rowTop + 15
     // 行背景：主键淡黄、被引用淡绿，外键左侧 3px 蓝条，与画布高亮规则一致
     if (column.primaryKey) {
-      lines.push(`<rect x="${n(item.x + 1)}" y="${n(rowTop)}" width="${n(width - 2)}" height="${ROW_HEIGHT}" fill="#f2b705" fill-opacity="0.08"/>`)
+      lines.push(`<rect x="${n(x + 1)}" y="${n(rowTop)}" width="${n(width - 2)}" height="${ROW_HEIGHT}" fill="#f2b705" fill-opacity="0.08"/>`)
     } else if (column.referencedByRelationIds.length > 0) {
-      lines.push(`<rect x="${n(item.x + 1)}" y="${n(rowTop)}" width="${n(width - 2)}" height="${ROW_HEIGHT}" fill="#10b981" fill-opacity="0.08"/>`)
+      lines.push(`<rect x="${n(x + 1)}" y="${n(rowTop)}" width="${n(width - 2)}" height="${ROW_HEIGHT}" fill="#10b981" fill-opacity="0.08"/>`)
     }
     if (column.foreignKey) {
-      lines.push(`<rect x="${n(item.x + 1)}" y="${n(rowTop)}" width="3" height="${ROW_HEIGHT}" fill="#3b82f6"/>`)
+      lines.push(`<rect x="${n(x + 1)}" y="${n(rowTop)}" width="3" height="${ROW_HEIGHT}" fill="#3b82f6"/>`)
     }
     // 标志位：PK / RK / FK / NN，颜色与画布一致
     const flags: Array<{ text: string; color: string }> = []
@@ -257,14 +272,14 @@ function renderNode(item: CanvasItem, index: number, palette: SvgPalette, backgr
     if (column.foreignKey) flags.push({ text: 'FK', color: '#2563eb' })
     if (column.notNull) flags.push({ text: 'NN', color: palette.muted })
     flags.forEach((flag, flagIndex) => {
-      lines.push(`<text x="${n(item.x + 6 + flagIndex * 17)}" y="${n(baseline)}" fill="${flag.color}" font-size="8" font-weight="700">${flag.text}</text>`)
+      lines.push(`<text x="${n(x + 6 + flagIndex * 17)}" y="${n(baseline)}" fill="${flag.color}" font-size="8" font-weight="700">${flag.text}</text>`)
     })
     // 字段名：逻辑名（正文色）+ 物理名（等宽、次要色），右侧类型右对齐
-    const nameX = item.x + 6 + FLAGS_WIDTH
+    const nameX = x + 6 + FLAGS_WIDTH
     const nameWidth = Math.max(0, width - FLAGS_WIDTH - typeWidth - 20)
     const logical = item.kind === 'view' ? column.logicalName || column.physicalName : displayNames(column)
     lines.push(`<text x="${n(nameX)}" y="${n(baseline)}" fill="${palette.text}" font-size="10">${escapeXml(fitText(logical, nameWidth, 10))}</text>`,
-      `<text x="${n(item.x + width - 6)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">${escapeXml(fitText(column.type, typeWidth, 9))}</text>`)
+      `<text x="${n(x + width - 6)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">${escapeXml(fitText(column.type, typeWidth, 9))}</text>`)
   })
   lines.push('</g>')
   return lines.join('')
@@ -274,7 +289,28 @@ function renderNode(item: CanvasItem, index: number, palette: SvgPalette, backgr
 export function generateSvg(model: DiagramModel, options: SvgExportOptions = {}): string {
   const palette: SvgPalette = { ...DEFAULT_PALETTE, ...options.palette }
   const background = options.background ?? palette.background
+  const nodeOverrides = options.nodeOverrides ?? {}
+  // 合并 override 后的节点几何
   const items: CanvasItem[] = [...model.tables, ...model.views, ...model.notes].map(snapItem)
+  const mergedItems = items.map((item) => {
+    const ov = nodeOverrides[item.id]
+    if (!ov) return null
+    const dim = dimensionsOf(item)
+    return {
+      item,
+      x: Math.round(ov.x ?? item.x),
+      y: Math.round(ov.y ?? item.y),
+      width: Math.round(ov.width ?? dim.width),
+      height: Math.round(ov.height ?? dim.height),
+    }
+  }).filter((v): v is NonNullable<typeof v> => Boolean(v))
+  // 如果没有任何 override（浏览器预览），退回默认
+  const itemsWithGeom = mergedItems.length === 0
+    ? items.map((item) => {
+        const dim = dimensionsOf(item)
+        return { item, x: item.x, y: item.y, width: dim.width, height: dim.height }
+      })
+    : mergedItems
   const itemMap = new Map(items.map((item) => [item.id, item]))
   const relations = model.relations.map((relation) => layoutRelation(relation, itemMap)).filter((item): item is RelationLayout => Boolean(item))
   let minX = Number.POSITIVE_INFINITY
@@ -287,10 +323,9 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
     maxX = Math.max(maxX, point.x)
     maxY = Math.max(maxY, point.y)
   }
-  for (const item of items) {
-    include(item)
-    const size = dimensionsOf(item)
-    include({ x: item.x + size.width, y: item.y + size.height })
+  for (const geom of itemsWithGeom) {
+    include({ x: geom.x, y: geom.y })
+    include({ x: geom.x + geom.width, y: geom.y + geom.height })
   }
   for (const relation of relations) relation.points.forEach(include)
   if (!Number.isFinite(minX)) {
@@ -318,7 +353,7 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
 <defs><marker id="relation-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="${palette.muted}"/></marker></defs>
 <rect x="${n(viewX)}" y="${n(viewY)}" width="${n(width)}" height="${n(height)}" fill="${escapeXml(background)}"/>
 <g id="relations">${relationSvg}</g>
-<g id="nodes">${items.map((item, index) => renderNode(item, index, palette, background)).join('')}</g>
+<g id="nodes">${itemsWithGeom.map((geom, index) => renderNode(geom.item, index, palette, background, { x: geom.x, y: geom.y, width: geom.width, height: geom.height })).join('')}</g>
 </svg>
 `
 }

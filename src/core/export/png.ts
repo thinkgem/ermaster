@@ -79,6 +79,11 @@ export async function generatePng(
   options: PngExportOptions = {},
 ): Promise<Uint8Array> {
   const scale = options.scale ?? defaultScale()
-  const svg = generateSvg(model, { padding: options.padding, background: options.background, palette: options.palette })
+  const svg = generateSvg(model, {
+    padding: options.padding,
+    background: options.background,
+    palette: options.palette,
+    nodeOverrides: options.nodeOverrides,
+  })
   return rasterize(svg, scale, options.background ?? '#ffffff')
 }

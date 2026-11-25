@@ -212,6 +212,7 @@ const {
   fitBounds,
   setViewport,
   findNode,
+  getNodes,
   viewport,
   onNodeDragStop,
   onNodeClick,
@@ -483,12 +484,25 @@ function handlePlacementKeydown(event: KeyboardEvent): void {
 
 onMounted(() => {
   window.addEventListener('keydown', handlePlacementKeydown)
-  // 把 VueFlow 根容器传给 store，用于 SVG/PNG 导出统一 DOM 快照
+  // 把 VueFlow 根容器传给 store，用于 SVG/PNG 导出统一矢量路径
   const vueFlowEl = canvasEl.value?.querySelector('.vue-flow') as HTMLElement | null
   store.setVueFlowRoot(vueFlowEl)
   // 把 fitEntireDiagram 挂给 store，导出前先让整个模型进入视口
   store.fitDiagramAction = async () => {
     await fitEntireDiagram(0)
+  }
+  // 把 VueFlow 当前节点实际几何挂给 store，导出时用它覆盖 model 计算值
+  store.canvasNodeOverridesAction = () => {
+    const result: Record<string, { x: number; y: number; width: number; height: number }> = {}
+    for (const node of getNodes.value) {
+      result[node.id] = {
+        x: node.computedPosition.x,
+        y: node.computedPosition.y,
+        width: node.dimensions.width,
+        height: node.dimensions.height,
+      }
+    }
+    return result
   }
 })
 
@@ -496,6 +510,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', handlePlacementKeydown)
   store.setVueFlowRoot(null)
   store.fitDiagramAction = null
+  store.canvasNodeOverridesAction = null
 })
 
 /** 放置 overlay 的 pointerdown：在画布上确认放置位置 */

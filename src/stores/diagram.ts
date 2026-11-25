@@ -19,7 +19,6 @@ import { generateHtml } from '../core/export/html'
 import { generatePng } from '../core/export/png'
 import { generateSvg } from '../core/export/svg'
 import type { SvgPalette } from '../core/export/svg'
-import { generatePngFromDom, vueFlowToSvg } from '../core/export/dom-snapshot'
 import { ddlFileName, ddlRelativePath, ddlZipFileName } from '../core/export/paths'
 import { createZip } from '../core/export/zip'
 import { projectDiagram } from '../core/model/projector'
@@ -270,6 +269,9 @@ export const useDiagramStore = defineStore('diagram', () => {
 
   /** 让整个模型 fit 进当前视口，供导出前调用；由 DiagramCanvas 挂上实现 */
   const fitDiagramAction = shallowRef<(() => Promise<void>) | null>(null)
+
+  /** 从 VueFlow 当前节点读出几何覆盖（computedPosition + dimensions），由 DiagramCanvas 挂上实现 */
+  const canvasNodeOverridesAction = shallowRef<(() => Record<string, { x: number; y: number; width: number; height: number }>) | null>(null)
 
   const zh = computed(() => isZhLocale())
   const database = computed(() => model.value?.database ?? '')
@@ -1456,27 +1458,29 @@ export const useDiagramStore = defineStore('diagram', () => {
       } else if (format === 'svg') {
         name = `${baseName}.svg`
         contentType = 'image/svg+xml;charset=utf-8'
-        // 有 VueFlow 画布时从 DOM 快照出（和画布视觉 100% 一致），无画布时回退到 model 渲染
-        const root = vueFlowRoot.value
-        if (root && fitDiagramAction.value) {
+        // 有 VueFlow 画布时先 fit 再读取节点实际几何，让导出 SVG 与画布完全一致
+        let nodeOverrides: Record<string, { x: number; y: number; width: number; height: number }> | undefined
+        if (fitDiagramAction.value) {
           await fitDiagramAction.value()
           await new Promise((resolve) => setTimeout(resolve, 40))
-          content = vueFlowToSvg(root).svg
-        } else {
-          content = generateSvg(diagram, { palette: exportPalette() })
         }
+        if (canvasNodeOverridesAction.value) {
+          nodeOverrides = canvasNodeOverridesAction.value()
+        }
+        content = generateSvg(diagram, { palette: exportPalette(), nodeOverrides })
       } else {
         name = `${baseName}.png`
         contentType = 'image/png'
-        const root = vueFlowRoot.value
-        if (root && fitDiagramAction.value) {
+        let nodeOverrides: Record<string, { x: number; y: number; width: number; height: number }> | undefined
+        if (fitDiagramAction.value) {
           await fitDiagramAction.value()
           await new Promise((resolve) => setTimeout(resolve, 40))
-          content = await generatePngFromDom(root)
-        } else {
-          const palette = exportPalette()
-          content = await generatePng(diagram, { palette, background: palette.background })
         }
+        if (canvasNodeOverridesAction.value) {
+          nodeOverrides = canvasNodeOverridesAction.value()
+        }
+        const palette = exportPalette()
+        content = await generatePng(diagram, { palette, background: palette.background, nodeOverrides })
       }
       const saved = projectFolder.value && projectPath.value
         ? await saveProjectExport(name, content)
@@ -1673,6 +1677,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     vueFlowRoot,
     setVueFlowRoot,
     fitDiagramAction,
+    canvasNodeOverridesAction,
     dirty,
     canUndo,
     canRedo,
