@@ -7,6 +7,7 @@
   "license": "GPL-3.0",
   "scripts": {
     "build": "vite build && node scripts/build-marker.mjs",
+    "build:static": "vite build --outDir dist-static --emptyOutDir",
     "build:watch": "vite build --watch",
     "dev": "vite",
     "typecheck": "vue-tsc --noEmit",

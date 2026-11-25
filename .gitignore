@@ -1,4 +1,5 @@
 /dist/
+/dist-static/
 /ui/
 /.dbx-dev/
 /node_modules/

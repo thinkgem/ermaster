@@ -21,6 +21,7 @@ import { generateSvg } from '../core/export/svg'
 import type { SvgPalette } from '../core/export/svg'
 import { ddlFileName, ddlRelativePath, ddlZipFileName } from '../core/export/paths'
 import { createZip } from '../core/export/zip'
+import { loadStaticFileFromQuery } from '../static-file'
 import { projectDiagram } from '../core/model/projector'
 import {
   createColumnGroupElement,
@@ -1698,6 +1699,14 @@ export const useDiagramStore = defineStore('diagram', () => {
       for (const file of files) loadText(file.name, file.text)
     })
     if (!host && typeof window !== 'undefined') {
+      // 静态部署：index.html?file=test.erm 直接打开服务器上 erm/test.erm
+      void loadStaticFileFromQuery(window.location.search, window.document.baseURI)
+        .then((loaded) => {
+          if (loaded) loadText(loaded.name, loaded.text)
+        })
+        .catch((cause) => {
+          error.value = cause instanceof Error ? cause.message : String(cause)
+        })
       // 开发辅助：?sample=core 直接加载 fixtures 下的样本，便于浏览器内调试
       // 仅在 vite dev 下生效，构建产物不包含该逻辑
       if (import.meta.env.DEV) {

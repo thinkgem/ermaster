@@ -91,7 +91,7 @@ describe('XLSX 导出', () => {
       `xl/worksheets/sheet${worksheetCount}.xml`,
     ]))
     expect(entries.filter((entry) => entry.name.startsWith('xl/worksheets/'))).toHaveLength(worksheetCount)
-    expect(sheetNames(bytes)[0]).toBe('List of sheets')
+    expect(sheetNames(bytes)[0]).toBe('Object List')
     expect(sheetNames(bytes)).toContain(model.tables[0].logicalName)
     expect(sheetNames(bytes)).not.toContain('Tables')
     expect(sheetNames(bytes)).not.toContain('Columns')
