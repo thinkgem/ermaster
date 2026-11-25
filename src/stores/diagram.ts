@@ -267,9 +267,6 @@ export const useDiagramStore = defineStore('diagram', () => {
     vueFlowRoot.value = el
   }
 
-  /** 让整个模型 fit 进当前视口，供导出前调用；由 DiagramCanvas 挂上实现 */
-  const fitDiagramAction = shallowRef<(() => Promise<void>) | null>(null)
-
   /** 从 VueFlow 当前节点读出几何覆盖（computedPosition + dimensions），由 DiagramCanvas 挂上实现 */
   const canvasNodeOverridesAction = shallowRef<(() => Record<string, { x: number; y: number; width: number; height: number }>) | null>(null)
 
@@ -1459,27 +1456,13 @@ export const useDiagramStore = defineStore('diagram', () => {
       } else if (format === 'svg') {
         name = `${baseName}.svg`
         contentType = 'image/svg+xml;charset=utf-8'
-        // 有 VueFlow 画布时先 fit 再读取节点实际几何，让导出 SVG 与画布完全一致
-        let nodeOverrides: Record<string, { x: number; y: number; width: number; height: number }> | undefined
-        if (fitDiagramAction.value) {
-          await fitDiagramAction.value()
-          await new Promise((resolve) => setTimeout(resolve, 40))
-        }
-        if (canvasNodeOverridesAction.value) {
-          nodeOverrides = canvasNodeOverridesAction.value()
-        }
+        // 读取画布节点的实际几何（flow 坐标系，不受视口缩放/平移影响），不改变画布缩放
+        const nodeOverrides = canvasNodeOverridesAction.value?.()
         content = generateSvg(diagram, { palette: exportPalette(), nodeOverrides })
       } else {
         name = `${baseName}.png`
         contentType = 'image/png'
-        let nodeOverrides: Record<string, { x: number; y: number; width: number; height: number }> | undefined
-        if (fitDiagramAction.value) {
-          await fitDiagramAction.value()
-          await new Promise((resolve) => setTimeout(resolve, 40))
-        }
-        if (canvasNodeOverridesAction.value) {
-          nodeOverrides = canvasNodeOverridesAction.value()
-        }
+        const nodeOverrides = canvasNodeOverridesAction.value?.()
         const palette = exportPalette()
         content = await generatePng(diagram, { palette, background: palette.background, nodeOverrides })
       }
@@ -1677,7 +1660,6 @@ export const useDiagramStore = defineStore('diagram', () => {
     notify,
     vueFlowRoot,
     setVueFlowRoot,
-    fitDiagramAction,
     canvasNodeOverridesAction,
     dirty,
     canUndo,
