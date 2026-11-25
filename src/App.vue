@@ -518,22 +518,32 @@ function openSelection(selection: Selection): void {
   }
 }
 
-/** 保存表草稿成功后才关闭，核心校验失败时保留用户输入 */
-function saveTable(draft: TableDraft): void {
-  const dialog = activeDialog.value
-  if (dialog?.kind === 'table' && store.saveTable(dialog.tableId, draft)) activeDialog.value = null
+/**
+ * 对话框提交：保存成功或内容没有实际变化都关闭对话框，只有真实错误时才保留输入。
+ * 未修改时 store 的 commit 会返回 false 且不产生历史，这里不能因此卡住弹窗。
+ */
+function submitDialog(save: () => boolean): void {
+  store.error = ''
+  save()
+  if (!store.error) activeDialog.value = null
 }
 
-/** 新增或编辑关系成功后才关闭，结构性校验失败时保留输入 */
+/** 保存表草稿成功或没有实际修改时关闭，核心校验失败时保留用户输入 */
+function saveTable(draft: TableDraft): void {
+  const dialog = activeDialog.value
+  if (dialog?.kind === 'table') submitDialog(() => store.saveTable(dialog.tableId, draft))
+}
+
+/** 新增或编辑关系成功或没有实际修改时关闭，结构性校验失败时保留输入 */
 function saveRelation(draft: RelationDraft): void {
   const dialog = activeDialog.value
-  if (dialog?.kind === 'relation' && store.saveRelation(draft)) activeDialog.value = null
+  if (dialog?.kind === 'relation') submitDialog(() => store.saveRelation(draft))
 }
 
 /** 独立组管理一次提交组名、字段增删改和字段顺序 */
 function saveColumnGroup(draft: ColumnGroupDraft): void {
   const dialog = activeDialog.value
-  if (dialog?.kind === 'columnGroup' && store.saveColumnGroup(draft)) activeDialog.value = null
+  if (dialog?.kind === 'columnGroup') submitDialog(() => store.saveColumnGroup(draft))
 }
 
 /** 设置一次提交；无实际变化时直接关闭，不产生空历史 */
@@ -546,13 +556,13 @@ function saveSettings(draft: ErSettingsDraft): void {
 /** 保存字段及词典修改成功后才关闭 */
 function saveColumn(draft: ColumnDraft): void {
   const dialog = activeDialog.value
-  if (dialog?.kind === 'column' && store.saveColumn(dialog.ownerId, draft)) activeDialog.value = null
+  if (dialog?.kind === 'column') submitDialog(() => store.saveColumn(dialog.ownerId, draft))
 }
 
 /** 备注详情一次提交文本、颜色和尺寸 */
 function saveNote(draft: NoteDraft): void {
   const dialog = activeDialog.value
-  if (dialog?.kind === 'note' && store.saveNote(dialog.noteId, draft)) activeDialog.value = null
+  if (dialog?.kind === 'note') submitDialog(() => store.saveNote(dialog.noteId, draft))
 }
 </script>
 
@@ -1157,8 +1167,8 @@ function saveNote(draft: NoteDraft): void {
     >
       <p class="muted">
         {{ store.zh
-          ? '输入新文件名（相对工程根），例如 new_module.erm 或 src/my.erm；新文件内容以 template.erm 为模板。宿主会自动创建父目录。'
-          : 'Enter a filename relative to the project root, e.g. new_module.erm or src/my.erm. The new file is created from template.erm. Parent folders are auto-created.' }}
+          ? '输入新文件名（相对工程根），例如 new_module.erm 或 db/my.erm；新文件内容以 template.erm 为模板。宿主会自动创建父目录。'
+          : 'Enter a filename relative to the project root, e.g. new_module.erm or db/my.erm. The new file is created from template.erm. Parent folders are auto-created.' }}
       </p>
       <p v-if="store.pendingCreateOverwrite" class="banner">
         {{ store.zh
