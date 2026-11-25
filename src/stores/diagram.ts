@@ -18,6 +18,7 @@ import { generateExcel } from '../core/export/excel'
 import { generateHtml } from '../core/export/html'
 import { generatePng } from '../core/export/png'
 import { generateSvg } from '../core/export/svg'
+import type { SvgPalette } from '../core/export/svg'
 import { ddlFileName, ddlRelativePath, ddlZipFileName } from '../core/export/paths'
 import { createZip } from '../core/export/zip'
 import { projectDiagram } from '../core/model/projector'
@@ -1401,6 +1402,23 @@ export const useDiagramStore = defineStore('diagram', () => {
   }
 
   /**
+   * 读取当前主题的 CSS 变量，作为 SVG/PNG 导出的配色，
+   * 使导出图片与画布（浅色/深色主题）保持一致的视觉风格。
+   */
+  function exportPalette(): Partial<SvgPalette> {
+    if (typeof window === 'undefined') return {}
+    const styles = getComputedStyle(window.document.documentElement)
+    const read = (name: string, fallback: string): string => styles.getPropertyValue(name).trim() || fallback
+    return {
+      background: read('--bg', '#ffffff'),
+      border: read('--border', '#e3e6eb'),
+      text: read('--text', '#1f2329'),
+      muted: read('--muted', '#7a828e'),
+      accent: read('--accent', '#2f6fed'),
+    }
+  }
+
+  /**
    * 导出指定格式；所有格式都另存为新文件，不改变 .erm 的保存基线。
    * HTML/SVG 使用 UTF-8 文本，XLSX/PNG 使用同一宿主二进制分块通道。
    */
@@ -1434,11 +1452,16 @@ export const useDiagramStore = defineStore('diagram', () => {
       } else if (format === 'svg') {
         name = `${baseName}.svg`
         contentType = 'image/svg+xml;charset=utf-8'
-        content = generateSvg(diagram)
+        content = generateSvg(diagram, { palette: exportPalette() })
       } else {
         name = `${baseName}.png`
         contentType = 'image/png'
-        content = await generatePng(diagram, { vueFlowRootEl: vueFlowRoot.value ?? undefined })
+        const palette = exportPalette()
+        content = await generatePng(diagram, {
+          vueFlowRootEl: vueFlowRoot.value ?? undefined,
+          palette,
+          background: palette.background,
+        })
       }
       const saved = projectFolder.value && projectPath.value
         ? await saveProjectExport(name, content)

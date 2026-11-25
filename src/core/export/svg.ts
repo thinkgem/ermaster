@@ -15,7 +15,38 @@ type CanvasItem = TableModel | ViewModel | NoteModel
 export interface SvgExportOptions {
   padding?: number
   background?: string
+  /** 主题调色板；不传时使用与画布一致的浅色默认值 */
+  palette?: Partial<SvgPalette>
 }
+
+/** 与画布主题变量一一对应的调色板，用于让导出图与画布风格保持视觉一致 */
+export interface SvgPalette {
+  /** 画布/卡片背景 */
+  background: string
+  /** 卡片边框 */
+  border: string
+  /** 正文文字 */
+  text: string
+  /** 次要文字（类型、物理名） */
+  muted: string
+  /** 强调色（主键标识等） */
+  accent: string
+}
+
+/** 浅色主题默认值，与 style.css 中的 :root 变量保持一致 */
+const DEFAULT_PALETTE: SvgPalette = {
+  background: '#ffffff',
+  border: '#e3e6eb',
+  text: '#1f2329',
+  muted: '#7a828e',
+  accent: '#2f6fed',
+}
+
+/** 画布节点卡片尺寸常量，与 DiagramNode.vue 的 CSS 对齐 */
+const CARD_RADIUS = 7
+const HEADER_HEIGHT = 29
+const ROW_HEIGHT = 22
+const FLAGS_WIDTH = 48
 
 interface Point {
   x: number
@@ -148,49 +179,78 @@ function contrastText(color: { r: number; g: number; b: number }): string {
   return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b > 165 ? '#1f2329' : '#ffffff'
 }
 
-/** 渲染单个表、视图或备注节点 */
-function renderNode(item: CanvasItem, index: number): string {
+/** 名称显示规则与画布一致：逻辑名 / 物理名 */
+function displayNames(value: { logicalName: string; physicalName: string }): string {
+  if (value.logicalName && value.physicalName) return `${value.logicalName} / ${value.physicalName}`
+  return value.logicalName || value.physicalName || '(未命名)'
+}
+
+/** 渲染单个表、视图或备注节点，样式对齐画布卡片 */
+function renderNode(item: CanvasItem, index: number, palette: SvgPalette, background: string): string {
   const { width, height } = dimensionsOf(item)
   const color = `rgb(${item.color.r},${item.color.g},${item.color.b})`
   const clipId = `node-clip-${index}`
   const lines: string[] = [`<g data-node-id="${escapeXml(item.id)}" data-kind="${item.kind}">`,
-    `<defs><clipPath id="${clipId}"><rect x="${n(item.x)}" y="${n(item.y)}" width="${n(width)}" height="${n(height)}" rx="3"/></clipPath></defs>`]
+    `<defs><clipPath id="${clipId}"><rect x="${n(item.x)}" y="${n(item.y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}"/></clipPath></defs>`]
   if (item.kind === 'note') {
-    lines.push(`<rect x="${n(item.x)}" y="${n(item.y)}" width="${n(width)}" height="${n(height)}" rx="3" fill="${color}" stroke="#a99b52"/>`)
-    const textLines = wrapText(item.text, Math.max(0, width - 16), 11)
-    const maxLines = Math.max(0, Math.floor((height - 12) / 15))
-    const content = textLines.slice(0, maxLines).map((line, lineIndex) => `<tspan x="${n(item.x + 8)}" y="${n(item.y + 18 + lineIndex * 15)}">${escapeXml(line)}</tspan>`).join('')
-    lines.push(`<text fill="#403b24" font-size="11" clip-path="url(#${clipId})">${content}</text>`, '</g>')
+    // 备注：与画布一致，使用节点颜色做底色、按对比度选文字颜色
+    lines.push(`<rect x="${n(item.x)}" y="${n(item.y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${color}" stroke="${palette.border}"/>`)
+    const fontSize = item.fontSize > 0 ? item.fontSize : 11
+    const lineHeight = Math.round(fontSize * 1.4)
+    const textLines = wrapText(item.text, Math.max(0, width - 16), fontSize)
+    const maxLines = Math.max(0, Math.floor((height - 16) / lineHeight))
+    const content = textLines.slice(0, maxLines)
+      .map((line, lineIndex) => `<tspan x="${n(item.x + 8)}" y="${n(item.y + 8 + fontSize + lineIndex * lineHeight)}">${escapeXml(line)}</tspan>`)
+      .join('')
+    lines.push(`<text fill="${contrastText(item.color)}" font-size="${fontSize}" font-family="${escapeXml(item.fontName || 'inherit')}" clip-path="url(#${clipId})">${content}</text>`, '</g>')
     return lines.join('')
   }
 
-  const title = item.logicalName || item.physicalName || '(unnamed)'
-  const subtitle = item.logicalName && item.physicalName ? item.physicalName : ''
-  const headerHeight = Math.min(height, subtitle ? 42 : 28)
+  const title = displayNames(item)
   const foreground = contrastText(item.color)
-  lines.push(`<rect x="${n(item.x)}" y="${n(item.y)}" width="${n(width)}" height="${n(height)}" rx="3" fill="#ffffff" stroke="#8a939e"/>`,
-    `<g clip-path="url(#${clipId})"><rect x="${n(item.x)}" y="${n(item.y)}" width="${n(width)}" height="${n(headerHeight)}" fill="${color}"/>`,
-    `<text x="${n(item.x + 6)}" y="${n(item.y + 18)}" fill="${foreground}" font-size="8" font-weight="700" opacity="0.75">${item.kind === 'view' ? 'VIEW' : 'TABLE'}</text>`,
-    `<text x="${n(item.x + 46)}" y="${n(item.y + 18)}" fill="${foreground}" font-size="11" font-weight="700">${escapeXml(fitText(title, width - 52, 11))}</text>`)
-  if (subtitle && headerHeight >= 38) {
-    lines.push(`<text x="${n(item.x + 6)}" y="${n(item.y + 34)}" fill="${foreground}" font-size="9" opacity="0.8">${escapeXml(fitText(subtitle, width - 12, 9))}</text>`)
-  }
+  // 卡片：白底（或当前主题背景）+ 细边框 + 圆角，与画布卡片一致
+  lines.push(`<rect x="${n(item.x)}" y="${n(item.y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${background}" stroke="${palette.border}"/>`,
+    `<g clip-path="url(#${clipId})"><rect x="${n(item.x)}" y="${n(item.y)}" width="${n(width)}" height="${n(HEADER_HEIGHT)}" fill="${color}"/>`,
+    `<text x="${n(item.x + 7)}" y="${n(item.y + 19)}" fill="${foreground}" font-size="11" font-weight="700">${escapeXml(fitText(title, width - 14, 11))}</text>`,
+    '</g>')
   const typeWidth = Math.min(110, Math.max(36, width * 0.36))
   item.columns.forEach((column, columnIndex) => {
-    const y = item.y + headerHeight + 13 + columnIndex * 17
-    if (y > item.y + height - 3) return
-    const flags = [column.primaryKey ? 'PK' : '', column.foreignKey ? 'FK' : ''].filter(Boolean).join(',')
-    const name = column.physicalName || column.logicalName
-    lines.push(`<text x="${n(item.x + 6)}" y="${n(y)}" fill="#376fbd" font-size="8" font-weight="700">${flags}</text>`,
-      `<text x="${n(item.x + 32)}" y="${n(y)}" fill="#1f2937" font-size="10">${escapeXml(fitText(name, width - typeWidth - 44, 10))}</text>`,
-      `<text x="${n(item.x + width - 6)}" y="${n(y)}" fill="#667085" font-size="9" text-anchor="end">${escapeXml(fitText(column.type, typeWidth, 9))}</text>`)
+    const rowTop = item.y + HEADER_HEIGHT + 2 + columnIndex * ROW_HEIGHT
+    if (rowTop > item.y + height - 4) return
+    const baseline = rowTop + 15
+    // 行背景：主键淡黄、被引用淡绿，外键左侧 3px 蓝条，与画布高亮规则一致
+    if (column.primaryKey) {
+      lines.push(`<rect x="${n(item.x + 1)}" y="${n(rowTop)}" width="${n(width - 2)}" height="${ROW_HEIGHT}" fill="#f2b705" fill-opacity="0.08"/>`)
+    } else if (column.referencedByRelationIds.length > 0) {
+      lines.push(`<rect x="${n(item.x + 1)}" y="${n(rowTop)}" width="${n(width - 2)}" height="${ROW_HEIGHT}" fill="#10b981" fill-opacity="0.08"/>`)
+    }
+    if (column.foreignKey) {
+      lines.push(`<rect x="${n(item.x + 1)}" y="${n(rowTop)}" width="3" height="${ROW_HEIGHT}" fill="#3b82f6"/>`)
+    }
+    // 标志位：PK / RK / FK / NN，颜色与画布一致
+    const flags: Array<{ text: string; color: string }> = []
+    if (column.primaryKey) flags.push({ text: 'PK', color: '#b45309' })
+    else if (column.referencedByRelationIds.length > 0) flags.push({ text: 'RK', color: '#059669' })
+    if (column.foreignKey) flags.push({ text: 'FK', color: '#2563eb' })
+    if (column.notNull) flags.push({ text: 'NN', color: palette.muted })
+    flags.forEach((flag, flagIndex) => {
+      lines.push(`<text x="${n(item.x + 6 + flagIndex * 17)}" y="${n(baseline)}" fill="${flag.color}" font-size="8" font-weight="700">${flag.text}</text>`)
+    })
+    // 字段名：逻辑名（正文色）+ 物理名（等宽、次要色），右侧类型右对齐
+    const nameX = item.x + 6 + FLAGS_WIDTH
+    const nameWidth = Math.max(0, width - FLAGS_WIDTH - typeWidth - 20)
+    const logical = item.kind === 'view' ? column.logicalName || column.physicalName : displayNames(column)
+    lines.push(`<text x="${n(nameX)}" y="${n(baseline)}" fill="${palette.text}" font-size="10">${escapeXml(fitText(logical, nameWidth, 10))}</text>`,
+      `<text x="${n(item.x + width - 6)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">${escapeXml(fitText(column.type, typeWidth, 9))}</text>`)
   })
-  lines.push('</g></g>')
+  lines.push('</g>')
   return lines.join('')
 }
 
 /** 生成完整 SVG 图像；所有图形均为原生 SVG 元素，不使用 foreignObject */
 export function generateSvg(model: DiagramModel, options: SvgExportOptions = {}): string {
+  const palette: SvgPalette = { ...DEFAULT_PALETTE, ...options.palette }
+  const background = options.background ?? palette.background
   const items: CanvasItem[] = [...model.tables, ...model.views, ...model.notes]
   const itemMap = new Map(items.map((item) => [item.id, item]))
   const relations = model.relations.map((relation) => layoutRelation(relation, itemMap)).filter((item): item is RelationLayout => Boolean(item))
@@ -225,15 +285,15 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
     const path = points.map((point, index) => `${index ? 'L' : 'M'}${n(point.x)},${n(point.y)}`).join(' ')
     const start = points[0]
     const end = points[points.length - 1]
-    return `<g data-relation-id="${escapeXml(relation.id)}"><path d="${path}" fill="none" stroke="#6f7782" stroke-width="1.2" marker-end="url(#relation-arrow)"/>${relation.name ? `<text x="${n(label.x)}" y="${n(label.y - 6)}" fill="#344054" font-size="10" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">${escapeXml(relation.name)}</text>` : ''}${relation.parentCardinality ? `<text x="${n(start.x)}" y="${n(start.y - 7)}" fill="#475467" font-size="10" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">${escapeXml(relation.parentCardinality)}</text>` : ''}${relation.childCardinality ? `<text x="${n(end.x)}" y="${n(end.y - 7)}" fill="#475467" font-size="10" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">${escapeXml(relation.childCardinality)}</text>` : ''}</g>`
+    return `<g data-relation-id="${escapeXml(relation.id)}"><path d="${path}" fill="none" stroke="${palette.muted}" stroke-width="1.2" marker-end="url(#relation-arrow)"/>${relation.name ? `<text x="${n(label.x)}" y="${n(label.y - 6)}" fill="${palette.text}" font-size="10" text-anchor="middle" stroke="${background}" stroke-width="3" paint-order="stroke">${escapeXml(relation.name)}</text>` : ''}${relation.parentCardinality ? `<text x="${n(start.x)}" y="${n(start.y - 7)}" fill="${palette.muted}" font-size="10" text-anchor="middle" stroke="${background}" stroke-width="3" paint-order="stroke">${escapeXml(relation.parentCardinality)}</text>` : ''}${relation.childCardinality ? `<text x="${n(end.x)}" y="${n(end.y - 7)}" fill="${palette.muted}" font-size="10" text-anchor="middle" stroke="${background}" stroke-width="3" paint-order="stroke">${escapeXml(relation.childCardinality)}</text>` : ''}</g>`
   }).join('')
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" viewBox="${n(viewX)} ${n(viewY)} ${n(width)} ${n(height)}" role="img" aria-label="ER diagram" font-family="Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif">
 <title>${escapeXml(model.database)} ER diagram</title>
-<defs><marker id="relation-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="#6f7782"/></marker></defs>
-<rect x="${n(viewX)}" y="${n(viewY)}" width="${n(width)}" height="${n(height)}" fill="${escapeXml(options.background ?? '#ffffff')}"/>
+<defs><marker id="relation-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="${palette.muted}"/></marker></defs>
+<rect x="${n(viewX)}" y="${n(viewY)}" width="${n(width)}" height="${n(height)}" fill="${escapeXml(background)}"/>
 <g id="relations">${relationSvg}</g>
-<g id="nodes">${items.map(renderNode).join('')}</g>
+<g id="nodes">${items.map((item, index) => renderNode(item, index, palette, background)).join('')}</g>
 </svg>
 `
 }

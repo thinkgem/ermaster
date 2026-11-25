@@ -34,7 +34,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 }
 
 /** 将 SVG 字节栅格化为 PNG；Canvas 失败时保留明确错误而不生成空文件 */
-async function rasterize(svg: string, scale: number): Promise<Uint8Array> {
+async function rasterize(svg: string, scale: number, background = '#ffffff'): Promise<Uint8Array> {
   const { width, height } = svgSize(svg)
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }))
   try {
@@ -44,7 +44,7 @@ async function rasterize(svg: string, scale: number): Promise<Uint8Array> {
     canvas.height = Math.max(1, Math.ceil(height * scale))
     const context = canvas.getContext('2d')
     if (!context) throw new Error('当前浏览器无法创建 Canvas 2D 上下文')
-    context.fillStyle = '#ffffff'
+    context.fillStyle = background
     context.fillRect(0, 0, canvas.width, canvas.height)
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
     const blob = await new Promise<Blob>((resolve, reject) => {
@@ -74,6 +74,6 @@ export async function generatePng(
     }
   }
   // 无 DOM 或 DOM 栅格化失败 → 回退到 model 渲染
-  const svg = generateSvg(model, { padding: options.padding, background: options.background })
-  return rasterize(svg, options.scale ?? 2)
+  const svg = generateSvg(model, { padding: options.padding, background: options.background, palette: options.palette })
+  return rasterize(svg, options.scale ?? 2, options.background ?? '#ffffff')
 }

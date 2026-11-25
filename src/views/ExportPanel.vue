@@ -20,7 +20,6 @@ const emit = defineEmits<{
 
 const store = useDiagramStore()
 const selectedDatabases = ref<string[]>([])
-const databaseKeyword = ref('')
 /** 勾选的导出格式；按 formats 注册顺序依次导出 */
 const selectedFormats = ref<ExportFormat[]>(['ddl'])
 const exporting = ref(false)
@@ -29,13 +28,10 @@ const formats: { id: ExportFormat; extension: string; zh: string; en: string }[]
   { id: 'ddl', extension: '.sql', zh: 'DDL SQL', en: 'DDL SQL' },
   { id: 'html', extension: '.html', zh: 'HTML 模型报告', en: 'HTML model report' },
   { id: 'xlsx', extension: '.xlsx', zh: 'Excel 工作簿', en: 'Excel workbook' },
+  { id: 'png', extension: '.png', zh: 'PNG 位图', en: 'PNG image' },
   { id: 'svg', extension: '.svg', zh: 'SVG 矢量图', en: 'SVG vector image' },
-  { id: 'png', extension: '.png', zh: 'PNG 位图（2 倍清晰度）', en: 'PNG image (2× scale)' },
 ]
-const filteredDatabases = computed(() => {
-  const keyword = databaseKeyword.value.trim().toLocaleLowerCase()
-  return dialectProfiles.filter((profile) => profile.id.toLocaleLowerCase().includes(keyword))
-})
+const filteredDatabases = computed(() => dialectProfiles)
 /** 是否勾选了 DDL，决定是否显示数据库选择区 */
 const needsDdl = computed(() => selectedFormats.value.includes('ddl'))
 
@@ -195,22 +191,16 @@ async function runExport(): Promise<void> {
         </div>
 
         <div v-if="needsDdl" class="export-field">
-          <span>{{ store.zh ? '目标数据库（可多选，按勾选顺序导出）' : 'Target databases (exported in selection order)' }}</span>
-          <input
-            v-model="databaseKeyword"
-            class="input"
-            type="search"
-            :disabled="exporting"
-            :placeholder="store.zh ? '输入以过滤数据库' : 'Type to filter databases'"
-          />
-          <div class="export-panel__database-actions">
-            <button class="button" type="button" :disabled="exporting" @click="selectAllDatabases">
-              {{ store.zh ? '全选' : 'Select all' }}
-            </button>
-            <button class="button" type="button" :disabled="exporting" @click="clearDatabases">
-              {{ store.zh ? '清空' : 'Clear' }}
-            </button>
-            <span class="muted">{{ store.zh ? `已选 ${selectedDatabases.length} 项` : `${selectedDatabases.length} selected` }}</span>
+          <div class="export-panel__database-head">
+            <span>{{ store.zh ? '目标数据库（可多选，按勾选顺序导出）' : 'Target databases (exported in selection order)' }}</span>
+            <span class="export-panel__database-actions">
+              <button class="button button--mini" type="button" :disabled="exporting" @click="selectAllDatabases">
+                {{ store.zh ? '全选' : 'All' }}
+              </button>
+              <button class="button button--mini" type="button" :disabled="exporting" @click="clearDatabases">
+                {{ store.zh ? '清空' : 'Clear' }}
+              </button>
+            </span>
           </div>
           <div class="export-panel__databases" role="group" :aria-label="store.zh ? '目标数据库' : 'Target databases'">
             <label v-for="profile in filteredDatabases" :key="profile.id" class="export-panel__database">
@@ -335,10 +325,24 @@ async function runExport(): Promise<void> {
   gap: 6px;
 }
 
+.export-panel__database-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .export-panel__database-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+/* 小型操作按钮：与目标数据库标题同一行，占用更少空间 */
+.button--mini {
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .export-panel__formats {
