@@ -1220,10 +1220,10 @@ function saveNote(draft: NoteDraft): void {
         :alt="store.projectFilePreview.name"
       />
       <p v-else-if="store.projectFilePreview.kind === 'image'" class="muted">
-        {{ store.zh ? '点击下方「查看图片」加载预览。' : 'Click “View image” below to load the preview.' }}
+        {{ store.zh ? '正在加载图片…' : 'Loading image…' }}
       </p>
       <p v-else-if="store.projectFilePreview.kind === 'too-large'" class="banner">
-        {{ store.zh ? '文件超过 512KB，已跳过内容预览。' : 'File is larger than 512 KB; content preview skipped.' }}
+        {{ store.zh ? '文件超过 10MB，已跳过内容预览。' : 'File is larger than 10 MB; content preview skipped.' }}
       </p>
       <p v-else class="banner">
         {{ store.zh ? '二进制文件，暂不支持内容预览。' : 'Binary file; content preview is not supported.' }}
@@ -1236,12 +1236,6 @@ function saveNote(draft: NoteDraft): void {
         <button v-if="previewCanOpenExternal" class="button" type="button" @click="void store.openPreviewExternally()">
           {{ store.zh ? '用系统应用打开' : 'Open with system app' }}
         </button>
-        <button
-          v-if="store.projectFilePreview.kind === 'image' && !store.projectFilePreview.dataUrl"
-          class="button"
-          type="button"
-          @click="void store.loadPreviewImage()"
-        >{{ store.zh ? '查看图片' : 'View image' }}</button>
         <button class="button" type="button" @click="void store.revealPreviewInFolder()">{{ fileManagerLabel }}</button>
         <button class="button" type="button" @click="store.closeProjectFilePreview()">{{ store.zh ? '关闭' : 'Close' }}</button>
       </template>

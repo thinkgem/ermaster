@@ -192,7 +192,7 @@ const TEXT_PREVIEW_EXTENSIONS = new Set([
 ])
 
 /** 单个文本预览的大小上限，超过则只展示路径与大小，避免卡顿 */
-const MAX_TEXT_PREVIEW_BYTES = 512 * 1024
+const MAX_TEXT_PREVIEW_BYTES = 10 * 1024 * 1024
 
 /** 可在预览对话框内查看的图片扩展名与 MIME */
 const IMAGE_PREVIEW_MIME: Record<string, string> = {
@@ -1175,7 +1175,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     const extension = extensionOf(relativePath)
     const size = typeof entry?.size === 'number' ? entry.size : null
     if (IMAGE_PREVIEW_MIME[extension]) {
+      // 图片直接加载展示，不再需要额外点击
       projectFilePreview.value = { relativePath, name, size, kind: 'image', content: '', dataUrl: '' }
+      await loadPreviewImage()
       return
     }
     if (size !== null && size > MAX_TEXT_PREVIEW_BYTES) {
@@ -1682,7 +1684,6 @@ export const useDiagramStore = defineStore('diagram', () => {
     openProjectEntry,
     projectFilePreview,
     closeProjectFilePreview,
-    loadPreviewImage,
     openPreviewInApp,
     openPreviewExternally,
     revealPreviewInFolder,
