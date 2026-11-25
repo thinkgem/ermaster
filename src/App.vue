@@ -326,6 +326,7 @@ const editingNote = computed(() => {
 onMounted(() => {
   window.addEventListener('keydown', handleHistoryShortcut)
   void restoreTheme()
+  void store.restoreLocale()
   void store.initialize()
   // 立即同步一次宿主工程模式能力（window.dbxPlugin 可能在 Vue mount 后才注入完整）
   store.forceRefreshProjectMode()
@@ -753,6 +754,16 @@ function saveNote(draft: NoteDraft): void {
         <span>{{ store.zh ? '自动保存' : 'Auto-save' }}</span>
       </label>
       <span class="toolbar__sep"></span>
+      <!-- 语言切换：显示当前语言，点击切到另一种 -->
+      <button
+        class="toolbar__icon toolbar__icon--lang"
+        type="button"
+        :title="store.zh ? 'Switch to English' : '切换到中文'"
+        :aria-label="store.zh ? 'Switch to English' : '切换到中文'"
+        @click="store.toggleLocale()"
+      >
+        <span>{{ store.zh ? '中' : 'EN' }}</span>
+      </button>
       <button
         class="toolbar__icon"
         type="button"
@@ -900,8 +911,12 @@ function saveNote(draft: NoteDraft): void {
         <h1>{{ store.zh ? '查看和编辑 ERMaster 模型' : 'View and edit ERMaster models' }}</h1>
         <p>
           {{ store.zh
-            ? '点击“打开 .erm”，或把 .erm 文件拖入此窗口。解析在浏览器内完成，不会上传任何数据。'
-            : 'Open or drop an .erm file. Everything is parsed locally in this sandbox.' }}
+            ? '点击“打开 .erm”，或把 .erm 文件拖入此窗口。'
+            : 'Open or drop an .erm file.' }}
+          <br />
+          {{ store.zh
+            ? '所有文件解析和处理，均在本地内完成，不会上传任何数据。'
+            : 'All file parsing and processing are completed locally, and no data will be uploaded.' }}
         </p>
         <div class="empty__actions">
           <button class="button button--primary" type="button" @click="openFile">
@@ -909,7 +924,7 @@ function saveNote(draft: NoteDraft): void {
           </button>
         </div>
         <p class="muted empty__hint">
-          {{ store.zh ? '支持原图画布、弹窗编辑、撤销重做、另存为，以及 DDL、HTML、Excel、SVG、PNG 导出。' : 'Canvas, dialog editing, undo/redo, save-as, and DDL/HTML/Excel/SVG/PNG export are available.' }}
+          {{ store.zh ? '支持画布、弹窗编辑、撤销重做、另存为，以及 DDL、HTML、Excel、SVG、PNG 导出。' : 'Canvas, dialog editing, undo/redo, save-as, and DDL/HTML/Excel/SVG/PNG export are available.' }}
         </p>
       </div>
     </main>
@@ -1423,6 +1438,13 @@ function saveNote(draft: NoteDraft): void {
   color: var(--text);
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+/* 语言切换按钮：图标位显示 中 / EN 文字 */
+.toolbar__icon--lang span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 /* 打开工程 + 历史箭头组合 */

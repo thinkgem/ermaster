@@ -270,7 +270,52 @@ export const useDiagramStore = defineStore('diagram', () => {
   /** 从 VueFlow 当前节点读出几何覆盖（computedPosition + dimensions），由 DiagramCanvas 挂上实现 */
   const canvasNodeOverridesAction = shallowRef<(() => Record<string, { x: number; y: number; width: number; height: number }>) | null>(null)
 
-  const zh = computed(() => isZhLocale())
+  /** 界面语言：null 表示跟随宿主 locale，手动切换后持久化 */
+  const LOCALE_STORAGE_KEY = 'erm.ui.locale'
+  const localeOverride = ref<'zh' | 'en' | null>(null)
+  const zh = computed(() => localeOverride.value ? localeOverride.value === 'zh' : isZhLocale())
+
+  /** 读取浏览器兜底的界面语言（宿主 storage 不可用时） */
+  function readLocalLocale(): 'zh' | 'en' | null {
+    try {
+      const saved = localStorage.getItem(LOCALE_STORAGE_KEY)
+      if (saved === 'zh' || saved === 'en') return saved
+    } catch { /* localStorage 不可用时忽略 */ }
+    return null
+  }
+
+  /** 恢复上次手动选择的界面语言；没有记录时继续跟随宿主 */
+  async function restoreLocale(): Promise<void> {
+    const host = getHost()
+    if (host?.storage && host.capabilities.storage !== false) {
+      try {
+        const saved = await host.storage.get<'zh' | 'en'>(LOCALE_STORAGE_KEY)
+        if (saved === 'zh' || saved === 'en') {
+          localeOverride.value = saved
+          return
+        }
+      } catch {
+        // 宿主存储不可用时继续尝试 localStorage
+      }
+    }
+    localeOverride.value = readLocalLocale()
+  }
+
+  /** 手动切换界面语言并尽量跨会话记住选择（宿主 + localStorage 双写） */
+  function setLocale(next: 'zh' | 'en'): void {
+    localeOverride.value = next
+    try { localStorage.setItem(LOCALE_STORAGE_KEY, next) } catch { /* 忽略 */ }
+    const host = getHost()
+    if (host?.storage && host.capabilities.storage !== false) {
+      void Promise.resolve(host.storage.set(LOCALE_STORAGE_KEY, next)).catch(() => {})
+    }
+  }
+
+  /** 在中英文之间切换 */
+  function toggleLocale(): void {
+    setLocale(zh.value ? 'en' : 'zh')
+  }
+
   const database = computed(() => model.value?.database ?? '')
   /** 当前与已保存文本分开记录，撤销回保存点时 dirty 会自动归零 */
   const currentText = shallowRef('')
@@ -1665,6 +1710,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     canUndo,
     canRedo,
     zh,
+    restoreLocale,
+    setLocale,
+    toggleLocale,
     database,
     filteredTables,
     filteredViews,
