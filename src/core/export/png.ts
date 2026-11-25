@@ -56,6 +56,12 @@ async function rasterize(svg: string, scale: number, background = '#ffffff'): Pr
   }
 }
 
+/** 默认按屏幕像素密度栅格化：布局尺寸仍是 100%，只是像素更密，避免图像发虚 */
+function defaultScale(): number {
+  if (typeof window === 'undefined') return 1
+  return Math.max(1, Math.min(3, Math.round(window.devicePixelRatio || 1)))
+}
+
 /**
  * 生成 PNG 字节流。
  * @param model 领域模型（无 DOM 回退使用）
@@ -65,15 +71,16 @@ export async function generatePng(
   model: DiagramModel,
   options: PngExportOptions & { vueFlowRootEl?: HTMLElement } = {},
 ): Promise<Uint8Array> {
+  const scale = options.scale ?? defaultScale()
   // 有 DOM 元素 → 从画布快照导出（即见即所得）
   if (options.vueFlowRootEl) {
     try {
-      return await generatePngFromDom(options.vueFlowRootEl, options.scale ?? 1)
+      return await generatePngFromDom(options.vueFlowRootEl, scale)
     } catch {
       // DOM 栅格化失败 → 回退到 model→SVG→PNG（保证可用）
     }
   }
   // 无 DOM 或 DOM 栅格化失败 → 回退到 model 渲染
   const svg = generateSvg(model, { padding: options.padding, background: options.background, palette: options.palette })
-  return rasterize(svg, options.scale ?? 1, options.background ?? '#ffffff')
+  return rasterize(svg, scale, options.background ?? '#ffffff')
 }

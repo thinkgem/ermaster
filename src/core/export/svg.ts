@@ -63,13 +63,20 @@ interface RelationLayout {
 
 /**
  * 计算导出节点尺寸：表格宽高按内容自适应，不沿用画布上手动拖拽的尺寸，
- * 保证所有字段都能完整显示且不出现多余空白。
+ * 保证所有字段名、类型都能完整显示且不出现多余空白。
  */
 function dimensionsOf(item: CanvasItem): { width: number; height: number } {
-  const width = item.width > 0 ? item.width : item.kind === 'note' ? 180 : 240
   if (item.kind === 'note') {
-    return { width, height: item.height > 0 ? item.height : 80 }
+    return { width: item.width > 0 ? item.width : 180, height: item.height > 0 ? item.height : 80 }
   }
+  // 宽度至少容纳：标志位 + 字段名 + 类型 + 内边距，避免长字段名被省略
+  const titleWidth = 14 + textWidth(displayNames(item), 11)
+  const columnWidth = item.columns.reduce((max, column) => {
+    const name = item.kind === 'view' ? column.logicalName || column.physicalName : displayNames(column)
+    const needed = 6 + FLAGS_WIDTH + textWidth(name, 10) + 12 + textWidth(column.type, 9) + 6
+    return Math.max(max, needed)
+  }, 0)
+  const width = Math.min(520, Math.max(item.width > 0 ? item.width : 240, titleWidth, columnWidth))
   return { width, height: HEADER_HEIGHT + 2 + item.columns.length * ROW_HEIGHT + 4 }
 }
 

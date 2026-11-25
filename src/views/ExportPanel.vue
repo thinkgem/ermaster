@@ -117,7 +117,7 @@ const hint = computed(() => {
     html: '生成包含表、列、索引、关系、视图、序列和词典的单文件报告，样式内嵌，可离线打开。',
     xlsx: '生成目录和每表一个工作表的真实 Excel 文件；关系、视图、序列、词典和列分组按需附加。',
     svg: '按模型原始坐标、尺寸、颜色和关系折点生成矢量图，不依赖当前缩放或选中状态。',
-    png: '在本地按 100% 原始比例将模型渲染为 PNG；节点尺寸按内容自适应，字体由当前操作系统提供，不会上传模型数据。',
+    png: '按画布 1:1 布局输出 PNG，并按屏幕像素密度栅格化保证清晰；节点宽高按内容自适应，字段名不会截断。',
   }
   const en: Record<ExportFormat, string> = {
     ddl: store.isProjectMode
@@ -126,7 +126,7 @@ const hint = computed(() => {
     html: 'Creates a self-contained offline report with tables, columns, indexes, relations, views, sequences, words and groups.',
     xlsx: 'Creates a real Excel workbook with a directory, one sheet per table, and auxiliary sheets when data exists.',
     svg: 'Uses original model coordinates, dimensions, colors and relation bendpoints, independent of zoom and selection.',
-    png: 'Rasterizes the model to PNG at 100% scale. Node sizes fit their content; system fonts are used and model data is never uploaded.',
+    png: 'Exports PNG at 1:1 canvas layout and rasterizes at the screen pixel density for crisp text. Node sizes fit their content so names are never truncated.',
   }
   return selectedFormats.value.map((id) => (store.zh ? zh : en)[id]).join('\n')
 })
