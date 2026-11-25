@@ -118,14 +118,14 @@ function extractNodesDom(clone: HTMLElement): string {
 }
 
 /** 从 VueFlow 根容器生成完整 SVG 字符串 */
-export function vueFlowToSvg(vueFlowEl: HTMLElement): { svg: string; width: number; height: number } {
+export function vueFlowToSvg(vueFlowEl: HTMLElement): { svg: string; width: number; height: number; dom: SVGSVGElement } {
   // 用原始容器的 bounding rect（克隆体尺寸一致）
   const rect = vueFlowEl.getBoundingClientRect()
   const width = Math.ceil(rect.width)
   const height = Math.ceil(rect.height)
 
   if (width <= 0 || height <= 0) {
-    throw new Error('画布尺寸无效，无法导出 PNG')
+    throw new Error('画布尺寸无效，无法导出')
   }
 
   const clone = prepareVueFlowClone(vueFlowEl)
@@ -155,47 +155,51 @@ export function vueFlowToSvg(vueFlowEl: HTMLElement): { svg: string; width: numb
   // 画布底色（与 CSS var(--bg) 一致，用白色兜底）
   const bgColor = getComputedStyle(vueFlowEl).backgroundColor || '#ffffff'
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  const svgString = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <rect width="100%" height="100%" fill="${bgColor}" />
     ${edgesGroup}
     ${nodesContent}
   </svg>`
 
-  return { svg, width, height }
+  // 解析为 DOM SVG 元素——同源，drawImage 不会污染 canvas
+  const parser = new DOMParser()
+  const xmlDoc = parser.parseFromString(svgString, 'image/svg+xml')
+  const dom = xmlDoc.documentElement as unknown as SVGSVGElement
+  return { svg: svgString, width, height, dom }
 }
 
-/** 加载 SVG Blob 为 Image */
-function loadImage(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image()
-    image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('SVG 加载失败，无法导出 PNG（可能是 foreignObject 样式不完整导致渲染失败）'))
-    image.src = url
-  })
-}
-
-/** 栅格化 SVG 字符串为 PNG 字节流 */
-async function rasterizeSvg(svg: string, scale: number): Promise<Uint8Array> {
-  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }))
+/** 将 DOM SVG 元素栅格化——同源 drawImage，不会触发 canvas 污染 */
+async function rasterizeDomSvg(svgDom: SVGSVGElement, width: number, height: number, scale: number): Promise<Uint8Array> {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.ceil(width * scale))
+  canvas.height = Math.max(1, Math.ceil(height * scale))
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('当前浏览器无法创建 Canvas 2D 上下文')
+  context.imageSmoothingQuality = 'high'
+  context.fillStyle = '#ffffff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  // cloneNode 避免影响原始 DOM
+  const clone = svgDom.cloneNode(true) as SVGSVGElement
+  clone.setAttribute('width', String(width))
+  clone.setAttribute('height', String(height))
+  // 挂到当前文档里让 foreignObject 正常渲染，drawImage 才能正确绘制
+  clone.style.position = 'fixed'
+  clone.style.left = '-10000px'
+  clone.style.top = '-10000px'
+  clone.style.width = `${width}px`
+  clone.style.height = `${height}px`
+  document.body.appendChild(clone)
+  // 等一帧让浏览器 layout，foreignObject 内容才能被 drawImage 正确抓取
+  await new Promise((r) => requestAnimationFrame(() => r(0)))
   try {
-    const image = await loadImage(url)
-    const svgMatch = svg.match(/<svg[^>]*\swidth="([\d.]+)"[^>]*\sheight="([\d.]+)"/)
-    const width = svgMatch ? Number(svgMatch[1]) : image.naturalWidth
-    const height = svgMatch ? Number(svgMatch[2]) : image.naturalHeight
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.ceil(width * scale))
-    canvas.height = Math.max(1, Math.ceil(height * scale))
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('当前浏览器无法创建 Canvas 2D 上下文')
-    context.fillStyle = '#ffffff'
-    context.fillRect(0, 0, canvas.width, canvas.height)
-    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    // Chromium 允许 drawImage 接受 SVG 元素作为源；类型定义没覆盖但运行时可用
+    context.drawImage(clone as unknown as CanvasImageSource, 0, 0, canvas.width, canvas.height)
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((result) => result ? resolve(result) : reject(new Error('Canvas 未能生成 PNG 数据')), 'image/png')
     })
     return new Uint8Array(await blob.arrayBuffer())
   } finally {
-    URL.revokeObjectURL(url)
+    if (clone.parentNode) clone.parentNode.removeChild(clone)
   }
 }
 
@@ -205,6 +209,6 @@ async function rasterizeSvg(svg: string, scale: number): Promise<Uint8Array> {
  * @param scale 放大倍数，默认 2x 提高清晰度
  */
 export async function generatePngFromDom(rootEl: HTMLElement, scale = 2): Promise<Uint8Array> {
-  const { svg } = vueFlowToSvg(rootEl)
-  return rasterizeSvg(svg, scale)
+  const { dom, width, height } = vueFlowToSvg(rootEl)
+  return rasterizeDomSvg(dom, width, height, scale)
 }
