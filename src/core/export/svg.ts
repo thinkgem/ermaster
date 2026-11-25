@@ -328,9 +328,12 @@ function renderNode(
   // 卡片：白底（或当前主题背景）+ 细边框 + 圆角，与画布卡片一致
   lines.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${background}" stroke="${palette.border}"/>`,
     `<g clip-path="url(#${clipId})"><rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(HEADER_HEIGHT)}" fill="${color}"/>`,
-    `<text x="${n(x + 7)}" y="${n(y + 19)}" fill="${foreground}" font-size="11" font-weight="700">${escapeXml(fitText(title, width - 14, 11))}</text>`,
+    `<text x="${n(x + 7)}" y="${n(y + 19)}" fill="${foreground}" font-size="11" font-weight="700">${escapeXml(title)}</text>`,
     '</g>')
-  const typeWidth = Math.min(110, Math.max(36, width * 0.36))
+  // type 列宽度：与 canvas .diagram-node__column-type 一致（mono 字体 + padding-left:12px + 右侧留 6px）
+  // canvas 用 flex:0 0 auto + margin-left:auto 自然撑开类型列，SVG 里也按内容自然宽度算
+  const maxTypeWidth = Math.max(...item.columns.map((column) => textWidth(column.type, 9)), 0)
+  const typeWidth = maxTypeWidth + 12 + 6
   item.columns.forEach((column, columnIndex) => {
     const rowTop = y + HEADER_HEIGHT + 2 + columnIndex * ROW_HEIGHT
     if (rowTop > y + height - 4) return
@@ -353,12 +356,12 @@ function renderNode(
     flags.forEach((flag, flagIndex) => {
       lines.push(`<text x="${n(x + 6 + flagIndex * 17)}" y="${n(baseline)}" fill="${flag.color}" font-size="8" font-weight="700">${flag.text}</text>`)
     })
-    // 字段名：逻辑名（正文色）+ 物理名（等宽、次要色），右侧类型右对齐
-    const nameX = x + 6 + FLAGS_WIDTH
-    const nameWidth = Math.max(0, width - FLAGS_WIDTH - typeWidth - 20)
+    // 字段名：不截断（canvas 用 white-space: nowrap 撑节点宽度），类型右对齐
     const logical = item.kind === 'view' ? column.logicalName || column.physicalName : displayNames(column)
-    lines.push(`<text x="${n(nameX)}" y="${n(baseline)}" fill="${palette.text}" font-size="10">${escapeXml(fitText(logical, nameWidth, 10))}</text>`,
-      `<text x="${n(x + width - 6)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">${escapeXml(fitText(column.type, typeWidth, 9))}</text>`)
+    const nameX = x + 6 + FLAGS_WIDTH
+    const typeRight = x + width - 6
+    lines.push(`<text x="${n(nameX)}" y="${n(baseline)}" fill="${palette.text}" font-size="10">${escapeXml(logical)}</text>`,
+      `<text x="${n(typeRight)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">${escapeXml(column.type)}</text>`)
   })
   lines.push('</g>')
   return lines.join('')
@@ -372,7 +375,7 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
   const nodeOverrides = options.nodeOverrides ?? {}
 
   // 1. 节点几何：先用 relation-layout.ts 的 nodeGeomOf（与画布 edges computed 同源），
-  //    再用 canvas 实际值覆盖（x/y 位置对齐 fitView，width/height 覆盖手动 resize）。
+  //    再用 canvas 实际值覆盖（位置 + 宽高都对齐 canvas 的 CSS flex 渲染结果）。
   const baseNodes = collectNodeGeoms(model)
   const nodes = new Map<string, NodeGeom>()
   for (const [id, geom] of baseNodes) {
@@ -381,6 +384,8 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
       id,
       x: Math.round(ov?.x ?? geom.x),
       y: Math.round(ov?.y ?? geom.y),
+      // width/height 也优先用 canvas 实际值，保证与 CSS flex 渲染出的尺寸完全一致；
+      // 无 override 时退回 collectNodeGeoms 的估算值（浏览器预览兜底）。
       width: Math.round(ov?.width ?? geom.width),
       height: Math.round(ov?.height ?? geom.height),
     })
