@@ -212,7 +212,7 @@ const BINARY_FILE_EXTENSIONS = new Set([
 /** 单个文本预览的大小上限，超过则只展示路径与大小，避免卡顿 */
 const MAX_TEXT_PREVIEW_BYTES = 10 * 1024 * 1024
 
-/** 可在预览对话框内查看的图片扩展名与 MIME */
+/** 可在预览对话框内查看的图片扩展名与 MIME；svg 同样按图片渲染，避免只显示源码 */
 const IMAGE_PREVIEW_MIME: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -221,6 +221,7 @@ const IMAGE_PREVIEW_MIME: Record<string, string> = {
   webp: 'image/webp',
   bmp: 'image/bmp',
   ico: 'image/x-icon',
+  svg: 'image/svg+xml',
 }
 
 /** 文件预览内容 */
