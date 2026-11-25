@@ -9,11 +9,11 @@
  *
  * 部署结构：
  *   index.html
- *   erm/test.erm
- *   erm/core.erm
+ *   files/test.erm
+ *   files/core.erm
  *
- * 通过查询参数打开：index.html?file=test.erm → 请求 erm/test.erm。
- * 只允许 erm/ 目录内的 .erm 相对路径，拒绝绝对路径、协议和上级目录，
+ * 通过查询参数打开：index.html?file=test.erm → 请求 files/test.erm。
+ * 只允许 files/ 目录内的 .erm 相对路径，拒绝绝对路径、协议和上级目录，
  * 避免把 ?file= 变成任意文件读取。
  */
 
@@ -25,11 +25,11 @@ export interface StaticFileTarget {
   url: string
 }
 
-/** erm 目录名；与部署结构保持一致 */
-const STATIC_ERM_DIR = 'erm'
+/** 静态文件目录名；与部署结构保持一致 */
+const STATIC_FILE_DIR = 'files'
 
 /**
- * 解析 ?file= 参数为 erm/ 目录下的静态文件地址。
+ * 解析 ?file= 参数为 files/ 目录下的静态文件地址。
  *
  * @param search 页面查询串，如 `?file=test.erm`
  * @param baseUrl 页面基地址（document.baseURI），用于兼容子路径部署
@@ -38,12 +38,12 @@ const STATIC_ERM_DIR = 'erm'
 export function resolveStaticFileTarget(search: string, baseUrl: string): StaticFileTarget | null {
   const raw = new URLSearchParams(search).get('file')?.trim()
   if (!raw) return null
-  // 统一分隔符，允许直接写 erm/test.erm
+  // 统一分隔符，允许直接写 files/test.erm
   const normalized = raw.replace(/\\/g, '/')
   // 拒绝绝对路径与协议（http:、file: 等）
   if (normalized.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(normalized)) return null
   const segments = normalized.split('/').filter(Boolean)
-  if (segments[0] === STATIC_ERM_DIR) segments.shift()
+  if (segments[0] === STATIC_FILE_DIR) segments.shift()
   if (segments.length === 0) return null
   // 只允许普通目录与文件名，过滤 . / .. 和隐藏文件
   if (segments.some((segment) => segment === '.' || segment === '..' || segment.startsWith('.'))) return null
@@ -51,7 +51,7 @@ export function resolveStaticFileTarget(search: string, baseUrl: string): Static
   if (!/\.erm$/i.test(name)) return null
   return {
     name,
-    url: new URL(`${STATIC_ERM_DIR}/${segments.join('/')}`, baseUrl).href,
+    url: new URL(`${STATIC_FILE_DIR}/${segments.join('/')}`, baseUrl).href,
   }
 }
 

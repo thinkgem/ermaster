@@ -1699,7 +1699,7 @@ export const useDiagramStore = defineStore('diagram', () => {
       for (const file of files) loadText(file.name, file.text)
     })
     if (!host && typeof window !== 'undefined') {
-      // 静态部署：index.html?file=test.erm 直接打开服务器上 erm/test.erm
+      // 静态部署：index.html?file=test.erm 直接打开服务器上 files/test.erm
       void loadStaticFileFromQuery(window.location.search, window.document.baseURI)
         .then((loaded) => {
           if (loaded) loadText(loaded.name, loaded.text)
