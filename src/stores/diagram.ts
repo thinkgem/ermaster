@@ -259,7 +259,7 @@ export const useDiagramStore = defineStore('diagram', () => {
       toast.value = ''
     }, 2400)
   }
-  /** VueFlow 根容器引用，用于 PNG 即见即所得导出（可选，无 DOM 时回退到 model→SVG→PNG） */
+  /** VueFlow 根容器引用，PNG 导出已改为矢量路径，不再依赖画布 DOM */
   const vueFlowRoot = shallowRef<HTMLElement | null>(null)
 
   /** 设置 VueFlow DOM 引用，由 DiagramCanvas 在 mounted 时调用 */
@@ -1458,7 +1458,6 @@ export const useDiagramStore = defineStore('diagram', () => {
         contentType = 'image/png'
         const palette = exportPalette()
         content = await generatePng(diagram, {
-          vueFlowRootEl: vueFlowRoot.value ?? undefined,
           palette,
           background: palette.background,
         })

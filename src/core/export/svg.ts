@@ -67,7 +67,10 @@ interface RelationLayout {
  */
 function dimensionsOf(item: CanvasItem): { width: number; height: number } {
   if (item.kind === 'note') {
-    return { width: item.width > 0 ? item.width : 180, height: item.height > 0 ? item.height : 80 }
+    return {
+      width: Math.round(item.width > 0 ? item.width : 180),
+      height: Math.round(item.height > 0 ? item.height : 80),
+    }
   }
   // 宽度至少容纳：标志位 + 字段名 + 类型 + 内边距，避免长字段名被省略
   const titleWidth = 14 + textWidth(displayNames(item), 11)
@@ -76,7 +79,8 @@ function dimensionsOf(item: CanvasItem): { width: number; height: number } {
     const needed = 6 + FLAGS_WIDTH + textWidth(name, 10) + 12 + textWidth(column.type, 9) + 6
     return Math.max(max, needed)
   }, 0)
-  const width = Math.min(520, Math.max(item.width > 0 ? item.width : 240, titleWidth, columnWidth))
+  // 取整让文本落在整像素上，1:1 导出时字迹不会因半像素而发虚
+  const width = Math.round(Math.min(520, Math.max(item.width > 0 ? item.width : 240, titleWidth, columnWidth)))
   return { width, height: HEADER_HEIGHT + 2 + item.columns.length * ROW_HEIGHT + 4 }
 }
 
@@ -196,6 +200,11 @@ function displayNames(value: { logicalName: string; physicalName: string }): str
   return value.logicalName || value.physicalName || '(未命名)'
 }
 
+/** 导出前把节点坐标取整，避免文字与线条落在半像素上产生发虚的边缘 */
+function snapItem<T extends CanvasItem>(item: T): T {
+  return Object.assign({}, item, { x: Math.round(item.x), y: Math.round(item.y) })
+}
+
 /** 渲染单个表、视图或备注节点，样式对齐画布卡片 */
 function renderNode(item: CanvasItem, index: number, palette: SvgPalette, background: string): string {
   const { width, height } = dimensionsOf(item)
@@ -262,7 +271,7 @@ function renderNode(item: CanvasItem, index: number, palette: SvgPalette, backgr
 export function generateSvg(model: DiagramModel, options: SvgExportOptions = {}): string {
   const palette: SvgPalette = { ...DEFAULT_PALETTE, ...options.palette }
   const background = options.background ?? palette.background
-  const items: CanvasItem[] = [...model.tables, ...model.views, ...model.notes]
+  const items: CanvasItem[] = [...model.tables, ...model.views, ...model.notes].map(snapItem)
   const itemMap = new Map(items.map((item) => [item.id, item]))
   const relations = model.relations.map((relation) => layoutRelation(relation, itemMap)).filter((item): item is RelationLayout => Boolean(item))
   let minX = Number.POSITIVE_INFINITY

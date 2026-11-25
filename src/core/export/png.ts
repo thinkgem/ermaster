@@ -4,12 +4,9 @@
  * @author ThinkGem
  */
 
-/** 浏览器端 PNG 导出：
- *   - 传入 VueFlow DOM 时 → 从画布快照导出（即见即所得，去除背景网格）
- *   - 否则从 model 重新渲染 SVG 再栅格化 */
+/** 浏览器端 PNG 导出：由 model 渲染矢量 SVG 后按 1:1 布局栅格化，文字始终清晰 */
 import type { DiagramModel } from '../model/types'
 import { generateSvg, type SvgExportOptions } from './svg'
-import { generatePngFromDom } from './dom-snapshot'
 
 /** PNG 导出选项 */
 export interface PngExportOptions extends SvgExportOptions {
@@ -56,31 +53,21 @@ async function rasterize(svg: string, scale: number, background = '#ffffff'): Pr
   }
 }
 
-/** 默认按屏幕像素密度栅格化：布局尺寸仍是 100%，只是像素更密，避免图像发虚 */
-function defaultScale(): number {
-  if (typeof window === 'undefined') return 1
-  return Math.max(1, Math.min(3, Math.round(window.devicePixelRatio || 1)))
-}
-
 /**
  * 生成 PNG 字节流。
- * @param model 领域模型（无 DOM 回退使用）
- * @param options 导出选项；可传入 vueFlowRootEl 实现即见即所得
+ *
+ * 统一走“模型 → 矢量 SVG → 栅格化”的路径，并按画布 100% 布局输出（scale=1）：
+ * foreignObject 快照在 Chromium 里会先按 CSS 尺寸把 HTML 画成位图再放大，文字因此
+ * 发虚；矢量路径在目标分辨率下重新排版字形，半像素坐标也已在 SVG 侧取整，所以
+ * 1:1 输出同样清晰。
+ * @param model 领域模型
+ * @param options 导出选项；未传 scale 时按 100%（1:1）输出
  */
 export async function generatePng(
   model: DiagramModel,
-  options: PngExportOptions & { vueFlowRootEl?: HTMLElement } = {},
+  options: PngExportOptions = {},
 ): Promise<Uint8Array> {
-  const scale = options.scale ?? defaultScale()
-  // 有 DOM 元素 → 从画布快照导出（即见即所得）
-  if (options.vueFlowRootEl) {
-    try {
-      return await generatePngFromDom(options.vueFlowRootEl, scale)
-    } catch {
-      // DOM 栅格化失败 → 回退到 model→SVG→PNG（保证可用）
-    }
-  }
-  // 无 DOM 或 DOM 栅格化失败 → 回退到 model 渲染
+  const scale = options.scale ?? 1
   const svg = generateSvg(model, { padding: options.padding, background: options.background, palette: options.palette })
   return rasterize(svg, scale, options.background ?? '#ffffff')
 }
