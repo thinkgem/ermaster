@@ -77,17 +77,20 @@ function dimensionsOf(item: CanvasItem, columnGroups: ColumnGroupModel[] = []): 
       height: Math.round(item.height > 0 ? item.height : 80),
     }
   }
-  // type 列宽度按最宽 type 估算（mono 字体）
-  const typeColWidth = Math.max(...item.columns.map((c) => textWidth(c.type, 9)), 0) + 12 + 6
-  const NAME_TYPE_GAP = 20
-  const titleWidth = 12 + textWidth(displayNames(item), 11)
+  // 宽度估算对齐 .diagram-node__column 的实际布局：
+  // border-left 3 + padding-left 6 + flags 48 + gap 4 + 名称 + type 的 padding-left 12 + 右 padding 6
+  const rowWidthOf = (column: { logicalName: string; physicalName: string; type: string }): number => {
+    const logical = column.logicalName || column.physicalName
+    const physical = column.logicalName && column.physicalName ? ` / ${column.physicalName}` : ''
+    return 3 + 6 + FLAGS_WIDTH + 4 + textWidth(logical, 10) + textWidth(physical, 9) + 12 + textWidth(column.type, 9) + 6
+  }
+  const titleWidth = 14 + textWidth(displayNames(item), 10)
 
   let maxFieldRowWidth = 0
   let bodyRows = 0
   if (item.kind === 'view') {
     for (const column of item.columns) {
-      const name = column.logicalName || column.physicalName
-      maxFieldRowWidth = Math.max(maxFieldRowWidth, 6 + FLAGS_WIDTH + textWidth(name, 10) + NAME_TYPE_GAP + typeColWidth + 6)
+      maxFieldRowWidth = Math.max(maxFieldRowWidth, rowWidthOf(column))
     }
     bodyRows = item.columns.length
   } else {
@@ -97,23 +100,21 @@ function dimensionsOf(item: CanvasItem, columnGroups: ColumnGroupModel[] = []): 
       if (ref.kind === 'column') {
         const col = table.columns.find((c) => c.id === ref.id)
         if (col) {
-          const name = displayNames(col)
-          maxFieldRowWidth = Math.max(maxFieldRowWidth, 6 + FLAGS_WIDTH + textWidth(name, 10) + NAME_TYPE_GAP + typeColWidth + 6)
+          maxFieldRowWidth = Math.max(maxFieldRowWidth, rowWidthOf(col))
           bodyRows += 1
         }
       } else {
-        // 组：先加 GROUP header（后续 bodyRows 中每行算 ROW_HEIGHT；GROUP header 20 ≈ ROW_HEIGHT 一样先放 1 行）
-        // 组内各列也要算宽度
-        bodyRows += 1  // GROUP header ≈ ROW_HEIGHT（虽然实际是 20px，差值小）
+        // GROUP block 总高 = 上下边框 2 + header 20 = 22，与普通列同高
+        bodyRows += 1
         for (const col of table.columns.filter((c) => c.columnGroupId === ref.id)) {
-          maxFieldRowWidth = Math.max(maxFieldRowWidth, 6 + FLAGS_WIDTH + textWidth(displayNames(col), 10) + NAME_TYPE_GAP + typeColWidth + 6)
+          maxFieldRowWidth = Math.max(maxFieldRowWidth, rowWidthOf(col))
           bodyRows += 1
         }
       }
     }
   }
   const width = Math.round(Math.max(240, titleWidth, maxFieldRowWidth))
-  return { width, height: HEADER_HEIGHT + 2 + bodyRows * ROW_HEIGHT + 4 }
+  return { width, height: HEADER_HEIGHT + 2 + bodyRows * ROW_HEIGHT + 2 }
 }
 
 /** edgePoint — 与 RelationEdge.vue 完全一致：在指定 side 上按百分比取点 */
@@ -312,6 +313,31 @@ function contrastText(color: { r: number; g: number; b: number }): string {
   return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b > 165 ? '#1f2329' : '#ffffff'
 }
 
+/** 解析 #rgb / #rrggbb / rgb() / rgba() 为 RGB 三元组 */
+function parseColor(value: string): [number, number, number] {
+  const text = value.trim()
+  const rgbMatch = text.match(/^rgba?\(([^)]+)\)$/i)
+  if (rgbMatch) {
+    const parts = rgbMatch[1].split(/[,\s/]+/).filter(Boolean).map((part) => Number(part))
+    return [parts[0] || 0, parts[1] || 0, parts[2] || 0]
+  }
+  const hex = text.replace('#', '')
+  const full = hex.length === 3 ? hex.split('').map((char) => char + char).join('') : hex
+  return [
+    parseInt(full.slice(0, 2), 16) || 0,
+    parseInt(full.slice(2, 4), 16) || 0,
+    parseInt(full.slice(4, 6), 16) || 0,
+  ]
+}
+
+/** 复刻 CSS color-mix：ratio 为 from 的占比（GROUP 行是 panel 72% + bg 28%） */
+function mixColor(from: string, to: string, ratio: number): string {
+  const a = parseColor(from)
+  const b = parseColor(to)
+  const mixed = a.map((channel, index) => Math.round(channel * ratio + b[index] * (1 - ratio)))
+  return `rgb(${mixed[0]},${mixed[1]},${mixed[2]})`
+}
+
 /** 名称显示规则与画布一致：逻辑名 / 物理名 */
 function displayNames(value: { logicalName: string; physicalName: string }): string {
   if (value.logicalName && value.physicalName) return `${value.logicalName} / ${value.physicalName}`
@@ -359,7 +385,7 @@ function renderNode(
   const foreground = contrastText(item.color)
   lines.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${background}" stroke="${palette.border}"/>`,
     `<g clip-path="url(#${clipId})"><rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(HEADER_HEIGHT)}" fill="${color}"/>`,
-    `<text x="${n(x + 7)}" y="${n(y + 19)}" fill="${foreground}" font-size="11" font-weight="700">${escapeXml(title)}</text>`,
+    `<text x="${n(x + 7)}" y="${n(y + 18)}" fill="${foreground}" font-size="10" font-weight="700">${escapeXml(title)}</text>`,
     '</g>')
 
   // 构造 blocks：与 DiagramNode.vue 的 blocks computed 完全一致。
@@ -391,55 +417,77 @@ function renderNode(
     })
   }
 
-  // 按 blocks 渲染表体：组先画 GROUP 分隔行（20px 高、左侧蓝色 GROUP 标签 + 组名 + 拖动手柄 ⋮⋮），
-  // 再画组内各列；普通列直接画。列渲染逻辑与画布完全一致。
+  // 按 blocks 渲染表体，逐项对齐 DiagramNode.vue 的 CSS：
+  // columns 容器 padding: 2px 0；普通列 height 22px / padding 2px 6px / border-left 3px；
+  // GROUP block = 上下各 1px 边框 + 20px header（padding 2px 7px，accent 9px 600）。
   const bodyStartY = y + HEADER_HEIGHT + 2
   let cursorY = bodyStartY
-  for (const block of blocks) {
+  const groupBackground = mixColor(palette.panel, background, 0.72)
+  for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
+    const block = blocks[blockIndex]
     if (block.entry.kind === 'group' && block.columns.length > 0) {
-      // GROUP 分隔行：高度 20px、背景浅灰、左侧 2px accent 竖线、GROUP 标签 + 组名 + 拖动手柄
-      const groupHeaderTop = cursorY
-      const groupHeaderHeight = 20
+      const blockTop = cursorY
+      const blockHeight = ROW_HEIGHT  // 1 + 20 + 1，与普通列同高，保持行距一致
+      const previousIsGroup = blockIndex > 0 && blocks[blockIndex - 1].entry.kind === 'group'
+      const isLastBlock = blockIndex === blocks.length - 1
       lines.push(`<g clip-path="url(#${clipId})">`)
-      lines.push(`<rect x="${n(x + 1)}" y="${n(groupHeaderTop)}" width="${n(width - 2)}" height="${groupHeaderHeight}" fill="${palette.panel}"/>`)
-      lines.push(`<rect x="${n(x + 1)}" y="${n(groupHeaderTop)}" width="2" height="${groupHeaderHeight}" fill="${palette.accent}" opacity="0.6"/>`)
-      // GROUP 小标签（7px 大写）
-      lines.push(`<text x="${n(x + 6)}" y="${n(groupHeaderTop + 14)}" fill="${palette.accent}" font-size="7" font-weight="700" letter-spacing="0.4">GROUP</text>`)
-      // 组名
-      lines.push(`<text x="${n(x + 34)}" y="${n(groupHeaderTop + 14)}" fill="${palette.text}" font-size="10" font-weight="600">${escapeXml(block.groupName)}</text>`)
-      // 拖动手柄占位（画布有 ⋮⋮，SVG 导出为视觉一致性留空位）
-      const handleX = x + width - 20
-      lines.push(`<text x="${n(handleX)}" y="${n(groupHeaderTop + 14)}" fill="${palette.muted}" font-size="9" text-anchor="end">⋮⋮</text>`)
+      // 组头底色：panel 72% 与画布背景混合
+      lines.push(`<rect x="${n(x)}" y="${n(blockTop + 1)}" width="${n(width)}" height="20" fill="${groupBackground}"/>`)
+      // 上下 1px 分隔线；相邻组去重、末组去下边框，与 CSS 规则一致
+      if (!previousIsGroup) {
+        lines.push(`<rect x="${n(x)}" y="${n(blockTop)}" width="${n(width)}" height="1" fill="${palette.border}"/>`)
+      }
+      if (!isLastBlock) {
+        lines.push(`<rect x="${n(x)}" y="${n(blockTop + 21)}" width="${n(width)}" height="1" fill="${palette.border}"/>`)
+      }
+      const groupBaseline = blockTop + 14
+      // GROUP 小标签：7px、letter-spacing 0.06em、opacity 0.75、accent 色
+      lines.push(`<text x="${n(x + 7)}" y="${n(groupBaseline)}" fill="${palette.accent}" fill-opacity="0.75" font-size="7" font-weight="700" letter-spacing="0.06em">GROUP</text>`)
+      // 组名：9px、600、accent 色（与 .diagram-node__group-header 一致）
+      const groupNameX = x + 7 + textWidth('GROUP', 7) + 5
+      lines.push(`<text x="${n(groupNameX)}" y="${n(groupBaseline)}" fill="${palette.accent}" font-size="9" font-weight="600">${escapeXml(block.groupName)}</text>`)
+      // 拖动手柄 ⋮⋮：margin-left auto，右内边距 7px
+      lines.push(`<text x="${n(x + width - 7)}" y="${n(groupBaseline)}" fill="${palette.muted}" font-size="9" text-anchor="end">⋮⋮</text>`)
       lines.push('</g>')
-      cursorY += groupHeaderHeight
+      cursorY += blockHeight
     }
     for (const column of block.columns) {
       const rowTop = cursorY
       cursorY += ROW_HEIGHT
-      const baseline = rowTop + 15
       if (rowTop > y + height - 4) break
-      // 行背景：主键淡黄、被引用淡绿、外键 3px 蓝条
+      const baseline = rowTop + 15
+      // 行背景：主键淡黄、被引用淡绿（CSS 作用于整行）
       if (column.primaryKey) {
-        lines.push(`<rect x="${n(x + 1)}" y="${n(rowTop)}" width="${n(width - 2)}" height="${ROW_HEIGHT}" fill="#f2b705" fill-opacity="0.08"/>`)
+        lines.push(`<rect x="${n(x)}" y="${n(rowTop)}" width="${n(width)}" height="${ROW_HEIGHT}" fill="#f2b705" fill-opacity="0.08"/>`)
       } else if (column.referencedByRelationIds.length > 0) {
-        lines.push(`<rect x="${n(x + 1)}" y="${n(rowTop)}" width="${n(width - 2)}" height="${ROW_HEIGHT}" fill="#10b981" fill-opacity="0.08"/>`)
+        lines.push(`<rect x="${n(x)}" y="${n(rowTop)}" width="${n(width)}" height="${ROW_HEIGHT}" fill="#10b981" fill-opacity="0.08"/>`)
       }
+      // 外键 3px 左边条（对应 border-left: 3px solid #3b82f6）
       if (column.foreignKey) {
-        lines.push(`<rect x="${n(x + 1)}" y="${n(rowTop)}" width="3" height="${ROW_HEIGHT}" fill="#3b82f6"/>`)
+        lines.push(`<rect x="${n(x)}" y="${n(rowTop)}" width="3" height="${ROW_HEIGHT}" fill="#3b82f6"/>`)
       }
-      // 标志位（canvas 里 PK 优先于 RK；FK、NN、U 独立）
+      // 标志位：padding-left 6 + border-left 3，flex 0 0 48px，gap 3，8px 700
       const flags: Array<{ text: string; color: string }> = []
       if (column.primaryKey) flags.push({ text: 'PK', color: '#b45309' })
       else if (column.referencedByRelationIds.length > 0) flags.push({ text: 'RK', color: '#059669' })
       if (column.foreignKey) flags.push({ text: 'FK', color: '#2563eb' })
       if (column.notNull) flags.push({ text: 'NN', color: palette.muted })
-      if (column.uniqueKey) flags.push({ text: 'U', color: palette.accent })
-      flags.forEach((flag, flagIndex) => {
-        lines.push(`<text x="${n(x + 6 + flagIndex * 17)}" y="${n(baseline)}" fill="${flag.color}" font-size="8" font-weight="700">${flag.text}</text>`)
-      })
-      const logical = item.kind === 'view' ? column.logicalName || column.physicalName : displayNames(column)
-      lines.push(`<text x="${n(x + 6 + FLAGS_WIDTH)}" y="${n(baseline)}" fill="${palette.text}" font-size="10">${escapeXml(logical)}</text>`,
-        `<text x="${n(x + width - 6)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">${escapeXml(column.type)}</text>`)
+      if (column.uniqueKey) flags.push({ text: 'U', color: palette.muted })
+      let flagX = x + 9
+      for (const flag of flags) {
+        lines.push(`<text x="${n(flagX)}" y="${n(baseline)}" fill="${flag.color}" font-size="8" font-weight="700">${flag.text}</text>`)
+        flagX += textWidth(flag.text, 8) + 3
+      }
+      // 名称：逻辑名 10px 500（正文色）+ 物理名 9px mono（次要色），起点 = 3 + 6 + 48 + 4
+      const logical = column.logicalName || column.physicalName
+      const nameX = x + 61
+      lines.push(`<text x="${n(nameX)}" y="${n(baseline)}" fill="${palette.text}" font-size="10" font-weight="500">${escapeXml(logical)}</text>`)
+      if (column.logicalName && column.physicalName) {
+        const physicalX = nameX + textWidth(logical, 10)
+        lines.push(`<text x="${n(physicalX)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"> / ${escapeXml(column.physicalName)}</text>`)
+      }
+      // 类型：margin-left auto + padding-left 12，右内边距 6
+      lines.push(`<text x="${n(x + width - 6)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">${escapeXml(column.type)}</text>`)
     }
   }
   lines.push('</g>')
