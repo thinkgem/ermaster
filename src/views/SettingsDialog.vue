@@ -4,12 +4,12 @@
  * @author ThinkGem
 -->
 
-<!-- ERM 设置：页面、数据库和导出选项在本地编辑，最外层一次提交 -->
+<!-- ERM 设置：数据库和导出选项在本地编辑，最外层一次提交 -->
 <script setup lang="ts">
 import { computed, reactive, shallowRef } from 'vue'
 import type { DdlTarget } from '../core/dialect/ddl'
 import { dialectProfiles } from '../core/dialect/registry'
-import { PAPER_SIZES, type ErSettingsDraft } from '../core/model/settings'
+import type { ErSettingsDraft } from '../core/model/settings'
 import { useDiagramStore } from '../stores/diagram'
 import AppDialog from './AppDialog.vue'
 import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
@@ -28,15 +28,10 @@ const form = reactive<ErSettingsDraft>({
   ddlTarget: { ...initial.ddlTarget },
   tableProperties: { ...initial.tableProperties },
 })
-const tab = shallowRef<'canvas' | 'page' | 'database' | 'advanced' | 'export'>('canvas')
+const tab = shallowRef<'canvas' | 'database' | 'advanced' | 'export'>('canvas')
 const validationError = shallowRef('')
 
-const paperOptions: SearchableOption[] = PAPER_SIZES.map((value) => ({ value, label: value }))
 const databaseOptions: SearchableOption[] = dialectProfiles.map((profile) => ({ value: profile.id, label: profile.id }))
-const direction = computed({
-  get: () => form.page.directionHorizontal ? 'horizontal' : 'vertical',
-  set: (value: string) => { form.page.directionHorizontal = value === 'horizontal' },
-})
 
 /** 画布详情统计信息，只读展示 */
 const canvasStats = computed(() => {
@@ -88,23 +83,11 @@ const commentOptions: DdlOption[] = [
   { key: 'commentReplaceLineFeed', zh: '替换注释换行', en: 'Replace comment line feeds' },
 ]
 
-/** 校验页面设置和数据库；画布详情是只读展示，不需要校验 */
+/** 校验数据库和高级属性；画布详情是只读展示，不需要校验 */
 function validate(): boolean {
   if (tab.value === 'canvas') {
     validationError.value = ''
     return true
-  }
-  const scale = Number(form.page.scale)
-  if (!Number.isInteger(scale) || scale < 10 || scale > 400) {
-    validationError.value = store.zh ? '缩放必须是 10–400 的整数' : 'Scale must be an integer from 10 to 400'
-    tab.value = 'page'
-    return false
-  }
-  const margins = [form.page.topMargin, form.page.leftMargin, form.page.bottomMargin, form.page.rightMargin]
-  if (margins.some((value) => !Number.isInteger(Number(value)) || Number(value) < 0 || Number(value) > 1000 || Number(value) % 5 !== 0)) {
-    validationError.value = store.zh ? '边距必须是 0–1000 之间、步进为 5 的整数' : 'Margins must be integers from 0 to 1000 in steps of 5'
-    tab.value = 'page'
-    return false
   }
   if (!dialectProfiles.some((profile) => profile.id === form.database)) {
     validationError.value = store.zh ? '请选择有效的数据库类型' : 'Select a valid database'
@@ -138,7 +121,6 @@ function save(): void {
   <AppDialog :title="store.zh ? 'ERM 设置' : 'ERM settings'" width="860px" @close="emit('close')">
     <div class="settings-dialog__tabs" role="tablist">
       <button class="button" :class="{ 'button--primary': tab === 'canvas' }" type="button" @click="tab = 'canvas'">{{ store.zh ? '画布详情' : 'Canvas' }}</button>
-      <button class="button" :class="{ 'button--primary': tab === 'page' }" type="button" @click="tab = 'page'">{{ store.zh ? '页面设置' : 'Page' }}</button>
       <button class="button" :class="{ 'button--primary': tab === 'database' }" type="button" @click="tab = 'database'">{{ store.zh ? '数据库' : 'Database' }}</button>
       <button class="button" :class="{ 'button--primary': tab === 'advanced' }" type="button" @click="tab = 'advanced'">{{ store.zh ? '高级' : 'Advanced' }}</button>
       <button class="button" :class="{ 'button--primary': tab === 'export' }" type="button" @click="tab = 'export'">{{ store.zh ? '导出设置' : 'Export' }}</button>
@@ -193,17 +175,6 @@ function save(): void {
         <p class="settings-dialog__notice">{{ store.zh ? '提示：双击画布空白区域也能打开此对话框；点击画布左下角 ⊞ 按钮可自动布局所有表和视图（备注保持原位）。' : 'Tip: double-click empty canvas to open this dialog. Click the bottom-left grid button to auto-layout tables and views (notes stay in place).' }}</p>
       </div>
       <p v-else class="muted">{{ store.zh ? '尚未打开模型。' : 'No model loaded.' }}</p>
-    </section>
-
-    <section v-else-if="tab === 'page'" class="settings-dialog__form">
-      <label class="settings-dialog__field"><span>{{ store.zh ? '方向' : 'Orientation' }}</span><SearchableSelect v-model="direction" :options="[{ value: 'horizontal', label: store.zh ? '横向' : 'Landscape' }, { value: 'vertical', label: store.zh ? '纵向' : 'Portrait' }]" /></label>
-      <label class="settings-dialog__field"><span>{{ store.zh ? '纸张大小' : 'Paper size' }}</span><SearchableSelect v-model="form.page.paperSize" :options="paperOptions" /></label>
-      <label class="settings-dialog__field"><span>{{ store.zh ? '缩放（10–400%）' : 'Scale (10–400%)' }}</span><input v-model="form.page.scale" class="input" type="number" min="10" max="400" step="1" /></label>
-      <span></span>
-      <label class="settings-dialog__field"><span>{{ store.zh ? '上边距' : 'Top margin' }}</span><input v-model="form.page.topMargin" class="input" type="number" min="0" max="1000" step="5" /></label>
-      <label class="settings-dialog__field"><span>{{ store.zh ? '左边距' : 'Left margin' }}</span><input v-model="form.page.leftMargin" class="input" type="number" min="0" max="1000" step="5" /></label>
-      <label class="settings-dialog__field"><span>{{ store.zh ? '下边距' : 'Bottom margin' }}</span><input v-model="form.page.bottomMargin" class="input" type="number" min="0" max="1000" step="5" /></label>
-      <label class="settings-dialog__field"><span>{{ store.zh ? '右边距' : 'Right margin' }}</span><input v-model="form.page.rightMargin" class="input" type="number" min="0" max="1000" step="5" /></label>
     </section>
 
     <section v-else-if="tab === 'database'" class="settings-dialog__form">
