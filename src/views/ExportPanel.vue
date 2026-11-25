@@ -13,7 +13,6 @@ import { computed, onMounted, ref } from 'vue'
 import { dialectProfiles } from '../core/dialect/registry'
 import { ddlFileName, ddlRelativePath, ddlZipFileName } from '../core/export/paths'
 import { useDiagramStore, type ExportFormat } from '../stores/diagram'
-import SearchableSelect from './SearchableSelect.vue'
 
 const emit = defineEmits<{
   close: []
@@ -22,7 +21,8 @@ const emit = defineEmits<{
 const store = useDiagramStore()
 const selectedDatabases = ref<string[]>([])
 const databaseKeyword = ref('')
-const format = ref<ExportFormat>('ddl')
+/** 勾选的导出格式；按 formats 注册顺序依次导出 */
+const selectedFormats = ref<ExportFormat[]>(['ddl'])
 const exporting = ref(false)
 const progress = ref('')
 const formats: { id: ExportFormat; extension: string; zh: string; en: string }[] = [
@@ -32,14 +32,20 @@ const formats: { id: ExportFormat; extension: string; zh: string; en: string }[]
   { id: 'svg', extension: '.svg', zh: 'SVG 矢量图', en: 'SVG vector image' },
   { id: 'png', extension: '.png', zh: 'PNG 位图（2 倍清晰度）', en: 'PNG image (2× scale)' },
 ]
-const formatOptions = computed(() => formats.map((item) => ({
-  value: item.id,
-  label: store.zh ? item.zh : item.en,
-})))
 const filteredDatabases = computed(() => {
   const keyword = databaseKeyword.value.trim().toLocaleLowerCase()
   return dialectProfiles.filter((profile) => profile.id.toLocaleLowerCase().includes(keyword))
 })
+/** 是否勾选了 DDL，决定是否显示数据库选择区 */
+const needsDdl = computed(() => selectedFormats.value.includes('ddl'))
+
+/** 勾选/取消一个导出格式；至少保留一项 */
+function toggleFormat(id: ExportFormat): void {
+  if (exporting.value) return
+  selectedFormats.value = selectedFormats.value.includes(id)
+    ? selectedFormats.value.filter((item) => item !== id)
+    : [...selectedFormats.value, id]
+}
 
 /** 恢复上次选择；从未保存时默认选中模型数据库 */
 onMounted(async () => {
@@ -80,16 +86,21 @@ function clearDatabases(): void {
 }
 
 /** DDL 单选输出单个 SQL；多选时工程模式按方言分目录落盘，否则打包为一个 zip */
-const outputName = computed(() => {
+function ddlOutputName(baseName: string): string {
+  if (selectedDatabases.value.length === 0) return store.zh ? '请至少选择一个数据库' : 'Select at least one database'
+  if (selectedDatabases.value.length === 1) return ddlFileName(baseName)
+  const inner = selectedDatabases.value.map((id) => ddlRelativePath(baseName, id)).join(store.zh ? '、' : ', ')
+  return store.isProjectMode ? inner : `${ddlZipFileName(baseName)}（${inner}）`
+}
+
+/** 所有勾选格式的输出文件名（按勾选顺序） */
+const outputNames = computed(() => {
   const baseName = store.fileName.replace(/\.erm$/i, '') || 'diagram'
-  if (format.value === 'ddl') {
-    if (selectedDatabases.value.length === 0) return store.zh ? '请至少选择一个数据库' : 'Select at least one database'
-    if (selectedDatabases.value.length === 1) return ddlFileName(baseName)
-    const inner = selectedDatabases.value.map((id) => ddlRelativePath(baseName, id)).join(store.zh ? '、' : ', ')
-    return store.isProjectMode ? inner : `${ddlZipFileName(baseName)}（${inner}）`
-  }
-  const extension = formats.find((item) => item.id === format.value)?.extension ?? ''
-  return `${baseName}${extension}`
+  return selectedFormats.value.map((id) => {
+    if (id === 'ddl') return ddlOutputName(baseName)
+    const extension = formats.find((item) => item.id === id)?.extension ?? ''
+    return `${baseName}${extension}`
+  })
 })
 
 /** 输出位置提示：工程模式下显示写入工程内的相对路径（与 .erm 同目录） */
@@ -101,7 +112,7 @@ const outputLocation = computed(() => {
     : `Will be written in project: ${dir}`
 })
 
-/** 按格式说明输出内容与本地渲染行为 */
+/** 按勾选格式拼接说明（每种格式一段） */
 const hint = computed(() => {
   const zh: Record<ExportFormat, string> = {
     ddl: store.isProjectMode
@@ -121,19 +132,31 @@ const hint = computed(() => {
     svg: 'Uses original model coordinates, dimensions, colors and relation bendpoints, independent of zoom and selection.',
     png: 'Rasterizes the SVG locally at 2× scale. System fonts are used and model data is never uploaded.',
   }
-  return (store.zh ? zh : en)[format.value]
+  return selectedFormats.value.map((id) => (store.zh ? zh : en)[id]).join('\n')
 })
 
-/** 导出当前格式；用户取消或失败时保留面板并显示进度，全部成功后关闭 */
+/** 依次导出所有勾选格式；任一失败或取消则停在当前项并保留面板 */
 async function runExport(): Promise<void> {
   exporting.value = true
   progress.value = ''
   try {
-    const saved = format.value === 'ddl'
-      ? await store.exportDdlBatch([...selectedDatabases.value])
-      : await store.exportFile(format.value)
-    if (saved) emit('close')
-    else progress.value = store.error || store.status
+    for (const format of selectedFormats.value) {
+      const label = formats.find((item) => item.id === format)
+      progress.value = store.zh
+        ? `正在导出 ${label?.zh ?? format}…`
+        : `Exporting ${label?.en ?? format}…`
+      const saved = format === 'ddl'
+        ? await store.exportDdlBatch([...selectedDatabases.value])
+        : await store.exportFile(format)
+      if (!saved) {
+        progress.value = store.error || store.status
+        return
+      }
+    }
+    store.notify(store.zh
+      ? `已导出 ${selectedFormats.value.length} 种格式`
+      : `Exported ${selectedFormats.value.length} formats`)
+    emit('close')
   } finally {
     exporting.value = false
   }
@@ -156,12 +179,22 @@ async function runExport(): Promise<void> {
       </header>
 
       <div class="export-panel__body">
-        <label class="export-field">
-          <span>{{ store.zh ? '导出格式' : 'Format' }}</span>
-          <SearchableSelect v-model="format" :options="formatOptions" :disabled="exporting" />
-        </label>
+        <div class="export-field">
+          <span>{{ store.zh ? '导出格式（可多选，可同时导出）' : 'Formats (multiple allowed)' }}</span>
+          <div class="export-panel__formats" role="group" :aria-label="store.zh ? '导出格式' : 'Formats'">
+            <label v-for="item in formats" :key="item.id" class="export-panel__database">
+              <input
+                type="checkbox"
+                :checked="selectedFormats.includes(item.id)"
+                :disabled="exporting"
+                @change="toggleFormat(item.id)"
+              />
+              <span>{{ store.zh ? item.zh : item.en }}</span>
+            </label>
+          </div>
+        </div>
 
-        <div v-if="format === 'ddl'" class="export-field">
+        <div v-if="needsDdl" class="export-field">
           <span>{{ store.zh ? '目标数据库（可多选，按勾选顺序导出）' : 'Target databases (exported in selection order)' }}</span>
           <input
             v-model="databaseKeyword"
@@ -199,8 +232,8 @@ async function runExport(): Promise<void> {
         </div>
 
         <div class="export-field">
-          <span>{{ store.zh ? '输出文件' : 'Output file' }}</span>
-          <code class="export-panel__filename">{{ outputName }}</code>
+          <span>{{ store.zh ? '输出文件' : 'Output files' }}</span>
+          <code v-for="name in outputNames" :key="name" class="export-panel__filename">{{ name }}</code>
           <span v-if="outputLocation" class="muted export-panel__location">
             {{ outputLocation }}
           </span>
@@ -216,10 +249,10 @@ async function runExport(): Promise<void> {
         <button
           class="button button--primary"
           type="button"
-          :disabled="exporting || (format === 'ddl' && selectedDatabases.length === 0)"
+          :disabled="exporting || selectedFormats.length === 0 || (needsDdl && selectedDatabases.length === 0)"
           @click="runExport"
         >
-          {{ exporting ? (store.zh ? '导出中…' : 'Exporting…') : (store.zh ? '导出文件' : 'Export file') }}
+          {{ exporting ? (store.zh ? '导出中…' : 'Exporting…') : (store.zh ? '导出文件' : 'Export files') }}
         </button>
       </footer>
     </section>
@@ -308,6 +341,15 @@ async function runExport(): Promise<void> {
   gap: 8px;
 }
 
+.export-panel__formats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
 .export-panel__databases {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -345,6 +387,7 @@ async function runExport(): Promise<void> {
 }
 
 .export-panel__filename {
+  display: block;
   overflow-wrap: anywhere;
   font-family: var(--mono);
 }
@@ -354,6 +397,10 @@ async function runExport(): Promise<void> {
   margin: 0;
   font-size: 12px;
   line-height: 1.6;
+}
+
+.export-panel__hint {
+  white-space: pre-line;
 }
 
 .export-panel__progress {

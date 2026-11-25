@@ -1617,6 +1617,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     hostAvailable,
     status,
     toast,
+    notify,
     vueFlowRoot,
     setVueFlowRoot,
     dirty,
