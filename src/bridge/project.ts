@@ -57,18 +57,52 @@ export async function readProjectText(folderHandleId: string, relativePath: stri
   return transfer.folderReadText(folderHandleId, relativePath)
 }
 
-/** 写回工程内指定 .erm（静默覆盖，不弹对话框） */
-export async function writeProjectText(folderHandleId: string, relativePath: string, text: string): Promise<void> {
+/** 宿主桥接单请求上限：JSON 序列化后 2MiB，留 64KiB 给路径等参数 */
+const BRIDGE_PAYLOAD_LIMIT = 2 * 1024 * 1024 - 64 * 1024
+
+/** 分块原始字节数：base64 后约 1.33MiB，远低于单请求上限 */
+const BRIDGE_CHUNK_BYTES = 1024 * 1024
+
+/** 宿主是否支持目录内二进制分块写入（带 offset） */
+export function canChunkProjectWrite(): boolean {
+  return !!getHost()?.capabilities.fileTransfer?.folderBinaryChunkedWrite
+}
+
+/** 写回工程内指定 .erm（静默覆盖，不弹对话框）；chunked 用于超出单请求上限的大文本导出 */
+export async function writeProjectText(
+  folderHandleId: string,
+  relativePath: string,
+  text: string,
+  options?: { chunked?: boolean },
+): Promise<void> {
   const transfer = getHost()?.fileTransfer
   if (!transfer?.folderWriteText) throw new Error('当前宿主不支持写入工程文件')
+  // 大文本（HTML/SVG/合并 DDL）按 UTF-8 字节分块写入，仍保持静默保存
+  if (options?.chunked && canChunkProjectWrite()) {
+    await writeProjectBinary(folderHandleId, relativePath, new TextEncoder().encode(text))
+    return
+  }
   await transfer.folderWriteText(folderHandleId, relativePath, text, { create: true })
 }
 
-/** 写入工程内二进制产物（PNG/XLSX） */
+/** 写入工程内二进制产物（PNG/XLSX）；超出单请求上限时自动分块追加 */
 export async function writeProjectBinary(folderHandleId: string, relativePath: string, bytes: Uint8Array): Promise<void> {
   const transfer = getHost()?.fileTransfer
   if (!transfer?.folderWriteBinary) throw new Error('当前宿主不支持写入工程二进制文件')
-  await transfer.folderWriteBinary(folderHandleId, relativePath, bytesToBase64(bytes), { create: true })
+  const base64 = bytesToBase64(bytes)
+  // 单请求放得下时保持整文件原子写入
+  if (base64.length <= BRIDGE_PAYLOAD_LIMIT || !canChunkProjectWrite()) {
+    await transfer.folderWriteBinary(folderHandleId, relativePath, base64, { create: true })
+    return
+  }
+  for (let offset = 0; offset < bytes.byteLength; offset += BRIDGE_CHUNK_BYTES) {
+    const end = Math.min(offset + BRIDGE_CHUNK_BYTES, bytes.byteLength)
+    await transfer.folderWriteBinary(folderHandleId, relativePath, bytesToBase64(bytes.subarray(offset, end)), {
+      // 首块截断旧文件，后续块按 offset 顺序追加
+      create: offset === 0,
+      offset,
+    })
+  }
 }
 
 /** 读取工程内二进制文件为 base64（图片预览） */

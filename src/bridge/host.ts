@@ -26,6 +26,8 @@ export interface HostCapabilities {
     folder?: boolean
     /** 目录内二进制写入（PNG/XLSX 导出直写） */
     folderBinary?: boolean
+    /** 目录内二进制分块写入（大文件导出不弹另存对话框） */
+    folderBinaryChunkedWrite?: boolean
     /** 目录内二进制读取（图片预览） */
     folderBinaryRead?: boolean
     /** 在 DBX 页签 / 系统程序中打开目录内文件 */
@@ -95,7 +97,7 @@ interface FileTransferApi {
   /** 写入 UTF-8 文本，自动创建父目录；返回最终绝对路径（仅展示用） */
   folderWriteText?(folderHandleId: string, relativePath: string, content: string, options?: { create?: boolean }): Promise<string>
   /** 写入 base64 原始字节（PNG/XLSX） */
-  folderWriteBinary?(folderHandleId: string, relativePath: string, dataBase64: string, options?: { create?: boolean }): Promise<string>
+  folderWriteBinary?(folderHandleId: string, relativePath: string, dataBase64: string, options?: { create?: boolean; offset?: number }): Promise<string>
   /** 释放目录句柄 */
   closeFolderHandle?(folderHandleId: string): Promise<void>
   /** 最近授权过的工程目录（含绝对路径），宿主持久化，用于定位历史工程 */

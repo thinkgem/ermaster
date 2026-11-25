@@ -79,6 +79,7 @@ import {
   readProjectText,
   openProjectFileExternally,
   openProjectFileInApp,
+  canChunkProjectWrite,
   writeProjectBinary,
   writeProjectText,
 } from '../bridge/project'
@@ -1154,9 +1155,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     const folder = projectFolder.value
     if (!folder || !projectPath.value) return false
     const target = projectExportPath(projectPath.value, name)
-    // 宿主桥接单请求上限 2MiB，超限时退回分块另存通道，
-    // 避免大图导出 PNG 时报 “Plugin bridge request is too large”
-    if (silentWritePayloadBytes(content) > BRIDGE_PAYLOAD_LIMIT) {
+    // 宿主桥接单请求上限 2MiB：新宿支持分块写入时仍静默保存，
+    // 仅旧宿主且文件超限时退回分块另存对话框
+    if (silentWritePayloadBytes(content) > BRIDGE_PAYLOAD_LIMIT && !canChunkProjectWrite()) {
       const saved = typeof content === 'string'
         ? await saveTextFile(name, content, contentType)
         : await saveBinaryFile(name, content, contentType)
@@ -1170,7 +1171,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
     try {
       if (typeof content === 'string') {
-        await writeProjectText(folder.folderHandleId, target, content)
+        await writeProjectText(folder.folderHandleId, target, content, { chunked: true })
       } else {
         await writeProjectBinary(folder.folderHandleId, target, content)
       }
