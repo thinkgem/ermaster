@@ -21,7 +21,7 @@ const emit = defineEmits<{
 const store = useDiagramStore()
 const selectedDatabases = ref<string[]>([])
 /** 勾选的导出格式；按 formats 注册顺序依次导出 */
-const selectedFormats = ref<ExportFormat[]>(['ddl'])
+const selectedFormats = ref<ExportFormat[]>([])
 const exporting = ref(false)
 const progress = ref('')
 const formats: { id: ExportFormat; extension: string; zh: string; en: string }[] = [

@@ -444,7 +444,7 @@ function renderNode(
       // GROUP 小标签：7px、letter-spacing 0.06em、opacity 0.75、accent 色
       lines.push(`<text x="${n(x + 7)}" y="${n(groupBaseline)}" fill="${palette.accent}" fill-opacity="0.75" font-size="7" font-weight="700" letter-spacing="0.06em">GROUP</text>`)
       // 组名：9px、600、accent 色（与 .diagram-node__group-header 一致）
-      const groupNameX = x + 7 + textWidth('GROUP', 7) + 5
+      const groupNameX = x + 7 + textWidth('GROUP', 7) + 11
       lines.push(`<text x="${n(groupNameX)}" y="${n(groupBaseline)}" fill="${palette.accent}" font-size="9" font-weight="600">${escapeXml(block.groupName)}</text>`)
       // 拖动手柄 ⋮⋮：margin-left auto，右内边距 7px
       lines.push(`<text x="${n(x + width - 7)}" y="${n(groupBaseline)}" fill="${palette.muted}" font-size="9" text-anchor="end">⋮⋮</text>`)
@@ -483,8 +483,8 @@ function renderNode(
       const nameX = x + 61
       lines.push(`<text x="${n(nameX)}" y="${n(baseline)}" fill="${palette.text}" font-size="10" font-weight="500">${escapeXml(logical)}</text>`)
       if (column.logicalName && column.physicalName) {
-        const physicalX = nameX + textWidth(logical, 10)
-        lines.push(`<text x="${n(physicalX)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"> / ${escapeXml(column.physicalName)}</text>`)
+        const physicalX = nameX + textWidth(logical, 10) + 5
+        lines.push(`<text x="${n(physicalX)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">/ ${escapeXml(column.physicalName)}</text>`)
       }
       // 类型：margin-left auto + padding-left 12，右内边距 6
       lines.push(`<text x="${n(x + width - 6)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">${escapeXml(column.type)}</text>`)

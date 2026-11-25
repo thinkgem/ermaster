@@ -358,7 +358,7 @@ onBeforeUnmount(cleanupDragListeners)
             </span>
             <span class="diagram-node__names">
               <span class="diagram-node__column-name">{{ column.logicalName || column.physicalName }}</span>
-              <span v-if="column.logicalName && column.physicalName" class="diagram-node__column-physical"> / {{ column.physicalName }}</span>
+              <span v-if="column.logicalName && column.physicalName" class="diagram-node__column-physical">/ {{ column.physicalName }}</span>
             </span>
             <span class="diagram-node__column-type">{{ column.type }}</span>
           </div>
@@ -617,6 +617,7 @@ onBeforeUnmount(cleanupDragListeners)
   font-family: var(--mono);
   font-size: 9px;
   white-space: nowrap;
+  padding-left: 5px;
 }
 
 .diagram-node__column-type {
