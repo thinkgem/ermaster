@@ -1,7 +1,7 @@
 // 调用 ERMaster 原版 Java 导出链，并校验、登记确定性 SQL 基线。
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, delimiter, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -10,7 +10,12 @@ const repositoryRoot = resolve(scriptDirectory, '..')
 const ermasterRoot = resolve(process.argv[2] ?? join(repositoryRoot, '..', 'ermasterr'))
 const fixtureDirectory = resolve(repositoryRoot, 'fixtures')
 const outputDirectory = resolve(fixtureDirectory, 'golden/ddl')
-const fixtureNames = ['core', 'ai', 'form']
+// 自动发现 fixtures 下的全部 .erm 样本，避免样本列表与基线脚本失同步；
+// template.erm 仅作为新建样本的模版，不参与基线生成。
+const fixtureNames = readdirSync(fixtureDirectory)
+  .filter((name) => name.endsWith('.erm') && name !== 'template.erm')
+  .map((name) => name.slice(0, -'.erm'.length))
+  .sort()
 const requiredClasses = join(ermasterRoot, 'bin/org/insightech/er/db/DBManagerFactory.class')
 
 if (!existsSync(requiredClasses)) {
@@ -87,7 +92,10 @@ function writeManifest() {
     }
   }
 
-  if (files.length !== 36) throw new Error(`基线数量应为 36，实际为 ${files.length}`)
+  const expectedCount = fixtureNames.length * profileIndex.dialects.length
+  if (files.length !== expectedCount) {
+    throw new Error(`基线数量应为 ${expectedCount}（${fixtureNames.length} 样本 × ${profileIndex.dialects.length} 方言），实际为 ${files.length}`)
+  }
   const manifest = {
     generator: 'scripts/GenerateGoldenDDL.java',
     encoding: 'UTF-8',

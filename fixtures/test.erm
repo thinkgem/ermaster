@@ -49,20 +49,20 @@
 				<category_id>null</category_id>
 				<ddl_target>
 					<create_comment>true</create_comment>
-					<create_foreignKey>false</create_foreignKey>
+					<create_foreignKey>true</create_foreignKey>
 					<create_index>true</create_index>
-					<create_sequence>false</create_sequence>
+					<create_sequence>true</create_sequence>
 					<create_table>true</create_table>
 					<create_tablespace>false</create_tablespace>
 					<create_trigger>false</create_trigger>
-					<create_view>false</create_view>
-					<drop_index>false</drop_index>
-					<drop_sequence>false</drop_sequence>
-					<drop_table>false</drop_table>
+					<create_view>true</create_view>
+					<drop_index>true</drop_index>
+					<drop_sequence>true</drop_sequence>
+					<drop_table>true</drop_table>
 					<drop_tablespace>false</drop_tablespace>
 					<drop_trigger>false</drop_trigger>
-					<drop_view>false</drop_view>
-					<inline_column_comment>false</inline_column_comment>
+					<drop_view>true</drop_view>
+					<inline_column_comment>true</inline_column_comment>
 					<inline_table_comment>true</inline_table_comment>
 					<comment_value_description>false</comment_value_description>
 					<comment_value_logical_name>true</comment_value_logical_name>
@@ -1015,6 +1015,38 @@
 			<physical_name>update_date</physical_name>
 			<type>datetime</type>
 		</word>
+		<word>
+			<id>83d81a7d75dcabb79810523665a9ca6a6066bc94</id>
+			<length>64</length>
+			<decimal>null</decimal>
+			<array>false</array>
+			<array_dimension>null</array_dimension>
+			<unsigned>false</unsigned>
+			<zerofill>false</zerofill>
+			<binary>false</binary>
+			<args></args>
+			<char_semantics>false</char_semantics>
+			<description>主键</description>
+			<logical_name>主键</logical_name>
+			<physical_name>ID</physical_name>
+			<type>varchar(n)</type>
+		</word>
+		<word>
+			<id>eae3a46603d3ea31eca8fd6dd2ca3a18b0573c0b</id>
+			<length>200</length>
+			<decimal>null</decimal>
+			<array>false</array>
+			<array_dimension>null</array_dimension>
+			<unsigned>false</unsigned>
+			<zerofill>false</zerofill>
+			<binary>false</binary>
+			<args></args>
+			<char_semantics>false</char_semantics>
+			<description>名称</description>
+			<logical_name>名称</logical_name>
+			<physical_name>NAME</physical_name>
+			<type>nvarchar(n)</type>
+		</word>
 	</dictionary>
 	<tablespace_set>
 	</tablespace_set>
@@ -1111,6 +1143,19 @@
 				<column_group>35ae805d1da92afdb99b2fe8c536d1649356fccd</column_group>
 			</columns>
 			<indexes>
+				<index>
+					<name>idx_test_tree_code</name>
+					<non_unique>false</non_unique>
+					<full_text>false</full_text>
+					<type>null</type>
+					<description>索引说明</description>
+					<columns>
+						<column>
+							<id>7e417ee9d0dd69c767a5853922621946ed4fb2d8</id>
+							<desc>true</desc>
+						</column>
+					</columns>
+				</index>
 			</indexes>
 			<complex_unique_key_list>
 			</complex_unique_key_list>
@@ -1666,7 +1711,7 @@
 					<type>integer</type>
 					<constraint></constraint>
 					<default_value></default_value>
-					<auto_increment>false</auto_increment>
+					<auto_increment>true</auto_increment>
 					<foreign_key>false</foreign_key>
 					<not_null>false</not_null>
 					<primary_key>false</primary_key>
@@ -1676,11 +1721,11 @@
 					<sequence>
 						<name></name>
 						<schema></schema>
-						<increment></increment>
+						<increment>1</increment>
 						<min_value></min_value>
 						<max_value></max_value>
-						<start></start>
-						<cache></cache>
+						<start>1000</start>
+						<cache>20</cache>
 						<nocache>false</nocache>
 						<cycle>false</cycle>
 						<order>false</order>
@@ -2099,6 +2144,126 @@
 					<auto_increment>false</auto_increment>
 					<foreign_key>false</foreign_key>
 					<not_null>false</not_null>
+					<primary_key>false</primary_key>
+					<unique_key>false</unique_key>
+					<character_set></character_set>
+					<collation></collation>
+					<sequence>
+						<name></name>
+						<schema></schema>
+						<increment></increment>
+						<min_value></min_value>
+						<max_value></max_value>
+						<start></start>
+						<cache></cache>
+						<nocache>false</nocache>
+						<cycle>false</cycle>
+						<order>false</order>
+						<description></description>
+						<data_type></data_type>
+						<decimal_size>0</decimal_size>
+					</sequence>
+				</normal_column>
+			</columns>
+			<indexes>
+			</indexes>
+			<complex_unique_key_list>
+			</complex_unique_key_list>
+			<table_properties>
+				<schema></schema>
+			</table_properties>
+		</table>
+		<view>
+			<id>8e4bebc17c99e33c2e405f54afa236eb816503ba</id>
+			<height>200</height>
+			<width>300</width>
+			<font_name>Arial</font_name>
+			<font_size>14</font_size>
+			<x>100</x>
+			<y>100</y>
+			<color>
+				<r>128</r>
+				<g>128</g>
+				<b>192</b>
+			</color>
+			<physical_name>v_test_tree</physical_name>
+			<logical_name>测试树表视图</logical_name>
+			<description>视图说明</description>
+			<sql>SELECT ID, NAME FROM TEST_TREE;</sql>
+			<columns>
+			</columns>
+			<view_properties>
+				<schema></schema>
+			</view_properties>
+		</view>
+		<table>
+			<id>0cf832ddc80bdd7637d1fddc11dbba2e4be0b6a8</id>
+			<height>200</height>
+			<width>300</width>
+			<font_name>Arial</font_name>
+			<font_size>14</font_size>
+			<x>400</x>
+			<y>300</y>
+			<color>
+				<r>128</r>
+				<g>128</g>
+				<b>192</b>
+			</color>
+			<connections>
+			</connections>
+			<physical_name>TEST_UPPER</physical_name>
+			<logical_name>大写表</logical_name>
+			<description>验证大写标识符</description>
+			<constraint></constraint>
+			<primary_key_name></primary_key_name>
+			<option></option>
+			<columns>
+				<normal_column>
+					<word_id>83d81a7d75dcabb79810523665a9ca6a6066bc94</word_id>
+					<id>b52404f437724948cd40a9da82b149bf61472027</id>
+					<description></description>
+					<unique_key_name></unique_key_name>
+					<logical_name>主键</logical_name>
+					<physical_name>ID</physical_name>
+					<type>varchar(n)</type>
+					<constraint></constraint>
+					<default_value></default_value>
+					<auto_increment>false</auto_increment>
+					<foreign_key>false</foreign_key>
+					<not_null>true</not_null>
+					<primary_key>true</primary_key>
+					<unique_key>false</unique_key>
+					<character_set></character_set>
+					<collation></collation>
+					<sequence>
+						<name></name>
+						<schema></schema>
+						<increment></increment>
+						<min_value></min_value>
+						<max_value></max_value>
+						<start></start>
+						<cache></cache>
+						<nocache>false</nocache>
+						<cycle>false</cycle>
+						<order>false</order>
+						<description></description>
+						<data_type></data_type>
+						<decimal_size>0</decimal_size>
+					</sequence>
+				</normal_column>
+				<normal_column>
+					<word_id>eae3a46603d3ea31eca8fd6dd2ca3a18b0573c0b</word_id>
+					<id>63bafe631b449dfc974e0d2f86de98c4e8ad5299</id>
+					<description></description>
+					<unique_key_name></unique_key_name>
+					<logical_name>名称</logical_name>
+					<physical_name>NAME</physical_name>
+					<type>nvarchar(n)</type>
+					<constraint></constraint>
+					<default_value></default_value>
+					<auto_increment>false</auto_increment>
+					<foreign_key>false</foreign_key>
+					<not_null>true</not_null>
 					<primary_key>false</primary_key>
 					<unique_key>false</unique_key>
 					<character_set></character_set>
@@ -3589,6 +3754,36 @@
 	<test_data_list>
 	</test_data_list>
 	<sequence_set>
+		<sequence>
+			<name>seq_test</name>
+			<schema></schema>
+			<increment>1</increment>
+			<min_value>10</min_value>
+			<max_value>99999</max_value>
+			<start>100</start>
+			<cache>20</cache>
+			<nocache>false</nocache>
+			<cycle>true</cycle>
+			<order>true</order>
+			<description>测试序列</description>
+			<data_type>bigint</data_type>
+			<decimal_size>10</decimal_size>
+		</sequence>
+		<sequence>
+			<name>seq_nocache</name>
+			<schema>s1</schema>
+			<increment>5</increment>
+			<min_value></min_value>
+			<max_value></max_value>
+			<start></start>
+			<cache>50</cache>
+			<nocache>true</nocache>
+			<cycle>false</cycle>
+			<order>false</order>
+			<description></description>
+			<data_type>integer(p)</data_type>
+			<decimal_size>7</decimal_size>
+		</sequence>
 	</sequence_set>
 	<trigger_set>
 	</trigger_set>

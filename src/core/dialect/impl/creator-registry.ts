@@ -13,6 +13,10 @@ import { SqlServerDdlCreator, SqlServer2008DdlCreator } from './sqlserver'
 import { PostgresDdlCreator } from './postgresql'
 import { H2DdlCreator } from './h2'
 import { SqliteDdlCreator } from './sqlite'
+import { DB2DdlCreator } from './db2'
+import { HSQLDBDdlCreator } from './hsqldb'
+import { InformixDdlCreator } from './informix'
+import { AccessDdlCreator } from './access'
 import type { DdlTarget } from './types'
 
 /** DDL 生成器构造签名，新增方言只需实现并注册该签名 */
@@ -35,6 +39,10 @@ export const ddlCreatorRegistry: Record<string, DdlCreatorConstructor> = {
   PostgreSQL: PostgresDdlCreator,
   H2: H2DdlCreator,
   SQLite: SqliteDdlCreator,
+  DB2: DB2DdlCreator,
+  HSQLDB: HSQLDBDdlCreator,
+  Informix: InformixDdlCreator,
+  MSAccess: AccessDdlCreator,
 }
 
 /** 创建指定方言的 DDLCreator */

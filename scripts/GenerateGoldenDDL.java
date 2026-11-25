@@ -4,6 +4,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.insightech.er.db.DBManager;
 import org.insightech.er.db.DBManagerFactory;
@@ -16,10 +18,9 @@ import org.insightech.er.editor.persistent.Persistent;
 
 /**
  * 使用 ERMaster 原版 Java 导出链生成样本的 DDL 基线。
- * 参数一：fixtures 目录；参数二：SQL 输出目录。
+ * 参数一：fixtures 目录（自动发现其中的 .erm）；参数二：SQL 输出目录。
  */
 public class GenerateGoldenDDL {
-    private static final List<String> FIXTURES = List.of("core.erm", "ai.erm", "form.erm");
 
     /** 逐样本、逐方言重新加载模型，避免数据库设置和排序影响后续导出。 */
     public static void main(String[] args) throws Exception {
@@ -30,12 +31,24 @@ public class GenerateGoldenDDL {
         Path fixtureDirectory = Path.of(args[0]);
         Path outputDirectory = Path.of(args[1]);
         List<String> databaseIds = DBManagerFactory.getAllDBList();
+        List<String> fixtureNames = listFixtures(fixtureDirectory);
 
-        for (String fixtureName : FIXTURES) {
+        for (String fixtureName : fixtureNames) {
             for (String databaseId : databaseIds) {
                 export(fixtureDirectory, outputDirectory, fixtureName, databaseId);
             }
             System.out.println("已导出 " + fixtureName + " 的 " + databaseIds.size() + " 份 DDL");
+        }
+    }
+
+    /** 按文件名排序收集 fixtures 下的 .erm，跳过仅作模版的 template.erm。 */
+    private static List<String> listFixtures(Path fixtureDirectory) throws Exception {
+        try (Stream<Path> stream = Files.list(fixtureDirectory)) {
+            return stream
+                .map(path -> path.getFileName().toString())
+                .filter(name -> name.endsWith(".erm") && !name.equals("template.erm"))
+                .sorted()
+                .collect(Collectors.toList());
         }
     }
 

@@ -15,6 +15,7 @@ import type {
   ViewModel,
 } from '../../model/types'
 import { getDialectProfile, getSqlType, type DialectProfile } from '../registry'
+import { child, childText } from '../../xml/types'
 import type { DdlTarget } from './types'
 import { compareTables, escapeSql, formatFileSize, lf, replaceLf } from './helpers'
 
@@ -22,6 +23,8 @@ import { compareTables, escapeSql, formatFileSize, lf, replaceLf } from './helpe
 export class DdlCreator {
   protected readonly tables: TableModel[]
   protected readonly commonTableProperties: TablePropertiesModel
+  /** <settings><capital>，对应 Java Settings.isCapital()，开启后名称与类型统一大写 */
+  protected readonly capital: boolean
 
   constructor(
     protected readonly diagram: DiagramModel,
@@ -34,6 +37,8 @@ export class DdlCreator {
       schema: '', tablespaceId: '', storageEngine: '', characterSet: '', collation: '',
       primaryKeyLengthOfText: '', withoutOids: false,
     }
+    const settings = child(diagram.source, 'settings')
+    this.capital = settings ? childText(settings, 'capital') === 'true' : false
   }
 
   /** 生成 Drop 部分；即使全部关闭也保留基类最后追加的换行 */
@@ -70,7 +75,8 @@ export class DdlCreator {
   }
 
   protected filter(value: string): string {
-    return value
+    // Java DDLCreator.filter：capital 为 true 时统一转大写
+    return this.capital ? value.toUpperCase() : value
   }
 
   protected filterName(value: string): string {
@@ -419,7 +425,12 @@ export class DdlCreator {
   }
 
   protected getSequenceDdl(sequence: SequenceModel): string {
-    let ddl = `CREATE SEQUENCE ${this.filterName(this.getNameWithSchema(sequence.schema, sequence.name))}`
+    let ddl = ''
+    // Java 基类同样输出序列描述注释
+    if (sequence.description && this.ddlTarget.inlineTableComment) {
+      ddl += `-- ${replaceLf(sequence.description, `${lf()}-- `)}${lf()}`
+    }
+    ddl += `CREATE SEQUENCE ${this.filterName(this.getNameWithSchema(sequence.schema, sequence.name))}`
     if (sequence.increment) ddl += ` INCREMENT ${sequence.increment}`
     if (sequence.minValue) ddl += ` MINVALUE ${sequence.minValue}`
     if (sequence.maxValue) ddl += ` MAXVALUE ${sequence.maxValue}`
@@ -429,11 +440,32 @@ export class DdlCreator {
     return ddl + ';'
   }
 
+  /** Java TableSet.getAutoSequenceNames：serial/bigserial 列会隐式创建 <表>_<列>_seq 序列 */
+  protected getAutoSequenceNames(): Set<string> {
+    const names = new Set<string>()
+    for (const table of this.tables) {
+      const prefix = `${this.getTableName(table)}_`
+      for (const column of table.columns) {
+        if (column.columnGroupId) continue
+        if (column.typeId === 'serial' || column.typeId === 'bigserial') {
+          names.add(`${prefix}${column.physicalName}_seq`.toUpperCase())
+        }
+      }
+    }
+    return names
+  }
+
   protected getCreateSequences(): string {
     if (!this.diagram.sequences.length) return ''
-    let ddl = `${lf()}/* Create Sequences */${lf(2)}`
-    ddl += this.diagram.sequences.map((sequence) => this.getSequenceDdl(sequence)).join(lf())
-    return ddl + lf(3)
+    const autoSequenceNames = this.getAutoSequenceNames()
+    let ddl = ''
+    for (const sequence of this.diagram.sequences) {
+      const sequenceName = this.getNameWithSchema(sequence.schema, sequence.name).toUpperCase()
+      // 隐式序列由自增列自动创建，不能重复输出
+      if (autoSequenceNames.has(sequenceName)) continue
+      ddl += this.getSequenceDdl(sequence) + lf()
+    }
+    return ddl ? `${lf()}/* Create Sequences */${lf(2)}${ddl}${lf(2)}` : ''
   }
 
   protected getDropSequences(): string {

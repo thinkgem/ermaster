@@ -1,0 +1,176 @@
+{
+  "generator": "scripts/GenerateGoldenDDL.java",
+  "encoding": "UTF-8",
+  "lineFeed": "LF",
+  "sourceSettings": "保留各样本 export_ddl_setting，仅覆盖 encoding 与 lineFeed",
+  "files": [
+    {
+      "fixture": "core.erm",
+      "dialect": "MySQL",
+      "path": "core/mysql.sql",
+      "bytes": 2961,
+      "sha256": "60c5cd72d70ae617f145277e064485439a8fd5373cd096e7d0075d56d16c63d8"
+    },
+    {
+      "fixture": "core.erm",
+      "dialect": "Oracle",
+      "path": "core/oracle.sql",
+      "bytes": 4921,
+      "sha256": "f09bdd67986e8aa33f209612369c8a21ddc0416c966a45921738ef4a8c9982c4"
+    },
+    {
+      "fixture": "core.erm",
+      "dialect": "SQLServer",
+      "path": "core/sqlserver.sql",
+      "bytes": 1814,
+      "sha256": "be7c60aa66579a93b3a5a0432b181b2b6251e3be2db4cb95ea1018d03166447d"
+    },
+    {
+      "fixture": "core.erm",
+      "dialect": "PostgreSQL",
+      "path": "core/postgresql.sql",
+      "bytes": 4911,
+      "sha256": "ae1f4a161db3915e813c2d3a7889af0091ad8e719d3170b39019f02de47e9e7b"
+    },
+    {
+      "fixture": "core.erm",
+      "dialect": "DB2",
+      "path": "core/db2.sql",
+      "bytes": 1726,
+      "sha256": "cdd0f8d28586fcdf1b109969f8867cb3bd164e93d06f28dbcad67b93eb25821b"
+    },
+    {
+      "fixture": "core.erm",
+      "dialect": "H2",
+      "path": "core/h2.sql",
+      "bytes": 4864,
+      "sha256": "468016dff51525325b83bf3c5ece925ecbb325bda500edfa21631e4281532605"
+    },
+    {
+      "fixture": "core.erm",
+      "dialect": "MSAccess",
+      "path": "core/msaccess.sql",
+      "bytes": 1694,
+      "sha256": "e5e213b8632e25ca03699bc1645820885c99a66a3309d49f75b670a24a4ddf3f"
+    },
+    {
+      "fixture": "core.erm",
+      "dialect": "HSQLDB",
+      "path": "core/hsqldb.sql",
+      "bytes": 1697,
+      "sha256": "12b7e561034932a05f46ef5e8342ccfa044e0421fe2cc3795ed5bb5f77bef7ea"
+    },
+    {
+      "fixture": "core.erm",
+      "dialect": "SQLite",
+      "path": "core/sqlite.sql",
+      "bytes": 1564,
+      "sha256": "67744140fb31343f669449d219def79b6b8f2282486583279af7a1f16960e7bb"
+    },
+    {
+      "fixture": "core.erm",
+      "dialect": "Informix",
+      "path": "core/informix.sql",
+      "bytes": 1704,
+      "sha256": "2ae713d99d6b6a649b1049d39ddf8a6dbefe9e72cc53d46baf0c613481a1b945"
+    },
+    {
+      "fixture": "core.erm",
+      "dialect": "SQLServer 2008",
+      "path": "core/sqlserver-2008.sql",
+      "bytes": 1814,
+      "sha256": "be7c60aa66579a93b3a5a0432b181b2b6251e3be2db4cb95ea1018d03166447d"
+    },
+    {
+      "fixture": "core.erm",
+      "dialect": "StandardSQL",
+      "path": "core/standardsql.sql",
+      "bytes": 1708,
+      "sha256": "6b9b071ef8194bc483e49ff855f708c932acc95b36e5a3949af21b7eeaa66fbc"
+    },
+    {
+      "fixture": "test.erm",
+      "dialect": "MySQL",
+      "path": "test/mysql.sql",
+      "bytes": 3817,
+      "sha256": "9f476104f9b04bf6b9282559384328bbfa992b709af95b94c03e68bd430fee11"
+    },
+    {
+      "fixture": "test.erm",
+      "dialect": "Oracle",
+      "path": "test/oracle.sql",
+      "bytes": 6964,
+      "sha256": "3068ea40cc4b02a81a2ae89c4d3d8969ebb3c57b458ba3c3ff4881e9d103a43c"
+    },
+    {
+      "fixture": "test.erm",
+      "dialect": "SQLServer",
+      "path": "test/sqlserver.sql",
+      "bytes": 3896,
+      "sha256": "9f3e2d7d7fa27378ed25cd7d02fb62b9868d7166c837e98f212ff23c6cfa0c48"
+    },
+    {
+      "fixture": "test.erm",
+      "dialect": "PostgreSQL",
+      "path": "test/postgresql.sql",
+      "bytes": 6977,
+      "sha256": "35db5728173fb4544cc6f97ed7e163807e196495dfc5f947994c6bccac2993d6"
+    },
+    {
+      "fixture": "test.erm",
+      "dialect": "DB2",
+      "path": "test/db2.sql",
+      "bytes": 3669,
+      "sha256": "302f348542d9a553d9223b482eaff42852e51c8460ac3308f043db27cae64c1a"
+    },
+    {
+      "fixture": "test.erm",
+      "dialect": "H2",
+      "path": "test/h2.sql",
+      "bytes": 6843,
+      "sha256": "2fdfe9df9a6a9bf238edc27831279097147aefb4e78290fd5ac948ed8442ea7c"
+    },
+    {
+      "fixture": "test.erm",
+      "dialect": "MSAccess",
+      "path": "test/msaccess.sql",
+      "bytes": 3279,
+      "sha256": "87651e28cee3be7be63bf5708203355b61746542ec11bcc7a0ae7acff27f6d72"
+    },
+    {
+      "fixture": "test.erm",
+      "dialect": "HSQLDB",
+      "path": "test/hsqldb.sql",
+      "bytes": 3551,
+      "sha256": "8a371ce78c9f24671de64f62d389fa13a13440f7c77d12d8e22de8a34fa1cc23"
+    },
+    {
+      "fixture": "test.erm",
+      "dialect": "SQLite",
+      "path": "test/sqlite.sql",
+      "bytes": 2998,
+      "sha256": "5241df1f4fbe52e6498017ee929b926e7b2e84e2446912375fc0ec2b66993c9b"
+    },
+    {
+      "fixture": "test.erm",
+      "dialect": "Informix",
+      "path": "test/informix.sql",
+      "bytes": 3513,
+      "sha256": "20c952d7702b81f505279dd67e0dd5aec22e8be7346521bb813a24e76709fde4"
+    },
+    {
+      "fixture": "test.erm",
+      "dialect": "SQLServer 2008",
+      "path": "test/sqlserver-2008.sql",
+      "bytes": 3911,
+      "sha256": "4c5f78e8054da1de2e25738acbc0be97f0a175db921e578eaf76470a4589bea4"
+    },
+    {
+      "fixture": "test.erm",
+      "dialect": "StandardSQL",
+      "path": "test/standardsql.sql",
+      "bytes": 3546,
+      "sha256": "520b6a3210819c8634bbde45a3932d8d480ffc0c5a50bcc74dbbc57d1bec6936"
+    }
+  ]
+}

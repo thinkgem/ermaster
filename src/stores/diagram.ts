@@ -82,9 +82,9 @@ import {
   writeProjectBinary,
   writeProjectText,
 } from '../bridge/project'
-// 内置模板（fixtures/test.erm）直接内联进构建产物：
+// 内置模板（fixtures/template.erm）直接内联进构建产物：
 // 插件 UI 运行在 sandbox iframe 中，打包后无法 fetch 包内文件，运行时会报 "Load failed"。
-import templateErmSource from '../../fixtures/test.erm?raw'
+import templateErmSource from '../../fixtures/template.erm?raw'
 
 /** 支持的模型导出格式 */
 export type ExportFormat = 'ddl' | 'html' | 'xlsx' | 'svg' | 'png'
@@ -888,7 +888,7 @@ export const useDiagramStore = defineStore('diagram', () => {
 
   /**
    * 基于内置模板新建模型。
-   * 模板来自 fixtures/test.erm（构建时内联），包含完整的词典、表、关系等，
+   * 模板来自 fixtures/template.erm（构建时内联），包含完整的词典、表、关系等，
    * 用户可在此基础上修改并另存为自己的模型。
    */
   async function newFromTemplate(): Promise<void> {
@@ -1177,7 +1177,7 @@ export const useDiagramStore = defineStore('diagram', () => {
 
   /**
    * 在工程内新建 .erm 文件并打开。
-   * 内容取内置模板 fixtures/test.erm（与工具栏“基于模板新建”一致）。
+   * 内容取内置模板 fixtures/template.erm（与工具栏“基于模板新建”一致）。
    * path 不带目录时直接放根目录；带目录时宿主会自动创建父级。
    * 目标已存在且未确认覆盖时，只记录待确认路径并返回 false，由 UI 弹出覆盖提示。
    */

@@ -151,7 +151,7 @@ function openCreateProjectFileDialog(): void {
   activeDialog.value = { kind: 'createProjectFile' }
 }
 /**
- * 工具栏加号：工程模式下新建工程文件（内容基于 test.erm），
+ * 工具栏加号：工程模式下新建工程文件（内容基于 template.erm），
  * 否则按原行为基于内置模板新建一个未命名模型。
  */
 function handleNewFileClick(): void {
@@ -600,12 +600,12 @@ function saveNote(draft: NoteDraft): void {
           </li>
         </ul>
       </div>
-      <!-- 文件操作组：工程模式下新建工程文件（基于 test.erm），单文件模式下基于模板新建模型 -->
+      <!-- 文件操作组：工程模式下新建工程文件（基于 template.erm），单文件模式下基于模板新建模型 -->
       <button
         class="toolbar__icon"
         type="button"
         :title="store.isProjectMode
-          ? (store.zh ? '在工程内新建 .erm（基于 test.erm）' : 'New .erm in project (from test.erm)')
+          ? (store.zh ? '在工程内新建 .erm（基于 template.erm）' : 'New .erm in project (from template.erm)')
           : (store.zh ? '基于模板新建模型' : 'New model from template')"
         @click="handleNewFileClick"
       >
@@ -1151,14 +1151,14 @@ function saveNote(draft: NoteDraft): void {
     <!-- 工程内新建空 .erm 文件 -->
     <AppDialog
       v-if="activeDialog?.kind === 'createProjectFile'"
-      :title="store.zh ? '新建工程文件（基于 test.erm）' : 'New project file (from test.erm)'"
+      :title="store.zh ? '新建工程文件（基于 template.erm）' : 'New project file (from template.erm)'"
       width="480px"
       @close="activeDialog = null"
     >
       <p class="muted">
         {{ store.zh
-          ? '输入新文件名（相对工程根），例如 new_module.erm 或 src/my.erm；新文件内容以 test.erm 为模板。宿主会自动创建父目录。'
-          : 'Enter a filename relative to the project root, e.g. new_module.erm or src/my.erm. The new file is created from test.erm. Parent folders are auto-created.' }}
+          ? '输入新文件名（相对工程根），例如 new_module.erm 或 src/my.erm；新文件内容以 template.erm 为模板。宿主会自动创建父目录。'
+          : 'Enter a filename relative to the project root, e.g. new_module.erm or src/my.erm. The new file is created from template.erm. Parent folders are auto-created.' }}
       </p>
       <p v-if="store.pendingCreateOverwrite" class="banner">
         {{ store.zh

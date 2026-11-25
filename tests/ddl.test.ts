@@ -5,7 +5,7 @@
  */
 
 /**
- * DDL 逐字符基线回归：3 份真实 .erm × 12 个方言。
+ * DDL 逐字符基线回归：真实 .erm × 12 个方言。
  * 不修剪尾部空行，也不做大小写或换行归一化。
  */
 import { readFileSync } from 'node:fs'
@@ -15,6 +15,11 @@ import { generateDdl } from '../src/core/dialect/ddl'
 import { dialectProfiles } from '../src/core/dialect/registry'
 import { ErmDocument } from '../src/core/parser/erm-document'
 
+/**
+ * core：JeeSite 常规业务表；
+ * test：在 core 基础上补充索引、视图、全局序列、自增列、外键与大写表。
+ * template.erm 仅作为新建样本的模版，不参与基线。
+ */
 const fixtureNames = ['core', 'test']
 
 /** 方言 ID 转为基线文件名片段 */
@@ -35,7 +40,7 @@ function differenceMessage(actual: string, expected: string): string {
   ].join('\n')
 }
 
-describe.skip('TypeScript DDL 与 Java 基线逐字符一致（缺少 golden 基线文件）', () => {
+describe('TypeScript DDL 与 Java 基线逐字符一致', () => {
   for (const fixture of fixtureNames) {
     const document = ErmDocument.parse(readFileSync(resolve(process.cwd(), 'fixtures', `${fixture}.erm`), 'utf8'))
     for (const profile of dialectProfiles) {
@@ -49,4 +54,15 @@ describe.skip('TypeScript DDL 与 Java 基线逐字符一致（缺少 golden 基
       })
     }
   }
+
+  // capital 是全局设置（settings/capital），单独用断言验证大写开关，避免额外维护一份样本
+  it('test.erm / capital=true 时标识符与类型统一大写', () => {
+    const source = readFileSync(resolve(process.cwd(), 'fixtures', 'test.erm'), 'utf8')
+      .replace('<capital>false</capital>', '<capital>true</capital>')
+    const ddl = generateDdl(ErmDocument.parse(source), 'MySQL')
+    expect(ddl).toContain('CREATE TABLE TEST_TREE')
+    expect(ddl).toContain('CREATE TABLE TEST_UPPER')
+    expect(ddl).toContain('VARCHAR(64)')
+    expect(ddl).not.toContain('test_tree')
+  })
 })
