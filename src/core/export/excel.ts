@@ -125,7 +125,7 @@ function dataRows(rows: CellValue[][]): SheetRow[] {
 /** 构造目录、逐表工作表和有内容时的辅助工作表 */
 function createSheets(model: DiagramModel, zh: boolean, useLogicalName: boolean): SheetData[] {
   const allocateName = createSheetNameAllocator()
-  const directoryName = allocateName('List of sheets', 'List of sheets')
+  const directoryName = allocateName(zh ? '对象列表' : 'Object List', zh ? '对象列表' : 'Object List')
   const tableSheets = model.tables.map((table, tableIndex): SheetData => {
     const displayName = useLogicalName
       ? table.logicalName || table.physicalName

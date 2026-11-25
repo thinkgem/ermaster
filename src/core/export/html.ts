@@ -98,7 +98,7 @@ export function generateHtml(model: DiagramModel, options: HtmlExportOptions = {
   const zh = options.locale !== 'en'
   const title = options.title || 'ERMaster'
   const labels = zh
-    ? { tables: '表', relations: '关系', views: '视图', sequences: '序列', words: '词典', groups: '列分组', summary: '模型概览' }
+    ? { tables: '表', relations: '关系', views: '视图', sequences: '序列', words: '词典', groups: '列分组', summary: '对象列表' }
     : { tables: 'Tables', relations: 'Relations', views: 'Views', sequences: 'Sequences', words: 'Dictionary', groups: 'Column groups', summary: 'Diagram overview' }
   const overviewHtml = model.tables.map((table, index) => `<tr><td><a href="#table-${index}">${escapeHtml(table.physicalName)}</a></td><td>${escapeHtml(table.logicalName)}</td><td>${escapeHtml(table.schema)}</td><td>${table.columns.length}</td><td>${table.indexes.length}</td><td>${escapeHtml(table.description)}</td></tr>`).join('')
   const relations = model.relations.map((relation) => [
@@ -159,7 +159,7 @@ ${dataTable(columnHeaders(zh), columnRows(view.columns))}
 <nav><a href="#tables">${escapeHtml(labels.tables)} (${model.tables.length})</a><a href="#relations">${escapeHtml(labels.relations)} (${model.relations.length})</a><a href="#views">${escapeHtml(labels.views)} (${model.views.length})</a><a href="#sequences">${escapeHtml(labels.sequences)} (${model.sequences.length})</a><a href="#words">${escapeHtml(labels.words)} (${model.words.length})</a><a href="#groups">${escapeHtml(labels.groups)} (${model.columnGroups.length})</a></nav></header>
 <main>
 <section id="tables"><h2>${escapeHtml(labels.summary)}</h2>
-<div class="table-wrap"><table><thead><tr>${(zh ? ['物理名', '逻辑名', '模式', '列数', '索引数', '说明'] : ['Physical name', 'Logical name', 'Schema', 'Columns', 'Indexes', 'Description']).map((header) => `<th>${escapeHtml(header)}</th>`).join('')}</tr></thead><tbody>${overviewHtml}</tbody></table></div></section>
+<div class="table-wrap" style="margin-bottom: 34px;"><table><thead><tr>${(zh ? ['物理名', '逻辑名', '模式', '列数', '索引数', '说明'] : ['Physical name', 'Logical name', 'Schema', 'Columns', 'Indexes', 'Description']).map((header) => `<th>${escapeHtml(header)}</th>`).join('')}</tr></thead><tbody>${overviewHtml}</tbody></table></div></section>
 ${model.tables.map((table, index) => renderTable(table, index, zh)).join('\n')}
 <section id="relations"><h2>${escapeHtml(labels.relations)}</h2>${dataTable(zh ? ['名称', '父表', '被引用列', '子表', '父侧基数', '子侧基数', 'ON DELETE', 'ON UPDATE', '引用主键'] : ['Name', 'Parent table', 'Referenced column', 'Child table', 'Parent cardinality', 'Child cardinality', 'ON DELETE', 'ON UPDATE', 'References PK'], relations)}</section>
 <section id="views"><h2>${escapeHtml(labels.views)}</h2>${viewSections || `<p class="empty">—</p>`}</section>
