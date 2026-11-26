@@ -1,9 +1,9 @@
 {
-  "name": "dbx-plugin-erm",
+  "name": "ermaster",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "DBX plugin: ERMaster .erm viewer/editor with multi-dialect export",
+  "description": "DB diagram viewer/editor with multi-dialect export, jeesite.com",
   "license": "GPL-3.0",
   "scripts": {
     "build": "vite build && node scripts/build-marker.mjs",

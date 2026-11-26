@@ -29,9 +29,9 @@ const progress = ref('')
 const formats: { id: ExportFormat; extension: string; zh: string; en: string }[] = [
   { id: 'ddl', extension: '.sql', zh: 'DDL SQL', en: 'DDL SQL' },
   { id: 'html', extension: '.html', zh: 'HTML 模型报告', en: 'HTML model report' },
-  { id: 'xlsx', extension: '.xlsx', zh: 'Excel 工作簿', en: 'Excel workbook' },
-  { id: 'png', extension: '.png', zh: 'PNG 位图', en: 'PNG image' },
   { id: 'svg', extension: '.svg', zh: 'SVG 矢量图', en: 'SVG vector image' },
+  { id: 'png', extension: '.png', zh: 'PNG 位图', en: 'PNG image' },
+  { id: 'xlsx', extension: '.xlsx', zh: 'Excel 工作簿', en: 'Excel workbook' },
 ]
 const filteredDatabases = computed(() => dialectProfiles)
 /** 是否勾选了 DDL，决定是否显示数据库选择区 */
