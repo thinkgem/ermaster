@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # ──────────────────────────────────────────────────────────────────────────
-#  dbx-dev.sh — 一键脚本：编译 DBX 宿主（可选）→ 构建 ERM 插件 → 预置到宿主 → 启动 DBX
+#  build-dbx.sh — 一键脚本：编译 DBX 宿主（可选）→ 构建 ERM 插件 → 预置到宿主 → 启动 DBX
 #
 #  用法：
-#    ./bin/dbx-dev.sh                 # 默认：只编译插件（宿主 binary 已存在时最快）
-#    ./bin/dbx-dev.sh --host          # 强制重编译 DBX 宿主（Rust cargo check 增量）
-#    ./bin/dbx-dev.sh --full          # 完整重编译：DBX 宿主 cargo build + 插件
-#    ./bin/dbx-dev.sh --plugin-only   # 只构建插件（跳过宿主任何动作）
-#    ./bin/dbx-dev.sh --install-only  # 只把已有的 .dbxp 重新安装到宿主（不编译）
-#    ./bin/dbx-dev.sh --typecheck     # 插件 typecheck + vitest（不启动 DBX）
-#    ./bin/dbx-dev.sh --no-run        # 编译+打包+安装完成但不启动 DBX
-#    ./bin/dbx-dev.sh --kill          # 杀掉所有 DBX 进程（不编译不启动）
-#    ./bin/dbx-dev.sh --help          # 帮助
+#    ./bin/build-dbx.sh                 # 默认：只编译插件（宿主 binary 已存在时最快）
+#    ./bin/build-dbx.sh --host          # 强制重编译 DBX 宿主（Rust cargo check 增量）
+#    ./bin/build-dbx.sh --full          # 完整重编译：DBX 宿主 cargo build + 插件
+#    ./bin/build-dbx.sh --plugin-only   # 只构建插件（跳过宿主任何动作）
+#    ./bin/build-dbx.sh --install-only  # 只把已有的 .dbxp 重新安装到宿主（不编译）
+#    ./bin/build-dbx.sh --typecheck     # 插件 typecheck + vitest（不启动 DBX）
+#    ./bin/build-dbx.sh --no-run        # 编译+打包+安装完成但不启动 DBX
+#    ./bin/build-dbx.sh --kill          # 杀掉所有 DBX 进程（不编译不启动）
+#    ./bin/build-dbx.sh --help          # 帮助
 #
 #  退出码：
 #    0  全部成功
@@ -28,7 +28,7 @@ set -euo pipefail
 # ── 颜色 ─────────────────────────────────────────────────────────────────
 C_RESET='\033[0m'; C_RED='\033[31m'; C_GREEN='\033[32m'
 C_YELLOW='\033[33m'; C_BLUE='\033[34m'; C_BOLD='\033[1m'
-log()  { echo -e "${C_BLUE}[dbx-dev]${C_RESET} $*"; }
+log()  { echo -e "${C_BLUE}[build-dbx]${C_RESET} $*"; }
 ok()   { echo -e "${C_GREEN}✓${C_RESET} $*"; }
 warn() { echo -e "${C_YELLOW}!${C_RESET} $*"; }
 fail() { echo -e "${C_RED}✗${C_RESET} $*" >&2; }
@@ -81,7 +81,7 @@ HOST_PLUGIN_ROOT="$HOME/Library/Application Support/com.dbx.app/plugins/$PLUGIN_
 
 # DBX debug binary
 DBX_BIN="${DBX_ROOT}/target/debug/dbx"
-DBX_LOG="/tmp/dbx-dev.log"
+DBX_LOG="/tmp/build-dbx.log"
 
 # macOS 构建兜底
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Library/Developer/CommandLineTools}"
@@ -93,7 +93,7 @@ if [[ $PLUGIN_ONLY -eq 0 && $INSTALL_ONLY -eq 0 && $DO_KILL -eq 0 && $TYPECHECK_
   [[ -d "$DBX_ROOT" ]] || die "找不到 DBX 宿主目录: $DBX_ROOT（期望与插件同级 ../dbx）"
 fi
 
-echo -e "${C_BOLD}=== dbx-dev.sh 一键脚本 ===${C_RESET}"
+echo -e "${C_BOLD}=== build-dbx.sh 一键脚本 ===${C_RESET}"
 echo "  插件    : $PLUGIN_ID @ $PLUGIN_VERSION"
 echo "  插件根  : $PLUGIN_ROOT"
 echo "  宿主根  : ${DBX_ROOT:-（跳过）}"
