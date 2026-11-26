@@ -37,17 +37,25 @@ const filteredDatabases = computed(() => dialectProfiles)
 /** 是否勾选了 DDL，决定是否显示数据库选择区 */
 const needsDdl = computed(() => selectedFormats.value.includes('ddl'))
 
-/** 勾选/取消一个导出格式；至少保留一项 */
+/** 勾选/取消一个导出格式；勾选顺序即导出顺序，变化后立即记忆 */
 function toggleFormat(id: ExportFormat): void {
   if (exporting.value) return
   selectedFormats.value = selectedFormats.value.includes(id)
     ? selectedFormats.value.filter((item) => item !== id)
     : [...selectedFormats.value, id]
+  void store.rememberExportFormats([...selectedFormats.value])
 }
 
-/** 恢复上次选择；从未保存时默认选中模型数据库 */
+/** 恢复上次选择；从未保存时保持空白，由用户自行勾选 */
 onMounted(async () => {
-  const remembered = await store.loadDdlDatabases()
+  const [rememberedFormats, remembered] = await Promise.all([
+    store.loadExportFormats(),
+    store.loadDdlDatabases(),
+  ])
+  if (rememberedFormats !== null) {
+    const availableFormats = new Set(formats.map((item) => item.id))
+    selectedFormats.value = [...new Set(rememberedFormats.filter((id) => availableFormats.has(id)))]
+  }
   const available = new Set(dialectProfiles.map((profile) => profile.id))
   if (remembered !== null) {
     selectedDatabases.value = [...new Set(remembered.filter((id) => available.has(id)))]

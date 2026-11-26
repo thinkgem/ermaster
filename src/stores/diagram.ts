@@ -132,6 +132,33 @@ function normalizeDdlDatabases(value: unknown): string[] | null {
   return [...new Set(value.filter((item): item is string => typeof item === 'string' && item.length > 0))]
 }
 
+/** 导出格式选择：与多数据库选择一致，优先宿主 storage，不可用时回退 localStorage */
+const EXPORT_FORMATS_STORAGE_KEY = 'erm.export.formats'
+
+/** 全部合法导出格式，用于过滤历史残留值 */
+const EXPORT_FORMAT_IDS: readonly ExportFormat[] = ['ddl', 'html', 'xlsx', 'svg', 'png']
+
+/** localStorage 安全读写，宿主不可用时兜底 */
+function readLocalExportFormats(): ExportFormat[] | null {
+  try {
+    const raw = localStorage.getItem(EXPORT_FORMATS_STORAGE_KEY)
+    if (!raw) return null
+    return normalizeExportFormats(JSON.parse(raw))
+  } catch { /* localStorage 不可用时忽略 */ }
+  return null
+}
+
+function writeLocalExportFormats(formats: ExportFormat[]): void {
+  try { localStorage.setItem(EXPORT_FORMATS_STORAGE_KEY, JSON.stringify(formats)) } catch { /* 忽略 */ }
+}
+let sessionExportFormats: ExportFormat[] | null = null
+
+/** 清理持久化值并保持用户勾选顺序；返回 null 表示无有效历史 */
+function normalizeExportFormats(value: unknown): ExportFormat[] | null {
+  if (!Array.isArray(value)) return null
+  return [...new Set(value.filter((item): item is ExportFormat => EXPORT_FORMAT_IDS.includes(item as ExportFormat)))]
+}
+
 /** 当前选中的对象类型 */
 export type SelectionKind = 'diagram' | 'table' | 'view' | 'note' | 'relation' | 'sequence' | 'word' | 'columnGroup' | 'column'
 export type ObjectSelectionKind = Exclude<SelectionKind, 'diagram' | 'column'>
@@ -1609,6 +1636,44 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
   }
 
+  /** 读取上次的导出格式选择；优先宿主 storage，再 localStorage，最后会话内存 */
+  async function loadExportFormats(): Promise<ExportFormat[] | null> {
+    const host = getHost()
+    if (host?.storage && host.capabilities.storage !== false) {
+      try {
+        const saved = normalizeExportFormats(await host.storage.get(EXPORT_FORMATS_STORAGE_KEY))
+        if (saved !== null) {
+          sessionExportFormats = [...saved]
+          writeLocalExportFormats(saved)
+          return [...saved]
+        }
+      } catch {
+        // 宿主存储不可用时继续尝试 localStorage
+      }
+    }
+    const localSaved = readLocalExportFormats()
+    if (localSaved !== null) {
+      sessionExportFormats = [...localSaved]
+      return [...localSaved]
+    }
+    return sessionExportFormats === null ? null : [...sessionExportFormats]
+  }
+
+  /** 记住导出格式顺序；宿主和 localStorage 双写，失败只影响跨会话记忆 */
+  async function rememberExportFormats(formats: ExportFormat[]): Promise<void> {
+    const normalized = normalizeExportFormats(formats) ?? []
+    sessionExportFormats = [...normalized]
+    writeLocalExportFormats(normalized)
+    const host = getHost()
+    if (host?.storage && host.capabilities.storage !== false) {
+      try {
+        await host.storage.set(EXPORT_FORMATS_STORAGE_KEY, normalized)
+      } catch {
+        // 已保留 localStorage 和会话记忆
+      }
+    }
+  }
+
   /**
    * 按用户选择顺序逐个另存 DDL。
    * 所有文件共用同一份 XML 快照，取消或失败立即停止，且不改变文档保存基线和历史。
@@ -1832,6 +1897,8 @@ export const useDiagramStore = defineStore('diagram', () => {
     exportDdl,
     loadDdlDatabases,
     rememberDdlDatabases,
+    loadExportFormats,
+    rememberExportFormats,
     exportDdlBatch,
     initialize,
   }
