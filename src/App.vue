@@ -1493,8 +1493,8 @@ function saveNote(draft: NoteDraft): void {
   /* 组合按钮位于工具栏最左侧，向左对齐会溢出屏幕，改为向右展开 */
   left: 0;
   z-index: 50;
-  min-width: 220px;
-  max-width: min(420px, 70vw);
+  min-width: min(440px, calc(100vw - 120px));
+  max-width: min(840px, calc(100vw - 120px));
   max-height: 320px;
   overflow-y: auto;
   margin: 0;

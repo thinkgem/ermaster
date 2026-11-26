@@ -167,7 +167,7 @@ ${model.tables.map((table, index) => renderTable(table, index, zh)).join('\n')}
 <section id="words"><h2>${escapeHtml(labels.words)}</h2>${dataTable(zh ? ['物理名', '逻辑名', '类型', '长度', '小数位', '说明'] : ['Physical name', 'Logical name', 'Type', 'Length', 'Scale', 'Description'], words)}</section>
 <section id="groups"><h2>${escapeHtml(labels.groups)}</h2>${groupSections || `<p class="empty">—</p>`}</section>
 </main>
-<footer>DBX ERMaster · ${escapeHtml(zh ? '本地生成的自包含模型报告' : 'Self-contained report generated locally')}</footer>
+<footer>${escapeHtml(zh ? '本地生成的自包含模型报告' : 'Self-contained report generated locally')} Powered By ERMaster · <a href="https://jeesite.com">JeeSite</a></footer>
 </body>
 </html>
 `

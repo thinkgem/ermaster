@@ -585,8 +585,8 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
   }).join('')
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" viewBox="${n(viewX)} ${n(viewY)} ${n(width)} ${n(height)}" role="img" aria-label="ER diagram" font-family="Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif">
-<title>${escapeXml(model.database)} ER diagram</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" viewBox="${n(viewX)} ${n(viewY)} ${n(width)} ${n(height)}" role="img" aria-label="ER diagram · JeeSite" font-family="Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+<title>${escapeXml(model.database)} ER diagram · JeeSite</title>
 <defs><marker id="relation-arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L10,5 L0,10 Z" fill="${palette.muted}"/></marker></defs>
 <rect x="${n(viewX)}" y="${n(viewY)}" width="${n(width)}" height="${n(height)}" fill="${escapeXml(background)}"/>
 <g id="relations">${relationSvg}</g>
