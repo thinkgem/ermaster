@@ -43,8 +43,16 @@ const diagramCanvasRef = ref<InstanceType<typeof DiagramCanvas> | null>(null)
 /** 当前放置模式激活的节点类型 */
 const placementActive = shallowRef<PlacementKind | null>(null)
 
-/** 左侧对象树侧边栏状态 */
-const sidebarVisible = shallowRef(true)
+/**
+ * 静态部署模式：无宿主且通过 ?file= 参数直接打开服务器上的 .erm 文件。
+ * 该模式定位为只读查阅，默认折叠对象树并在文件加载后适应整图。
+ */
+const staticFileMode = !getHost()
+  && typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).has('file')
+
+/** 左侧对象树侧边栏状态；静态文件模式默认折叠，把画布留给整图 */
+const sidebarVisible = shallowRef(!staticFileMode)
 const sidebarWidth = shallowRef(240)
 
 /** 开始拖拽调整侧边栏宽度 */
@@ -699,15 +707,6 @@ function saveNote(draft: NoteDraft): void {
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7 10l5 5 5-5M12 15V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <button
-        class="toolbar__icon"
-        type="button"
-        :disabled="!store.model"
-        :title="sidebarVisible ? (store.zh ? '隐藏对象树' : 'Hide object tree') : (store.zh ? '显示对象树' : 'Show object tree')"
-        @click="sidebarVisible = !sidebarVisible"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6M15 5h6M3 12h6M15 12h6M3 19h6M15 19h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="11" cy="5" r="1.5" fill="currentColor"/><circle cx="11" cy="12" r="1.5" fill="currentColor"/><circle cx="11" cy="19" r="1.5" fill="currentColor"/></svg>
-      </button>
       <!-- 历史组 -->
       <span class="toolbar__sep"></span>
       <button
@@ -815,6 +814,19 @@ function saveNote(draft: NoteDraft): void {
         class="app__sidebar"
         :style="{ width: sidebarWidth + 'px' }"
       >
+        <!-- 侧边栏头部：右上角折叠按钮，替代工具栏上的对象树开关 -->
+        <div class="app__sidebar-head">
+          <span class="app__sidebar-title">{{ store.zh ? '对象树' : 'Object tree' }}</span>
+          <button
+            class="app__sidebar-action"
+            type="button"
+            :title="store.zh ? '折叠对象树' : 'Hide object tree'"
+            :aria-label="store.zh ? '折叠对象树' : 'Hide object tree'"
+            @click="sidebarVisible = false"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 9.5 12 12l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
         <div v-if="store.isProjectMode" class="project-panel">
           <div class="project-panel__head">
             <span class="project-panel__name" :title="store.projectFolder?.name">
@@ -909,8 +921,20 @@ function saveNote(draft: NoteDraft): void {
         class="app__sidebar-resizer"
         @mousedown="startResizeSidebar"
       ></div>
+      <!-- 侧边栏折叠后，画布左上角保留展开按钮，提示这里可以展开 -->
+      <button
+        v-if="!sidebarVisible"
+        class="app__sidebar-expand"
+        type="button"
+        :title="store.zh ? '展开对象树' : 'Show object tree'"
+        :aria-label="store.zh ? '展开对象树' : 'Show object tree'"
+        @click="sidebarVisible = true"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.8"/><path d="M12.5 9.5 15 12l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <DiagramCanvas
         ref="diagramCanvasRef"
+        :auto-fit="staticFileMode"
         @edit-table="openTable"
         @edit-note="openNote"
         @edit-column="openColumn"
@@ -1595,6 +1619,7 @@ function saveNote(draft: NoteDraft): void {
   min-height: 0;
   display: flex;
   overflow: hidden;
+  position: relative;
 }
 
 .app__sidebar {
@@ -1602,6 +1627,92 @@ function saveNote(draft: NoteDraft): void {
   height: 100%;
   background: var(--panel);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 侧边栏头部：标题 + 折叠按钮 */
+.app__sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.app__sidebar-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* 侧边栏头部的折叠按钮 */
+.app__sidebar-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.app__sidebar-action:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.app__sidebar-action svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 对象树填满侧边栏剩余高度（子组件根节点继承父级 scoped 属性） */
+.app__sidebar > .tree {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+/* 侧边栏折叠后，画布左上角的展开按钮 */
+.app__sidebar-expand {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  opacity: 0.9;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.app__sidebar-expand:hover {
+  opacity: 1;
+  background: var(--hover);
+}
+
+.app__sidebar-expand svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* 工程模式文件列表：工程句柄已授权，点击切换文件，编辑按开关自动保存 */

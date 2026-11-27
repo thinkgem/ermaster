@@ -35,6 +35,9 @@ import '@vue-flow/controls/dist/style.css'
 /** 可新建的节点类型 */
 export type PlacementKind = 'table' | 'note'
 
+/** autoFit：文件加载后自动适应整图（静态部署 + ?file= 查阅模式使用） */
+const props = withDefaults(defineProps<{ autoFit?: boolean }>(), { autoFit: false })
+
 const emit = defineEmits<{
   editTable: [tableId: string]
   editNote: [noteId: string]
@@ -271,12 +274,16 @@ watch(
   { immediate: true },
 )
 
-// 每份文件都从 100% 开始；适配整图只由用户显式触发
+// 每份文件默认从 100% 开始；静态文件查阅模式改为适应整图，打开即可看全
 watch(
   () => store.fileName,
   async () => {
     resizedIds.value = new Set()
     await nextTick()
+    if (props.autoFit) {
+      await fitEntireDiagram(0)
+      return
+    }
     await setViewport({ x: 0, y: 0, zoom: 1 })
   },
 )
@@ -484,6 +491,13 @@ function handlePlacementKeydown(event: KeyboardEvent): void {
 
 onMounted(() => {
   window.addEventListener('keydown', handlePlacementKeydown)
+  // 静态查阅模式：画布可能在文件名赋值之后才挂载，fileName 的 watch 不会触发，
+  // 这里等一帧画布尺寸就绪后补一次适应整图
+  if (props.autoFit && store.model) {
+    requestAnimationFrame(() => {
+      void fitEntireDiagram(0)
+    })
+  }
   // 把 VueFlow 根容器传给 store，用于 SVG/PNG 导出统一矢量路径
   const vueFlowEl = canvasEl.value?.querySelector('.vue-flow') as HTMLElement | null
   store.setVueFlowRoot(vueFlowEl)
