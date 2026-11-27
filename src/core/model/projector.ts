@@ -85,7 +85,11 @@ interface ProjectContext {
 }
 
 /** 解析列的显示名称、完整类型数据与描述，处理词典与外键继承。 */
-function resolveColumn(element: XmlElement, context: ProjectContext, seen = new Set<string>()): {
+function resolveColumn(
+  element: XmlElement,
+  context: ProjectContext,
+  seen = new Set<string>(),
+): {
   physicalName: string
   logicalName: string
   type: string
@@ -113,11 +117,8 @@ function resolveColumn(element: XmlElement, context: ProjectContext, seen = new 
       seen.add(referencedId)
       const resolved = resolveColumn(referenced, context, seen)
       // XMLLoader 会把 serial 外键降级为普通整数，避免子列隐式创建序列。
-      const typeId = resolved.typeId === 'serial'
-        ? 'integer'
-        : resolved.typeId === 'bigserial'
-          ? 'bigint'
-          : resolved.typeId
+      const typeId =
+        resolved.typeId === 'serial' ? 'integer' : resolved.typeId === 'bigserial' ? 'bigint' : resolved.typeId
       return {
         ...resolved,
         typeId,
@@ -171,8 +172,12 @@ function projectColumn(element: XmlElement, context: ProjectContext): ColumnMode
     foreignKey: bool(element, 'foreign_key') || (referenced !== '' && referenced !== 'null'),
     characterSet: nil(childText(element, 'character_set')),
     collation: nil(childText(element, 'collation')),
-    referencedColumnIds: childrenOf(element, 'referenced_column').map((item) => item.text ?? '').filter((id) => id && id !== 'null'),
-    relationIds: childrenOf(element, 'relation').map((item) => item.text ?? '').filter((id) => id && id !== 'null'),
+    referencedColumnIds: childrenOf(element, 'referenced_column')
+      .map((item) => item.text ?? '')
+      .filter((id) => id && id !== 'null'),
+    relationIds: childrenOf(element, 'relation')
+      .map((item) => item.text ?? '')
+      .filter((id) => id && id !== 'null'),
     referencedByRelationIds: [],
     autoIncrementSetting: projectSequence(child(element, 'sequence'), element),
     source: element,
@@ -397,22 +402,23 @@ export function projectDiagram(document: ErmDocument): DiagramModel {
   }
 
   // 全局列分组必须先于表投影：表内的分组引用要在这里展开
-  const columnGroups: ColumnGroupModel[] = childrenOf(child(document.root, 'column_groups') ?? document.root, 'column_group').map(
-    (element) => {
-      const columns = childrenOf(child(element, 'columns') ?? element, 'normal_column').map((column) => {
-        context.columnElements.set(childText(column, 'id'), column)
-        return projectColumn(column, context)
-      })
-      const group: ColumnGroupModel = {
-        id: childText(element, 'id'),
-        groupName: nil(childText(element, 'group_name')),
-        columns,
-        source: element,
-      }
-      context.groups.set(group.id, columns)
-      return group
-    },
-  )
+  const columnGroups: ColumnGroupModel[] = childrenOf(
+    child(document.root, 'column_groups') ?? document.root,
+    'column_group',
+  ).map((element) => {
+    const columns = childrenOf(child(element, 'columns') ?? element, 'normal_column').map((column) => {
+      context.columnElements.set(childText(column, 'id'), column)
+      return projectColumn(column, context)
+    })
+    const group: ColumnGroupModel = {
+      id: childText(element, 'id'),
+      groupName: nil(childText(element, 'group_name')),
+      columns,
+      source: element,
+    }
+    context.groups.set(group.id, columns)
+    return group
+  })
 
   const relations = new Map<string, RelationModel>()
   for (const node of nodes) projectRelations(node, relations)
@@ -421,7 +427,9 @@ export function projectDiagram(document: ErmDocument): DiagramModel {
   const views = nodes.filter((node) => node.name === 'view').map((node) => projectView(node, context))
   const notes = nodes.filter((node) => node.name === 'note').map(projectNote)
 
-  const sequences = childrenOf(child(document.root, 'sequence_set') ?? document.root, 'sequence').map((element) => projectSequence(element))
+  const sequences = childrenOf(child(document.root, 'sequence_set') ?? document.root, 'sequence').map((element) =>
+    projectSequence(element),
+  )
 
   // 第二遍：把关系中的节点/列 id 翻译成物理名，并标记全部被引用键。
   const tableById = new Map(tables.map((table) => [table.id, table]))
@@ -435,10 +443,11 @@ export function projectDiagram(document: ErmDocument): DiagramModel {
       referencedColumns = source?.columns.filter((column) => column.primaryKey && !column.columnGroupId) ?? []
     } else if (relation.referencedComplexUniqueKeyId) {
       const key = source?.complexUniqueKeys.find((item) => item.id === relation.referencedComplexUniqueKeyId)
-      referencedColumns = key?.columnIds.flatMap((id) => {
-        const column = source?.columns.find((item) => item.id === id)
-        return column ? [column] : []
-      }) ?? []
+      referencedColumns =
+        key?.columnIds.flatMap((id) => {
+          const column = source?.columns.find((item) => item.id === id)
+          return column ? [column] : []
+        }) ?? []
     } else if (relation.referencedColumnId) {
       const column = source?.columns.find((item) => item.id === relation.referencedColumnId)
       if (column) referencedColumns = [column]

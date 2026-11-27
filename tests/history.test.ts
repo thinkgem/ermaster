@@ -137,10 +137,14 @@ describe('文档编辑历史', () => {
   it('表和字段按稳定 id 恢复选择，删除撤销只产生一条历史', () => {
     const store = useDiagramStore()
     store.loadText('core.erm', fixture('core'))
-    const table = store.model!.tables.find((item) => item.columns.some((column) =>
-      !column.columnGroupId && !column.foreignKey && !column.referencedByRelationIds.length))!
-    const column = table.columns.find((item) =>
-      !item.columnGroupId && !item.foreignKey && !item.referencedByRelationIds.length)!
+    const table = store.model!.tables.find((item) =>
+      item.columns.some(
+        (column) => !column.columnGroupId && !column.foreignKey && !column.referencedByRelationIds.length,
+      ),
+    )!
+    const column = table.columns.find(
+      (item) => !item.columnGroupId && !item.foreignKey && !item.referencedByRelationIds.length,
+    )!
     store.select({ kind: 'column', ownerId: table.id, columnId: column.id })
     const draft = toTableDraft(table)
     draft.entries = draft.entries.filter((entry) => entry.kind !== 'column' || entry.column.id !== column.id)
@@ -150,8 +154,9 @@ describe('文档编辑历史', () => {
     expect(store.selection).toEqual({ kind: 'table', id: table.id })
     store.undo()
     expect(store.selection).toEqual({ kind: 'column', ownerId: table.id, columnId: column.id })
-    expect(store.model!.tables.find((item) => item.id === table.id)!
-      .columns.some((item) => item.id === column.id)).toBe(true)
+    expect(
+      store.model!.tables.find((item) => item.id === table.id)!.columns.some((item) => item.id === column.id),
+    ).toBe(true)
     store.redo()
     expect(store.selection).toEqual({ kind: 'table', id: table.id })
     store.undo()
@@ -169,7 +174,8 @@ describe('文档编辑历史', () => {
     first.referenceId = ''
     first.foreignKeyColumnIds = ['']
     expect(store.saveRelation(first)).toBe(true)
-    const foreignKeyId = store.model!.tables.find((table) => table.id === '2')!
+    const foreignKeyId = store
+      .model!.tables.find((table) => table.id === '2')!
       .columns.find((column) => column.relationIds.includes(first.id))!.id
 
     // 第二条关系复用同一外键，验证连续删除时不会沿用旧的共享引用计数。

@@ -5,16 +5,8 @@
   "driverClassName": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
   "needsUrlDatabaseName": true,
   "needsUrlServerName": true,
-  "currentTimeValues": [
-    "GETDATE()",
-    "CURRENT_TIMESTAMP"
-  ],
-  "foreignKeyRules": [
-    "CASCADE",
-    "NO ACTION",
-    "SET NULL",
-    "SET DEFAULT"
-  ],
+  "currentTimeValues": ["GETDATE()", "CURRENT_TIMESTAMP"],
+  "foreignKeyRules": ["CASCADE", "NO ACTION", "SET NULL", "SET DEFAULT"],
   "systemSchemas": [
     "db_accessadmin",
     "db_backupoperator",

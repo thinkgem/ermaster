@@ -21,6 +21,6 @@ export interface RelationEdgeData extends Record<string, unknown> {
   relation: RelationModel
   sourceSide: 'top' | 'right' | 'bottom' | 'left'
   targetSide: 'top' | 'right' | 'bottom' | 'left'
-  sourceOffsetPct: number  // 0~100，沿 source 节点该方向的分布百分比（中心对称扩散）
-  targetOffsetPct: number  // 0~100，沿 target 节点该方向的分布百分比
+  sourceOffsetPct: number // 0~100，沿 source 节点该方向的分布百分比（中心对称扩散）
+  targetOffsetPct: number // 0~100，沿 target 节点该方向的分布百分比
 }

@@ -28,17 +28,30 @@ const form = reactive<NoteDraft>(toNoteDraft(props.note))
 
 /** 常用字体列表；font_name 存的是系统字体名 */
 const FONT_OPTIONS = [
-  'Arial', 'Helvetica', 'Segoe UI', 'Microsoft YaHei', 'SimSun',
-  'Microsoft JhengHei', 'PingFang SC', 'Hiragino Sans GB', 'Heiti SC',
-  'SimHei', 'KaiTi', 'FangSong',
-  'Times New Roman', 'Georgia', 'Verdana', 'Consolas', 'Courier New', 'Monaco',
+  'Arial',
+  'Helvetica',
+  'Segoe UI',
+  'Microsoft YaHei',
+  'SimSun',
+  'Microsoft JhengHei',
+  'PingFang SC',
+  'Hiragino Sans GB',
+  'Heiti SC',
+  'SimHei',
+  'KaiTi',
+  'FangSong',
+  'Times New Roman',
+  'Georgia',
+  'Verdana',
+  'Consolas',
+  'Courier New',
+  'Monaco',
 ]
 
 const fontOptions = computed(() => {
   // 文件中的自定义字体不在常用列表时仍然可见可选
-  const values = form.fontName && !FONT_OPTIONS.includes(form.fontName)
-    ? [form.fontName, ...FONT_OPTIONS]
-    : FONT_OPTIONS
+  const values =
+    form.fontName && !FONT_OPTIONS.includes(form.fontName) ? [form.fontName, ...FONT_OPTIONS] : FONT_OPTIONS
   return values.map((font) => ({ value: font, label: font }))
 })
 
@@ -50,7 +63,10 @@ const previewStyle = computed(() => ({
 
 /** RGB 与颜色输入框的十六进制值互转 */
 function toHex(color: { r: number; g: number; b: number }): string {
-  const part = (value: number) => Math.min(255, Math.max(0, Math.round(value))).toString(16).padStart(2, '0')
+  const part = (value: number) =>
+    Math.min(255, Math.max(0, Math.round(value)))
+      .toString(16)
+      .padStart(2, '0')
   return `#${part(color.r)}${part(color.g)}${part(color.b)}`
 }
 
@@ -83,8 +99,18 @@ function save(): void {
 /** 对表候选项：所有表 + 视图；空字符串表示不关联 */
 const referencedTableOptions = computed(() => {
   const items = [
-    ...(store.model?.tables ?? []).map((t) => ({ id: t.id, logicalName: t.logicalName, physicalName: t.physicalName, kind: 'table' as const })),
-    ...(store.model?.views ?? []).map((v) => ({ id: v.id, logicalName: v.logicalName, physicalName: v.physicalName, kind: 'view' as const })),
+    ...(store.model?.tables ?? []).map((t) => ({
+      id: t.id,
+      logicalName: t.logicalName,
+      physicalName: t.physicalName,
+      kind: 'table' as const,
+    })),
+    ...(store.model?.views ?? []).map((v) => ({
+      id: v.id,
+      logicalName: v.logicalName,
+      physicalName: v.physicalName,
+      kind: 'view' as const,
+    })),
   ]
   return [
     { value: '', label: store.zh ? '（不关联表）' : '(No table)' },
@@ -109,12 +135,7 @@ const referencedTableOptions = computed(() => {
       <label class="note-dialog__field">
         <span>{{ store.zh ? '备注内容' : 'Text' }}</span>
         <!-- 编辑框实时预览所选字体与字号，点击确定后才应用到画布 -->
-        <textarea
-          v-model="form.text"
-          class="input note-dialog__text"
-          rows="10"
-          :style="previewStyle"
-        ></textarea>
+        <textarea v-model="form.text" class="input note-dialog__text" rows="10" :style="previewStyle"></textarea>
       </label>
       <label class="note-dialog__field">
         <span>{{ store.zh ? '对表' : 'Linked table' }}</span>
@@ -123,8 +144,12 @@ const referencedTableOptions = computed(() => {
           :options="referencedTableOptions"
           :placeholder="store.zh ? '不关联（仅作为自由备注）' : 'No table (standalone note)'"
         />
-        <p class="muted" style="font-size:11px;margin:4px 0 0">
-          {{ store.zh ? '选择后，画布上会从备注画一条虚线到该表' : 'When set, a dashed helper line is drawn from the note to the table on the canvas' }}
+        <p class="muted" style="font-size: 11px; margin: 4px 0 0">
+          {{
+            store.zh
+              ? '选择后，画布上会从备注画一条虚线到该表'
+              : 'When set, a dashed helper line is drawn from the note to the table on the canvas'
+          }}
         </p>
       </label>
       <div class="note-dialog__row">

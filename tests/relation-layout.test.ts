@@ -27,11 +27,10 @@ describe('computeRelationOffsets', () => {
       ['C', node('C', 300, 300)],
     ])
     // A→B、A→C 的 source 端，B→A 的 target 端，都落在 A 的右边
-    const offsets = computeRelationOffsets([
-      relation('r1', 'A', 'B'),
-      relation('r2', 'A', 'C'),
-      relation('r3', 'B', 'A'),
-    ], nodes)
+    const offsets = computeRelationOffsets(
+      [relation('r1', 'A', 'B'), relation('r2', 'A', 'C'), relation('r3', 'B', 'A')],
+      nodes,
+    )
 
     const aRight = [
       offsets.get('r1')!.sourceSide === 'right' ? offsets.get('r1')!.sourceOffsetPct : null,
@@ -51,10 +50,7 @@ describe('computeRelationOffsets', () => {
       ['UPPER', node('UPPER', 300, -200)],
       ['LOWER', node('LOWER', 300, 300)],
     ])
-    const offsets = computeRelationOffsets([
-      relation('upper', 'A', 'UPPER'),
-      relation('lower', 'A', 'LOWER'),
-    ], nodes)
+    const offsets = computeRelationOffsets([relation('upper', 'A', 'UPPER'), relation('lower', 'A', 'LOWER')], nodes)
 
     // 上方的对端应落在更小的百分比（左边越靠上）
     expect(offsets.get('upper')!.sourceOffsetPct).toBeLessThan(offsets.get('lower')!.sourceOffsetPct)
@@ -67,10 +63,7 @@ describe('computeRelationOffsets', () => {
       ['B', node('B', 300, 0)],
       ['C', node('C', -300, 300)],
     ])
-    const offsets = computeRelationOffsets([
-      relation('r1', 'A', 'B'),
-      relation('r2', 'C', 'B'),
-    ], nodes)
+    const offsets = computeRelationOffsets([relation('r1', 'A', 'B'), relation('r2', 'C', 'B')], nodes)
 
     // B 作为 target 收到两条线：33 / 67
     expect(offsets.get('r1')!.targetOffsetPct).toBeCloseTo(100 / 3, 6)

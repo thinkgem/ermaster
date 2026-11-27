@@ -113,7 +113,11 @@ export async function saveBinaryFile(name: string, bytes: Uint8Array, contentTyp
       let offset = 0
       while (offset < bytes.length) {
         const end = Math.min(offset + (target.chunkBytes || CHUNK_SIZE), bytes.length)
-        const { nextOffset } = await host.fileTransfer.write(target.handleId, offset, bytesToBase64(bytes.subarray(offset, end)))
+        const { nextOffset } = await host.fileTransfer.write(
+          target.handleId,
+          offset,
+          bytesToBase64(bytes.subarray(offset, end)),
+        )
         offset = nextOffset
       }
       await host.fileTransfer.finish(target.handleId)

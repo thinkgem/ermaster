@@ -24,7 +24,15 @@ export class PostgresDdlCreator extends CommentOnDdlCreator {
     for (const column of table.columns) {
       if (column.typeId !== 'serial' && column.typeId !== 'bigserial') continue
       const sequence = column.autoIncrementSetting
-      if (!sequence.increment && !sequence.minValue && !sequence.maxValue && !sequence.start && !sequence.cache && !sequence.cycle) continue
+      if (
+        !sequence.increment &&
+        !sequence.minValue &&
+        !sequence.maxValue &&
+        !sequence.start &&
+        !sequence.cache &&
+        !sequence.cycle
+      )
+        continue
       ddl += `ALTER SEQUENCE ${this.filterName(`${this.getTableName(table)}_${column.physicalName}_SEQ`)}`
       if (sequence.increment) ddl += ` INCREMENT ${sequence.increment}`
       if (sequence.minValue) ddl += ` MINVALUE ${sequence.minValue}`

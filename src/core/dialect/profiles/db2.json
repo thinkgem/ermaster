@@ -5,16 +5,8 @@
   "driverClassName": "com.ibm.db2.jcc.DB2Driver",
   "needsUrlDatabaseName": true,
   "needsUrlServerName": true,
-  "currentTimeValues": [
-    "CURRENT TIMESTAMP"
-  ],
-  "foreignKeyRules": [
-    "RESTRICT",
-    "CASCADE",
-    "NO ACTION",
-    "SET NULL",
-    "SET DEFAULT"
-  ],
+  "currentTimeValues": ["CURRENT TIMESTAMP"],
+  "foreignKeyRules": ["RESTRICT", "CASCADE", "NO ACTION", "SET NULL", "SET DEFAULT"],
   "systemSchemas": [
     "nullid",
     "sqlj",

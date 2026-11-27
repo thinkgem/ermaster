@@ -81,12 +81,13 @@ export function setChildText(element: XmlElement, name: string, value: string, o
   const leaf = createLeaf(name, value)
   leaf.parent = element
   const fieldIndex = order?.indexOf(name) ?? -1
-  const insertAt = fieldIndex < 0
-    ? element.children.length
-    : element.children.findIndex((item) => {
-        const index = order?.indexOf(item.name) ?? -1
-        return index > fieldIndex
-      })
+  const insertAt =
+    fieldIndex < 0
+      ? element.children.length
+      : element.children.findIndex((item) => {
+          const index = order?.indexOf(item.name) ?? -1
+          return index > fieldIndex
+        })
   element.children.splice(insertAt < 0 ? element.children.length : insertAt, 0, leaf)
   element.text = null
 }

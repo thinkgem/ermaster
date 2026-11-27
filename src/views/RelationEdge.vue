@@ -28,16 +28,24 @@ function edgePoint(
   const w = node.dimensions.width
   const h = node.dimensions.height
   switch (side) {
-    case 'top':    return { x: x + w * offsetPct / 100, y }
-    case 'bottom': return { x: x + w * offsetPct / 100, y: y + h }
-    case 'left':   return { x,                           y: y + h * offsetPct / 100 }
-    case 'right':  return { x: x + w,                    y: y + h * offsetPct / 100 }
+    case 'top':
+      return { x: x + (w * offsetPct) / 100, y }
+    case 'bottom':
+      return { x: x + (w * offsetPct) / 100, y: y + h }
+    case 'left':
+      return { x, y: y + (h * offsetPct) / 100 }
+    case 'right':
+      return { x: x + w, y: y + (h * offsetPct) / 100 }
   }
 }
 
 /** 自己算 source 和 target 连接点，覆盖 VueFlow 给的默认值 */
-const sourcePoint = computed<Point>(() => edgePoint(props.sourceNode, props.data.sourceSide, props.data.sourceOffsetPct))
-const targetPoint = computed<Point>(() => edgePoint(props.targetNode, props.data.targetSide, props.data.targetOffsetPct))
+const sourcePoint = computed<Point>(() =>
+  edgePoint(props.sourceNode, props.data.sourceSide, props.data.sourceOffsetPct),
+)
+const targetPoint = computed<Point>(() =>
+  edgePoint(props.targetNode, props.data.targetSide, props.data.targetOffsetPct),
+)
 
 /** 自引用关系：展开为围绕节点的 L 形折线 */
 function selfLoopPoints(sp: Point, tp: Point, w: number, h: number): Point[] {
@@ -87,7 +95,9 @@ const points = computed<Point[]>(() => {
   return [sp, tp]
 })
 
-const path = computed(() => points.value.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' '))
+const path = computed(() =>
+  points.value.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' '),
+)
 
 /** 连线方向向量（source → target），用于沿连线推文字远离节点边缘 */
 const dir = computed(() => {
@@ -107,8 +117,10 @@ const labelPoint = computed<Point>(() => {
   const nodeCenterY = (props.sourceNode.computedPosition.y + props.targetNode.computedPosition.y) / 2
   const nx = -dir.value.dy
   const ny = dir.value.dx
-  const cand1X = x + nx * 8, cand1Y = y + ny * 8
-  const cand2X = x - nx * 8, cand2Y = y - ny * 8
+  const cand1X = x + nx * 8,
+    cand1Y = y + ny * 8
+  const cand2X = x - nx * 8,
+    cand2Y = y - ny * 8
   const d1 = Math.hypot(cand1X - nodeCenterX, cand1Y - nodeCenterY)
   const d2 = Math.hypot(cand2X - nodeCenterX, cand2Y - nodeCenterY)
   return d1 >= d2 ? { x: cand1X, y: cand1Y } : { x: cand2X, y: cand2Y }
@@ -154,12 +166,20 @@ const edgeStyle = computed(() => ({
     :label-show-bg="Boolean(data.relation.name)"
     :label-bg-style="{ fill: 'var(--bg)' }"
   />
-  <text v-if="data.relation.parentCardinality" class="relation-edge__cardinality"
-    :x="sourceCardinalityPoint.x" :y="sourceCardinalityPoint.y">
+  <text
+    v-if="data.relation.parentCardinality"
+    class="relation-edge__cardinality"
+    :x="sourceCardinalityPoint.x"
+    :y="sourceCardinalityPoint.y"
+  >
     {{ data.relation.parentCardinality }}
   </text>
-  <text v-if="data.relation.childCardinality" class="relation-edge__cardinality"
-    :x="targetCardinalityPoint.x" :y="targetCardinalityPoint.y">
+  <text
+    v-if="data.relation.childCardinality"
+    class="relation-edge__cardinality"
+    :x="targetCardinalityPoint.x"
+    :y="targetCardinalityPoint.y"
+  >
     {{ data.relation.childCardinality }}
   </text>
 </template>

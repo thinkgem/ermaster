@@ -10,13 +10,7 @@
  * 新节点沿用同类现有对象的颜色与字体作为主题模板，并按照 ERMaster 的
  * XML 字段顺序生成完整节点；调用方负责通过 store.commit 保证一次撤销。
  */
-import {
-  child,
-  childText,
-  createElement,
-  createLeaf,
-  type XmlElement,
-} from '../xml/types'
+import { child, childText, createElement, createLeaf, type XmlElement } from '../xml/types'
 import { ensureChild, nextObjectId } from './editor'
 import type { DiagramModel } from './types'
 
@@ -85,14 +79,7 @@ export function uniqueName(existing: string[], base: string): string {
 }
 
 /** 组装节点公共部分：id、尺寸、字体、坐标、颜色与空连接容器 */
-function nodeHeader(
-  id: string,
-  width: number,
-  height: number,
-  x: number,
-  y: number,
-  theme: NodeTheme,
-): XmlElement[] {
+function nodeHeader(id: string, width: number, height: number, x: number, y: number, theme: NodeTheme): XmlElement[] {
   const color = createElement('color', [
     createLeaf('r', String(theme.color.r)),
     createLeaf('g', String(theme.color.g)),
@@ -112,12 +99,7 @@ function nodeHeader(
 }
 
 /** 构建表节点，字段与索引容器保持空结构 */
-function buildTable(
-  id: string,
-  options: CreateNodeOptions,
-  theme: NodeTheme,
-  physicalName: string,
-): XmlElement {
+function buildTable(id: string, options: CreateNodeOptions, theme: NodeTheme, physicalName: string): XmlElement {
   return createElement('table', [
     ...nodeHeader(id, 320, 62, options.x, options.y, theme),
     createLeaf('physical_name', physicalName),
@@ -134,12 +116,7 @@ function buildTable(
 }
 
 /** 构建视图节点，包含空 SQL 和空字段列表 */
-function buildView(
-  id: string,
-  options: CreateNodeOptions,
-  theme: NodeTheme,
-  physicalName: string,
-): XmlElement {
+function buildView(id: string, options: CreateNodeOptions, theme: NodeTheme, physicalName: string): XmlElement {
   return createElement('view', [
     ...nodeHeader(id, 320, 62, options.x, options.y, theme),
     createLeaf('physical_name', physicalName),
@@ -153,10 +130,7 @@ function buildView(
 
 /** 构建备注节点 */
 function buildNote(id: string, options: CreateNodeOptions, theme: NodeTheme, text: string): XmlElement {
-  return createElement('note', [
-    ...nodeHeader(id, 180, 80, options.x, options.y, theme),
-    createLeaf('text', text),
-  ])
+  return createElement('note', [...nodeHeader(id, 180, 80, options.x, options.y, theme), createLeaf('text', text)])
 }
 
 /**
@@ -171,10 +145,16 @@ export function createCanvasNode(model: DiagramModel, options: CreateNodeOptions
   const theme = resolveTheme(model, options.kind, options.templateId)
   let element: XmlElement
   if (options.kind === 'table') {
-    const physicalName = uniqueName(model.tables.map((table) => table.physicalName), options.physicalName || 'new_table')
+    const physicalName = uniqueName(
+      model.tables.map((table) => table.physicalName),
+      options.physicalName || 'new_table',
+    )
     element = buildTable(id, options, theme, physicalName)
   } else if (options.kind === 'view') {
-    const physicalName = uniqueName(model.views.map((view) => view.physicalName), options.physicalName || 'new_view')
+    const physicalName = uniqueName(
+      model.views.map((view) => view.physicalName),
+      options.physicalName || 'new_view',
+    )
     element = buildView(id, options, theme, physicalName)
   } else {
     element = buildNote(id, options, theme, options.text || '备注')

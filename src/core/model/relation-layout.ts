@@ -157,28 +157,20 @@ export function sideBetween(source: NodeGeom, target: NodeGeom): { source: Side;
   // 如果有一个方向重叠，优先选那个方向（更自然）
   if (dx === 0 && dy > 0) {
     // 水平重叠，垂直方向分开 → top/bottom 连接
-    return dy >= 0 && tTop > sBottom
-      ? { source: 'bottom', target: 'top' }
-      : { source: 'top', target: 'bottom' }
+    return dy >= 0 && tTop > sBottom ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
   }
   if (dy === 0 && dx > 0) {
     // 垂直重叠，水平方向分开 → left/right 连接
-    return dx >= 0 && tLeft > sRight
-      ? { source: 'right', target: 'left' }
-      : { source: 'left', target: 'right' }
+    return dx >= 0 && tLeft > sRight ? { source: 'right', target: 'left' } : { source: 'left', target: 'right' }
   }
 
   // 两个方向都有分离，选 gap 更大的方向（沿分开更远的方向连最自然）
   if (dx >= dy) {
     // 水平 gap >= 垂直 gap → 水平方向分开更远，选 left/right
-    return tLeft > sRight
-      ? { source: 'right', target: 'left' }
-      : { source: 'left', target: 'right' }
+    return tLeft > sRight ? { source: 'right', target: 'left' } : { source: 'left', target: 'right' }
   }
   // 垂直 gap > 水平 gap → top/bottom
-  return tTop > sBottom
-    ? { source: 'bottom', target: 'top' }
-    : { source: 'top', target: 'bottom' }
+  return tTop > sBottom ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
 }
 
 /**
@@ -253,9 +245,8 @@ export function computeRelationOffsets(
     const source = nodes.get(relation.sourceTableId)
     const target = nodes.get(relation.targetTableId)
     if (!source || !target) continue
-    const sides = source.id === target.id
-      ? { source: 'right' as Side, target: 'bottom' as Side }
-      : sideBetween(source, target)
+    const sides =
+      source.id === target.id ? { source: 'right' as Side, target: 'bottom' as Side } : sideBetween(source, target)
     sidesOf.set(relation.id, {
       sourceSide: sides.source,
       targetSide: sides.target,
@@ -275,10 +266,7 @@ export function computeRelationOffsets(
   // 2. 每条 (节点, 边) 组内居中对称散开，source 和 target 共用同一套百分比
   const offsetByEnd = new Map<string, number>()
   for (const list of groups.values()) {
-    list.sort((a, b) =>
-      a.order - b.order
-      || a.order2 - b.order2
-      || a.relationId.localeCompare(b.relationId))
+    list.sort((a, b) => a.order - b.order || a.order2 - b.order2 || a.relationId.localeCompare(b.relationId))
     const N = list.length
     list.forEach((endpoint, k) => {
       offsetByEnd.set(`${endpoint.relationId}|${endpoint.role}`, centeredPct(k, N))

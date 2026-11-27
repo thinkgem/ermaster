@@ -27,13 +27,16 @@ interface PropertyField {
   options?: FieldOption[]
 }
 
-const props = withDefaults(defineProps<{
-  element: XmlElement
-  fields: PropertyField[]
-  disabledFields?: string[]
-}>(), {
-  disabledFields: () => [],
-})
+const props = withDefaults(
+  defineProps<{
+    element: XmlElement
+    fields: PropertyField[]
+    disabledFields?: string[]
+  }>(),
+  {
+    disabledFields: () => [],
+  },
+)
 
 const emit = defineEmits<{
   update: [element: XmlElement, name: string, value: string | boolean]

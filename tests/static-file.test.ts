@@ -19,10 +19,10 @@ describe('resolveStaticFileTarget', () => {
   })
 
   it('支持子目录与 files/ 前缀写法', () => {
-    expect(resolveStaticFileTarget('?file=sub/core.erm', BASE)?.url)
-      .toBe('https://er.example.com/app/files/sub/core.erm')
-    expect(resolveStaticFileTarget('?file=files/core.erm', BASE)?.url)
-      .toBe('https://er.example.com/app/files/core.erm')
+    expect(resolveStaticFileTarget('?file=sub/core.erm', BASE)?.url).toBe(
+      'https://er.example.com/app/files/sub/core.erm',
+    )
+    expect(resolveStaticFileTarget('?file=files/core.erm', BASE)?.url).toBe('https://er.example.com/app/files/core.erm')
   })
 
   it('缺少参数或非 .erm 文件时返回 null', () => {
@@ -62,8 +62,9 @@ describe('resolveStaticFileTarget', () => {
 describe('loadStaticFileFromQuery', () => {
   it('按解析后的地址请求并返回文件名与文本', async () => {
     const fetchImpl = vi.fn(async () => new Response('<diagram/>', { status: 200 }))
-    await expect(loadStaticFileFromQuery('?file=test.erm', BASE, fetchImpl as unknown as typeof fetch))
-      .resolves.toEqual({ name: 'test.erm', text: '<diagram/>' })
+    await expect(
+      loadStaticFileFromQuery('?file=test.erm', BASE, fetchImpl as unknown as typeof fetch),
+    ).resolves.toEqual({ name: 'test.erm', text: '<diagram/>' })
     expect(fetchImpl).toHaveBeenCalledWith('https://er.example.com/app/files/test.erm', { cache: 'no-store' })
   })
 
@@ -75,7 +76,8 @@ describe('loadStaticFileFromQuery', () => {
 
   it('HTTP 失败时抛出带状态码的错误', async () => {
     const fetchImpl = vi.fn(async () => new Response('missing', { status: 404 }))
-    await expect(loadStaticFileFromQuery('?file=test.erm', BASE, fetchImpl as unknown as typeof fetch))
-      .rejects.toThrow('无法读取 test.erm（HTTP 404）')
+    await expect(loadStaticFileFromQuery('?file=test.erm', BASE, fetchImpl as unknown as typeof fetch)).rejects.toThrow(
+      '无法读取 test.erm（HTTP 404）',
+    )
   })
 })

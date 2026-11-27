@@ -5,17 +5,8 @@
   "driverClassName": "sun.jdbc.odbc.JdbcOdbcDriver",
   "needsUrlDatabaseName": true,
   "needsUrlServerName": false,
-  "currentTimeValues": [
-    "GETDATE()",
-    "CURRENT_TIMESTAMP"
-  ],
-  "foreignKeyRules": [
-    "RESTRICT",
-    "CASCADE",
-    "NO ACTION",
-    "SET NULL",
-    "SET DEFAULT"
-  ],
+  "currentTimeValues": ["GETDATE()", "CURRENT_TIMESTAMP"],
+  "foreignKeyRules": ["RESTRICT", "CASCADE", "NO ACTION", "SET NULL", "SET DEFAULT"],
   "systemSchemas": [],
   "sequenceMaxValue": null,
   "supportItems": {

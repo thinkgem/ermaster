@@ -16,18 +16,21 @@ export interface SearchableOption {
   disabled?: boolean
 }
 
-const props = withDefaults(defineProps<{
-  options: SearchableOption[]
-  disabled?: boolean
-  placeholder?: string
-  clearable?: boolean
-  clearLabel?: string
-}>(), {
-  disabled: false,
-  placeholder: '',
-  clearable: false,
-  clearLabel: '清空',
-})
+const props = withDefaults(
+  defineProps<{
+    options: SearchableOption[]
+    disabled?: boolean
+    placeholder?: string
+    clearable?: boolean
+    clearLabel?: string
+  }>(),
+  {
+    disabled: false,
+    placeholder: '',
+    clearable: false,
+    clearLabel: '清空',
+  },
+)
 
 const model = defineModel<string>({ default: '' })
 const emit = defineEmits<{
@@ -47,7 +50,7 @@ const menuStyle = shallowRef<Record<string, string>>({})
 let suppressOpenUntil = 0
 
 const selected = computed(() => props.options.find((option) => option.value === model.value))
-const displayValue = computed(() => open.value ? query.value : selected.value?.label ?? '')
+const displayValue = computed(() => (open.value ? query.value : (selected.value?.label ?? '')))
 const filteredOptions = computed(() => {
   const keyword = query.value.trim().toLocaleLowerCase()
   if (!keyword) return props.options
@@ -96,7 +99,10 @@ function openList(): void {
   if (Date.now() < suppressOpenUntil) return
   open.value = true
   query.value = ''
-  activeIndex.value = Math.max(0, filteredOptions.value.findIndex((option) => option.value === model.value))
+  activeIndex.value = Math.max(
+    0,
+    filteredOptions.value.findIndex((option) => option.value === model.value),
+  )
 }
 
 /** 选中选项后立即收起列表并移出焦点 */
@@ -179,7 +185,11 @@ onUnmounted(() => {
         :disabled="disabled"
         @focus="openList"
         @click="openList"
-        @input="query = ($event.target as HTMLInputElement).value; open = true; activeIndex = 0"
+        @input="
+          query = ($event.target as HTMLInputElement).value;
+          open = true;
+          activeIndex = 0
+        "
         @keydown="handleKeydown"
       />
       <button
@@ -190,7 +200,9 @@ onUnmounted(() => {
         :title="clearLabel"
         @mousedown.prevent
         @click="clear"
-      >×</button>
+      >
+        ×
+      </button>
     </div>
     <Teleport to="body">
       <div v-if="open" ref="menu" class="search-select__menu" :style="menuStyle" role="listbox">
@@ -198,7 +210,10 @@ onUnmounted(() => {
           v-for="(option, index) in filteredOptions"
           :key="option.value || '__empty__'"
           class="search-select__option"
-          :class="{ 'search-select__option--active': index === activeIndex, 'search-select__option--selected': option.value === model }"
+          :class="{
+            'search-select__option--active': index === activeIndex,
+            'search-select__option--selected': option.value === model,
+          }"
           type="button"
           role="option"
           :aria-selected="option.value === model"
@@ -206,7 +221,9 @@ onUnmounted(() => {
           @mousedown.prevent
           @mouseenter="activeIndex = index"
           @click="choose(option.value)"
-        >{{ option.label }}</button>
+        >
+          {{ option.label }}
+        </button>
         <div v-if="filteredOptions.length === 0" class="search-select__empty">没有匹配项</div>
       </div>
     </Teleport>

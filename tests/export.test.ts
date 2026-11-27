@@ -13,7 +13,9 @@ import { generateDdl } from '../src/core/dialect/ddl'
 import { useDiagramStore } from '../src/stores/diagram'
 
 /** 建立可控的 beginSave 宿主，捕获所有分块写入 */
-function mockSaveHost(target: { handleId: string; chunkBytes: number } | null = { handleId: 'save-1', chunkBytes: 31 }) {
+function mockSaveHost(
+  target: { handleId: string; chunkBytes: number } | null = { handleId: 'save-1', chunkBytes: 31 },
+) {
   const chunks: Buffer[] = []
   const beginSave = vi.fn(async () => target)
   const write = vi.fn(async (_handleId: string, offset: number, data: string | Uint8Array) => {
@@ -41,11 +43,13 @@ function mockSaveHost(target: { handleId: string; chunkBytes: number } | null = 
 }
 
 /** 建立逐文件捕获的批量保存宿主，可模拟指定次序的取消或写入失败 */
-function mockBatchSaveHost(options: {
-  cancelAt?: number
-  failAt?: number
-  onFinish?: (index: number) => void
-} = {}) {
+function mockBatchSaveHost(
+  options: {
+    cancelAt?: number
+    failAt?: number
+    onFinish?: (index: number) => void
+  } = {},
+) {
   const files: { name: string; chunks: Buffer[] }[] = []
   const handles = new Map<string, number>()
   const events: string[] = []
@@ -164,7 +168,9 @@ describe('DDL 导出', () => {
     const archive = host.bytes(0)
     expect(archive.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
     targets.forEach((target, index) => {
-      expect(archive.includes(Buffer.from(`${target === 'Oracle' ? 'oracle' : target.toLowerCase()}/core.sql`))).toBe(true)
+      expect(archive.includes(Buffer.from(`${target === 'Oracle' ? 'oracle' : target.toLowerCase()}/core.sql`))).toBe(
+        true,
+      )
       expect(archive.includes(Buffer.from(expected[index], 'utf8'))).toBe(true)
     })
     expect(store.document!.serialize()).toBe(before)
@@ -231,9 +237,15 @@ describe('DDL 导出', () => {
     const host = mockSaveHost()
     const values = new Map<string, unknown>()
     const storage = {
-      get: vi.fn(async (key: string) => values.get(key) ?? null) as unknown as <T = unknown>(key: string) => Promise<T | null>,
-      set: vi.fn(async (key: string, value: unknown) => { values.set(key, value) }),
-      delete: vi.fn(async (key: string) => { values.delete(key) }),
+      get: vi.fn(async (key: string) => values.get(key) ?? null) as unknown as <T = unknown>(
+        key: string,
+      ) => Promise<T | null>,
+      set: vi.fn(async (key: string, value: unknown) => {
+        values.set(key, value)
+      }),
+      delete: vi.fn(async (key: string) => {
+        values.delete(key)
+      }),
     }
     window.dbxPlugin!.storage = storage
     window.dbxPlugin!.capabilities.storage = true

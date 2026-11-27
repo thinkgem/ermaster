@@ -10,13 +10,7 @@
  */
 import type { ErmDocument } from '../parser/erm-document'
 import { readDdlTarget, type DdlTarget } from '../dialect/ddl'
-import {
-  child,
-  childText,
-  createElement,
-  setChildText,
-  type XmlElement,
-} from '../xml/types'
+import { child, childText, createElement, setChildText, type XmlElement } from '../xml/types'
 import type { DiagramModel, TablePropertiesModel } from './types'
 
 /** Java PageSetting 支持的全部纸张，顺序与原组合框一致 */
@@ -80,12 +74,22 @@ const DDL_FIELDS: { key: keyof DdlTarget; xml: string }[] = [
 ]
 const DDL_ORDER = DDL_FIELDS.map((field) => field.xml)
 const PAGE_ORDER = [
-  'direction_horizontal', 'scale', 'paper_size', 'top_margin',
-  'left_margin', 'bottom_margin', 'right_margin',
+  'direction_horizontal',
+  'scale',
+  'paper_size',
+  'top_margin',
+  'left_margin',
+  'bottom_margin',
+  'right_margin',
 ]
 const TABLE_PROPERTY_ORDER = [
-  'tablespace_id', 'schema', 'character_set', 'collation',
-  'storage_engine', 'primary_key_length_of_text', 'without_oids',
+  'tablespace_id',
+  'schema',
+  'character_set',
+  'collation',
+  'storage_engine',
+  'primary_key_length_of_text',
+  'without_oids',
 ]
 
 /** 从保真文档生成独立设置草稿 */
@@ -196,7 +200,12 @@ export function writeSettingsDraft(model: DiagramModel, draft: ErSettingsDraft):
   writeOptional(tableProperties, 'character_set', draft.tableProperties.characterSet, TABLE_PROPERTY_ORDER)
   writeOptional(tableProperties, 'collation', draft.tableProperties.collation, TABLE_PROPERTY_ORDER)
   writeOptional(tableProperties, 'storage_engine', draft.tableProperties.storageEngine, TABLE_PROPERTY_ORDER)
-  writeOptional(tableProperties, 'primary_key_length_of_text', draft.tableProperties.primaryKeyLengthOfText, TABLE_PROPERTY_ORDER)
+  writeOptional(
+    tableProperties,
+    'primary_key_length_of_text',
+    draft.tableProperties.primaryKeyLengthOfText,
+    TABLE_PROPERTY_ORDER,
+  )
   writeOptional(tableProperties, 'without_oids', draft.tableProperties.withoutOids, TABLE_PROPERTY_ORDER)
   return changed
 }

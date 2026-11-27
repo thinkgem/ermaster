@@ -67,27 +67,53 @@ function pkLengthValid(value: string): boolean {
 
 <template>
   <div class="properties-fields">
-    <label class="properties-fields__field"><span>Schema</span><input v-model="model.schema" class="input" /></label>
-    <label class="properties-fields__field"><span>Tablespace ID</span><input v-model="model.tablespaceId" class="input" /></label>
+    <label class="properties-fields__field">
+      <span>Schema</span>
+      <input v-model="model.schema" class="input" />
+    </label>
+    <label class="properties-fields__field">
+      <span>Tablespace ID</span>
+      <input v-model="model.tablespaceId" class="input" />
+    </label>
 
     <label class="properties-fields__field">
       <span>{{ store.zh ? '存储引擎' : 'Storage engine' }}</span>
-      <SearchableSelect v-model="model.storageEngine" :options="engineOptions" :placeholder="store.zh ? '默认引擎' : 'Default'" />
+      <SearchableSelect
+        v-model="model.storageEngine"
+        :options="engineOptions"
+        :placeholder="store.zh ? '默认引擎' : 'Default'"
+      />
     </label>
 
     <label class="properties-fields__field">
       <span>{{ store.zh ? '字符集' : 'Character set' }}</span>
-      <SearchableSelect v-model="model.characterSet" :options="charsetOptions" :placeholder="store.zh ? '默认字符集' : 'Default'" />
+      <SearchableSelect
+        v-model="model.characterSet"
+        :options="charsetOptions"
+        :placeholder="store.zh ? '默认字符集' : 'Default'"
+      />
     </label>
 
     <label class="properties-fields__field">
       <span>{{ store.zh ? '排序规则' : 'Collation' }}</span>
-      <SearchableSelect v-model="model.collation" :options="collationOptions" :placeholder="store.zh ? '默认排序规则' : 'Default'" />
+      <SearchableSelect
+        v-model="model.collation"
+        :options="collationOptions"
+        :placeholder="store.zh ? '默认排序规则' : 'Default'"
+      />
     </label>
 
     <label class="properties-fields__field">
       <span>{{ store.zh ? '文本主键长度' : 'Text PK length' }}</span>
-      <input v-model="model.primaryKeyLengthOfText" class="input" type="number" min="0" :class="{ 'properties-fields__invalid': model.primaryKeyLengthOfText && !pkLengthValid(model.primaryKeyLengthOfText) }" />
+      <input
+        v-model="model.primaryKeyLengthOfText"
+        class="input"
+        type="number"
+        min="0"
+        :class="{
+          'properties-fields__invalid': model.primaryKeyLengthOfText && !pkLengthValid(model.primaryKeyLengthOfText),
+        }"
+      />
     </label>
 
     <label class="properties-fields__check">

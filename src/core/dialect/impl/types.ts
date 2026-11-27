@@ -68,9 +68,8 @@ export function readDdlTarget(document: ErmDocument): DdlTarget {
 
   for (const key of Object.keys(result) as (keyof DdlTarget)[]) {
     // ERMaster 历史字段 create_foreignKey 保留了大写 K，不能按普通驼峰转换。
-    const xmlName = key === 'createForeignKey'
-      ? 'create_foreignKey'
-      : key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
+    const xmlName =
+      key === 'createForeignKey' ? 'create_foreignKey' : key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
     const value = childText(target, xmlName)
     if (key === 'commentReplaceString') {
       result.commentReplaceString = value === 'null' ? '' : value

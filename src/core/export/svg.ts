@@ -7,7 +7,7 @@
 /** 将 DiagramModel 的原始坐标、尺寸、颜色和关系折点渲染为自包含 SVG。 */
 import type { ColumnGroupModel, DiagramModel, NoteModel, RelationModel, TableModel, ViewModel } from '../model/types'
 import { escapeXml } from '../xml/escape'
-import { collectNodeGeoms, computeRelationOffsets, nodeGeomOf, type NodeGeom, type RelationOffset, type Side } from '../model/relation-layout'
+import { collectNodeGeoms, computeRelationOffsets, type NodeGeom, type Side } from '../model/relation-layout'
 import { tableEntryRefs, type TableEntryRef } from '../model/editor'
 
 /** 可绘制的画布节点，定义留在 core 内，不反向依赖 Vue 画布 */
@@ -70,7 +70,7 @@ interface Point {
  *
  * 画布上的真实尺寸由 CSS flex 计算，canvas override 会覆盖这里的估算值。
  */
-function dimensionsOf(item: CanvasItem, columnGroups: ColumnGroupModel[] = []): { width: number; height: number } {
+function dimensionsOf(item: CanvasItem): { width: number; height: number } {
   if (item.kind === 'note') {
     return {
       width: Math.round(item.width > 0 ? item.width : 180),
@@ -82,7 +82,9 @@ function dimensionsOf(item: CanvasItem, columnGroups: ColumnGroupModel[] = []): 
   const rowWidthOf = (column: { logicalName: string; physicalName: string; type: string }): number => {
     const logical = column.logicalName || column.physicalName
     const physical = column.logicalName && column.physicalName ? ` / ${column.physicalName}` : ''
-    return 3 + 6 + FLAGS_WIDTH + 4 + textWidth(logical, 10) + textWidth(physical, 9) + 12 + textWidth(column.type, 9) + 6
+    return (
+      3 + 6 + FLAGS_WIDTH + 4 + textWidth(logical, 10) + textWidth(physical, 9) + 12 + textWidth(column.type, 9) + 6
+    )
   }
   const titleWidth = 14 + textWidth(displayNames(item), 10)
 
@@ -118,20 +120,20 @@ function dimensionsOf(item: CanvasItem, columnGroups: ColumnGroupModel[] = []): 
 }
 
 /** edgePoint — 与 RelationEdge.vue 完全一致：在指定 side 上按百分比取点 */
-function edgePoint(
-  node: NodeGeom,
-  side: Side,
-  offsetPct: number,
-): Point {
+function edgePoint(node: NodeGeom, side: Side, offsetPct: number): Point {
   const x = node.x
   const y = node.y
   const w = node.width
   const h = node.height
   switch (side) {
-    case 'top':    return { x: x + w * offsetPct / 100, y }
-    case 'bottom': return { x: x + w * offsetPct / 100, y: y + h }
-    case 'left':   return { x,                           y: y + h * offsetPct / 100 }
-    case 'right':  return { x: x + w,                    y: y + h * offsetPct / 100 }
+    case 'top':
+      return { x: x + (w * offsetPct) / 100, y }
+    case 'bottom':
+      return { x: x + (w * offsetPct) / 100, y: y + h }
+    case 'left':
+      return { x, y: y + (h * offsetPct) / 100 }
+    case 'right':
+      return { x: x + w, y: y + (h * offsetPct) / 100 }
   }
 }
 
@@ -193,48 +195,42 @@ function sideOf(source: NodeGeom, target: NodeGeom): { source: Side; target: Sid
 /** 通过 relation-layout.sideBetween 复用边界框判断 */
 function importSideBetween(source: NodeGeom, target: NodeGeom): { source: Side; target: Side } {
   // relation-layout.ts 的 sideBetween 用边界框 gap 判断
-  const sLeft = source.x, sRight = source.x + source.width, sTop = source.y, sBottom = source.y + source.height
-  const tLeft = target.x, tRight = target.x + target.width, tTop = target.y, tBottom = target.y + target.height
-  let dx = 0, dy = 0
+  const sLeft = source.x,
+    sRight = source.x + source.width,
+    sTop = source.y,
+    sBottom = source.y + source.height
+  const tLeft = target.x,
+    tRight = target.x + target.width,
+    tTop = target.y,
+    tBottom = target.y + target.height
+  let dx = 0,
+    dy = 0
   if (sRight < tLeft) dx = tLeft - sRight
   else if (tRight < sLeft) dx = sLeft - tRight
   if (sBottom < tTop) dy = tTop - sBottom
   else if (tBottom < sTop) dy = sTop - tBottom
-  if (dx === 0 && dy > 0) return tTop > sBottom ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
-  if (dy === 0 && dx > 0) return tLeft > sRight ? { source: 'right', target: 'left' } : { source: 'left', target: 'right' }
+  if (dx === 0 && dy > 0)
+    return tTop > sBottom ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
+  if (dy === 0 && dx > 0)
+    return tLeft > sRight ? { source: 'right', target: 'left' } : { source: 'left', target: 'right' }
   if (dx >= dy) return tLeft > sRight ? { source: 'right', target: 'left' } : { source: 'left', target: 'right' }
   return tTop > sBottom ? { source: 'bottom', target: 'top' } : { source: 'top', target: 'bottom' }
 }
 
-/** 计算折线沿连线方向的中点，供 SVG 基数/标签位置使用 */
-function midpoint(points: Point[]): Point {
-  const lengths = points.slice(1).map((point, index) => Math.hypot(point.x - points[index].x, point.y - points[index].y))
-  const half = lengths.reduce((sum, length) => sum + length, 0) / 2
-  let traversed = 0
-  for (let index = 0; index < lengths.length; index += 1) {
-    const next = traversed + lengths[index]
-    if (next >= half && lengths[index] > 0) {
-      const rate = (half - traversed) / lengths[index]
-      return {
-        x: points[index].x + (points[index + 1].x - points[index].x) * rate,
-        y: points[index].y + (points[index + 1].y - points[index].y) * rate,
-      }
-    }
-    traversed = next
-  }
-  return points[0] ?? { x: 0, y: 0 }
-}
-
 /** RelationEdge.vue 同款：标签位置在 target 端沿连线退 48px + 法线偏移 */
 function labelPoint(sp: Point, tp: Point, sourceCenter: Point, targetCenter: Point): Point {
-  const dx = tp.x - sp.x, dy = tp.y - sp.y
+  const dx = tp.x - sp.x,
+    dy = tp.y - sp.y
   const len = Math.hypot(dx, dy) || 1
   const dir = { dx: dx / len, dy: dy / len }
-  const nx = -dir.dy, ny = dir.dx
+  const nx = -dir.dy,
+    ny = dir.dx
   const x = tp.x - dir.dx * 48
   const y = tp.y - dir.dy * 48
-  const cand1X = x + nx * 8, cand1Y = y + ny * 8
-  const cand2X = x - nx * 8, cand2Y = y - ny * 8
+  const cand1X = x + nx * 8,
+    cand1Y = y + ny * 8
+  const cand2X = x - nx * 8,
+    cand2Y = y - ny * 8
   const nodeCenterX = (sourceCenter.x + targetCenter.x) / 2
   const nodeCenterY = (sourceCenter.y + targetCenter.y) / 2
   const d1 = Math.hypot(cand1X - nodeCenterX, cand1Y - nodeCenterY)
@@ -244,10 +240,12 @@ function labelPoint(sp: Point, tp: Point, sourceCenter: Point, targetCenter: Poi
 
 /** RelationEdge.vue 同款：source 端基数沿连线方向推 14px + 法线偏移 */
 function sourceCardinalityPoint(sp: Point, tp: Point): Point {
-  const dx = tp.x - sp.x, dy = tp.y - sp.y
+  const dx = tp.x - sp.x,
+    dy = tp.y - sp.y
   const len = Math.hypot(dx, dy) || 1
   const dir = { dx: dx / len, dy: dy / len }
-  const nx = -dir.dy, ny = dir.dx
+  const nx = -dir.dy,
+    ny = dir.dx
   const x = sp.x + dir.dx * 14
   const y = sp.y + dir.dy * 14
   return ny <= 0 ? { x: x + nx * 6, y: y + ny * 6 } : { x: x - nx * 6, y: y - ny * 6 }
@@ -255,10 +253,12 @@ function sourceCardinalityPoint(sp: Point, tp: Point): Point {
 
 /** RelationEdge.vue 同款：target 端基数沿连线反方向推 14px + 法线偏移 */
 function targetCardinalityPoint(sp: Point, tp: Point): Point {
-  const dx = tp.x - sp.x, dy = tp.y - sp.y
+  const dx = tp.x - sp.x,
+    dy = tp.y - sp.y
   const len = Math.hypot(dx, dy) || 1
   const dir = { dx: dx / len, dy: dy / len }
-  const nx = -dir.dy, ny = dir.dx
+  const nx = -dir.dy,
+    ny = dir.dx
   const x = tp.x - dir.dx * 14
   const y = tp.y - dir.dy * 14
   return ny <= 0 ? { x: x + nx * 6, y: y + ny * 6 } : { x: x - nx * 6, y: y - ny * 6 }
@@ -275,21 +275,6 @@ function textWidth(value: string, fontSize: number): number {
     const code = char.codePointAt(0)!
     return width + fontSize * (code >= 0x2e80 && code <= 0xffef ? 1 : 0.6)
   }, 0)
-}
-
-/** 将超长单行文本裁剪为带省略号的可显示文本 */
-function fitText(value: string, width: number, fontSize: number): string {
-  if (width <= 0) return ''
-  if (textWidth(value, fontSize) <= width) return value
-  let result = ''
-  let used = 0
-  for (const char of value) {
-    const next = textWidth(char, fontSize)
-    if (used + next + fontSize > width) break
-    result += char
-    used += next
-  }
-  return `${result}…`
 }
 
 /** 备注按原始宽度折行，保留显式换行 */
@@ -318,16 +303,21 @@ function parseColor(value: string): [number, number, number] {
   const text = value.trim()
   const rgbMatch = text.match(/^rgba?\(([^)]+)\)$/i)
   if (rgbMatch) {
-    const parts = rgbMatch[1].split(/[,\s/]+/).filter(Boolean).map((part) => Number(part))
+    const parts = rgbMatch[1]
+      .split(/[,\s/]+/)
+      .filter(Boolean)
+      .map((part) => Number(part))
     return [parts[0] || 0, parts[1] || 0, parts[2] || 0]
   }
   const hex = text.replace('#', '')
-  const full = hex.length === 3 ? hex.split('').map((char) => char + char).join('') : hex
-  return [
-    parseInt(full.slice(0, 2), 16) || 0,
-    parseInt(full.slice(2, 4), 16) || 0,
-    parseInt(full.slice(4, 6), 16) || 0,
-  ]
+  const full =
+    hex.length === 3
+      ? hex
+          .split('')
+          .map((char) => char + char)
+          .join('')
+      : hex
+  return [parseInt(full.slice(0, 2), 16) || 0, parseInt(full.slice(2, 4), 16) || 0, parseInt(full.slice(4, 6), 16) || 0]
 }
 
 /** 复刻 CSS color-mix：ratio 为 from 的占比（GROUP 行是 panel 72% + bg 28%） */
@@ -365,28 +355,41 @@ function renderNode(
   const height = Math.round(override?.height ?? dim.height)
   const color = `rgb(${item.color.r},${item.color.g},${item.color.b})`
   const clipId = `node-clip-${index}`
-  const lines: string[] = [`<g data-node-id="${escapeXml(item.id)}" data-kind="${item.kind}">`,
-    `<defs><clipPath id="${clipId}"><rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}"/></clipPath></defs>`]
+  const lines: string[] = [
+    `<g data-node-id="${escapeXml(item.id)}" data-kind="${item.kind}">`,
+    `<defs><clipPath id="${clipId}"><rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}"/></clipPath></defs>`,
+  ]
   if (item.kind === 'note') {
     // 备注：与画布一致，使用节点颜色做底色、按对比度选文字颜色
-    lines.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${color}" stroke="${palette.border}"/>`)
+    lines.push(
+      `<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${color}" stroke="${palette.border}"/>`,
+    )
     const fontSize = item.fontSize > 0 ? item.fontSize : 11
     const lineHeight = Math.round(fontSize * 1.4)
     const textLines = wrapText(item.text, Math.max(0, width - 16), fontSize)
     const maxLines = Math.max(0, Math.floor((height - 16) / lineHeight))
-    const content = textLines.slice(0, maxLines)
-      .map((line, lineIndex) => `<tspan x="${n(x + 8)}" y="${n(y + 8 + fontSize + lineIndex * lineHeight)}">${escapeXml(line)}</tspan>`)
+    const content = textLines
+      .slice(0, maxLines)
+      .map(
+        (line, lineIndex) =>
+          `<tspan x="${n(x + 8)}" y="${n(y + 8 + fontSize + lineIndex * lineHeight)}">${escapeXml(line)}</tspan>`,
+      )
       .join('')
-    lines.push(`<text fill="${contrastText(item.color)}" font-size="${fontSize}" font-family="${escapeXml(item.fontName || 'inherit')}" clip-path="url(#${clipId})">${content}</text>`, '</g>')
+    lines.push(
+      `<text fill="${contrastText(item.color)}" font-size="${fontSize}" font-family="${escapeXml(item.fontName || 'inherit')}" clip-path="url(#${clipId})">${content}</text>`,
+      '</g>',
+    )
     return lines.join('')
   }
 
   const title = displayNames(item)
   const foreground = contrastText(item.color)
-  lines.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${background}" stroke="${palette.border}"/>`,
+  lines.push(
+    `<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${background}" stroke="${palette.border}"/>`,
     `<g clip-path="url(#${clipId})"><rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(HEADER_HEIGHT)}" fill="${color}"/>`,
     `<text x="${n(x + 7)}" y="${n(y + 18)}" fill="${foreground}" font-size="10" font-weight="700">${escapeXml(title)}</text>`,
-    '</g>')
+    '</g>',
+  )
 
   // 构造 blocks：与 DiagramNode.vue 的 blocks computed 完全一致。
   // - 视图：所有列都是普通块
@@ -398,7 +401,11 @@ function renderNode(
   }
   let blocks: Block[]
   if (item.kind === 'view') {
-    blocks = item.columns.map((column) => ({ entry: { kind: 'column', id: column.id }, groupName: '', columns: [column] }))
+    blocks = item.columns.map((column) => ({
+      entry: { kind: 'column', id: column.id },
+      groupName: '',
+      columns: [column],
+    }))
   } else {
     const table = item
     const normalColumns = new Map(table.columns.filter((c) => !c.columnGroupId).map((c) => [c.id, c]))
@@ -427,7 +434,7 @@ function renderNode(
     const block = blocks[blockIndex]
     if (block.entry.kind === 'group' && block.columns.length > 0) {
       const blockTop = cursorY
-      const blockHeight = ROW_HEIGHT  // 1 + 20 + 1，与普通列同高，保持行距一致
+      const blockHeight = ROW_HEIGHT // 1 + 20 + 1，与普通列同高，保持行距一致
       const previousIsGroup = blockIndex > 0 && blocks[blockIndex - 1].entry.kind === 'group'
       const isLastBlock = blockIndex === blocks.length - 1
       lines.push(`<g clip-path="url(#${clipId})">`)
@@ -438,16 +445,24 @@ function renderNode(
         lines.push(`<rect x="${n(x)}" y="${n(blockTop)}" width="${n(width)}" height="1" fill="${palette.border}"/>`)
       }
       if (!isLastBlock) {
-        lines.push(`<rect x="${n(x)}" y="${n(blockTop + 21)}" width="${n(width)}" height="1" fill="${palette.border}"/>`)
+        lines.push(
+          `<rect x="${n(x)}" y="${n(blockTop + 21)}" width="${n(width)}" height="1" fill="${palette.border}"/>`,
+        )
       }
       const groupBaseline = blockTop + 14
       // GROUP 小标签：7px、letter-spacing 0.06em、opacity 0.75、accent 色
-      lines.push(`<text x="${n(x + 7)}" y="${n(groupBaseline)}" fill="${palette.accent}" fill-opacity="0.75" font-size="7" font-weight="700" letter-spacing="0.06em">GROUP</text>`)
+      lines.push(
+        `<text x="${n(x + 7)}" y="${n(groupBaseline)}" fill="${palette.accent}" fill-opacity="0.75" font-size="7" font-weight="700" letter-spacing="0.06em">GROUP</text>`,
+      )
       // 组名：9px、600、accent 色（与 .diagram-node__group-header 一致）
       const groupNameX = x + 7 + textWidth('GROUP', 7) + 11
-      lines.push(`<text x="${n(groupNameX)}" y="${n(groupBaseline)}" fill="${palette.accent}" font-size="9" font-weight="600">${escapeXml(block.groupName)}</text>`)
+      lines.push(
+        `<text x="${n(groupNameX)}" y="${n(groupBaseline)}" fill="${palette.accent}" font-size="9" font-weight="600">${escapeXml(block.groupName)}</text>`,
+      )
       // 拖动手柄 ⋮⋮：margin-left auto，右内边距 7px
-      lines.push(`<text x="${n(x + width - 7)}" y="${n(groupBaseline)}" fill="${palette.muted}" font-size="9" text-anchor="end">⋮⋮</text>`)
+      lines.push(
+        `<text x="${n(x + width - 7)}" y="${n(groupBaseline)}" fill="${palette.muted}" font-size="9" text-anchor="end">⋮⋮</text>`,
+      )
       lines.push('</g>')
       cursorY += blockHeight
     }
@@ -458,9 +473,13 @@ function renderNode(
       const baseline = rowTop + 15
       // 行背景：主键淡黄、被引用淡绿（CSS 作用于整行）
       if (column.primaryKey) {
-        lines.push(`<rect x="${n(x)}" y="${n(rowTop)}" width="${n(width)}" height="${ROW_HEIGHT}" fill="#f2b705" fill-opacity="0.08"/>`)
+        lines.push(
+          `<rect x="${n(x)}" y="${n(rowTop)}" width="${n(width)}" height="${ROW_HEIGHT}" fill="#f2b705" fill-opacity="0.08"/>`,
+        )
       } else if (column.referencedByRelationIds.length > 0) {
-        lines.push(`<rect x="${n(x)}" y="${n(rowTop)}" width="${n(width)}" height="${ROW_HEIGHT}" fill="#10b981" fill-opacity="0.08"/>`)
+        lines.push(
+          `<rect x="${n(x)}" y="${n(rowTop)}" width="${n(width)}" height="${ROW_HEIGHT}" fill="#10b981" fill-opacity="0.08"/>`,
+        )
       }
       // 外键 3px 左边条（对应 border-left: 3px solid #3b82f6）
       if (column.foreignKey) {
@@ -475,19 +494,27 @@ function renderNode(
       if (column.uniqueKey) flags.push({ text: 'U', color: palette.muted })
       let flagX = x + 9
       for (const flag of flags) {
-        lines.push(`<text x="${n(flagX)}" y="${n(baseline)}" fill="${flag.color}" font-size="8" font-weight="700">${flag.text}</text>`)
+        lines.push(
+          `<text x="${n(flagX)}" y="${n(baseline)}" fill="${flag.color}" font-size="8" font-weight="700">${flag.text}</text>`,
+        )
         flagX += textWidth(flag.text, 8) + 3
       }
       // 名称：逻辑名 10px 500（正文色）+ 物理名 9px mono（次要色），起点 = 3 + 6 + 48 + 4
       const logical = column.logicalName || column.physicalName
       const nameX = x + 61
-      lines.push(`<text x="${n(nameX)}" y="${n(baseline)}" fill="${palette.text}" font-size="10" font-weight="500">${escapeXml(logical)}</text>`)
+      lines.push(
+        `<text x="${n(nameX)}" y="${n(baseline)}" fill="${palette.text}" font-size="10" font-weight="500">${escapeXml(logical)}</text>`,
+      )
       if (column.logicalName && column.physicalName) {
         const physicalX = nameX + textWidth(logical, 10) + 5
-        lines.push(`<text x="${n(physicalX)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">/ ${escapeXml(column.physicalName)}</text>`)
+        lines.push(
+          `<text x="${n(physicalX)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">/ ${escapeXml(column.physicalName)}</text>`,
+        )
       }
       // 类型：margin-left auto + padding-left 12，右内边距 6
-      lines.push(`<text x="${n(x + width - 6)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">${escapeXml(column.type)}</text>`)
+      lines.push(
+        `<text x="${n(x + width - 6)}" y="${n(baseline)}" fill="${palette.muted}" font-size="9" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="end">${escapeXml(column.type)}</text>`,
+      )
     }
   }
   lines.push('</g>')
@@ -523,7 +550,6 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
 
   // 3. 构造渲染数据：节点（给 renderNode 用）+ 关系折线（给 SVG path 用）
   const canvasItems: CanvasItem[] = [...model.tables, ...model.views, ...model.notes].map(snapItem)
-  const itemMap = new Map(canvasItems.map((item) => [item.id, item]))
   const itemsWithGeom = canvasItems.map((item) => {
     const geom = nodes.get(item.id)!
     return { item, x: geom.x, y: geom.y, width: geom.width, height: geom.height }
@@ -540,8 +566,13 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
       const points = computePoints(relation, source, target, off?.sourceOffsetPct ?? 50, off?.targetOffsetPct ?? 50)
       const sourceCenter = { x: source.x + source.width / 2, y: source.y + source.height / 2 }
       const targetCenter = { x: target.x + target.width / 2, y: target.y + target.height / 2 }
-      return { relation, points, label: labelPoint(sp, tp, sourceCenter, targetCenter),
-        srcCard: sourceCardinalityPoint(sp, tp), tgtCard: targetCardinalityPoint(sp, tp) }
+      return {
+        relation,
+        points,
+        label: labelPoint(sp, tp, sourceCenter, targetCenter),
+        srcCard: sourceCardinalityPoint(sp, tp),
+        tgtCard: targetCardinalityPoint(sp, tp),
+      }
     })
     .filter((r): r is NonNullable<typeof r> => Boolean(r))
 
@@ -551,15 +582,22 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
   let maxX = Number.NEGATIVE_INFINITY
   let maxY = Number.NEGATIVE_INFINITY
   const include = (point: Point): void => {
-    minX = Math.min(minX, point.x); minY = Math.min(minY, point.y)
-    maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y)
+    minX = Math.min(minX, point.x)
+    minY = Math.min(minY, point.y)
+    maxX = Math.max(maxX, point.x)
+    maxY = Math.max(maxY, point.y)
   }
   for (const geom of itemsWithGeom) {
     include({ x: geom.x, y: geom.y })
     include({ x: geom.x + geom.width, y: geom.y + geom.height })
   }
   for (const rel of relationPaths) rel.points.forEach(include)
-  if (!Number.isFinite(minX)) { minX = 0; minY = 0; maxX = 100; maxY = 100 }
+  if (!Number.isFinite(minX)) {
+    minX = 0
+    minY = 0
+    maxX = 100
+    maxY = 100
+  }
 
   const padding = options.padding ?? 32
   const viewX = Math.floor(minX - padding)
@@ -568,21 +606,23 @@ export function generateSvg(model: DiagramModel, options: SvgExportOptions = {})
   const height = Math.max(1, Math.ceil(maxY + padding) - viewY)
 
   // 5. 序列化 SVG：关系线用 path，节点用原生 <rect> + <text>
-  const relationSvg = relationPaths.map(({ relation, points, label, srcCard, tgtCard }) => {
-    const path = points.map((point, index) => `${index ? 'L' : 'M'}${n(point.x)},${n(point.y)}`).join(' ')
-    let svg = `<g data-relation-id="${escapeXml(relation.id)}"><path d="${path}" fill="none" stroke="${palette.muted}" stroke-width="1.2" marker-end="url(#relation-arrow)"/>`
-    if (relation.name) {
-      svg += `<text x="${n(label.x)}" y="${n(label.y)}" fill="${palette.text}" font-size="10" text-anchor="middle" dominant-baseline="middle">${escapeXml(relation.name)}</text>`
-    }
-    if (relation.parentCardinality) {
-      svg += `<text x="${n(srcCard.x)}" y="${n(srcCard.y)}" fill="${palette.muted}" font-size="10" text-anchor="middle" dominant-baseline="middle">${escapeXml(relation.parentCardinality)}</text>`
-    }
-    if (relation.childCardinality) {
-      svg += `<text x="${n(tgtCard.x)}" y="${n(tgtCard.y)}" fill="${palette.muted}" font-size="10" text-anchor="middle" dominant-baseline="middle">${escapeXml(relation.childCardinality)}</text>`
-    }
-    svg += '</g>'
-    return svg
-  }).join('')
+  const relationSvg = relationPaths
+    .map(({ relation, points, label, srcCard, tgtCard }) => {
+      const path = points.map((point, index) => `${index ? 'L' : 'M'}${n(point.x)},${n(point.y)}`).join(' ')
+      let svg = `<g data-relation-id="${escapeXml(relation.id)}"><path d="${path}" fill="none" stroke="${palette.muted}" stroke-width="1.2" marker-end="url(#relation-arrow)"/>`
+      if (relation.name) {
+        svg += `<text x="${n(label.x)}" y="${n(label.y)}" fill="${palette.text}" font-size="10" text-anchor="middle" dominant-baseline="middle">${escapeXml(relation.name)}</text>`
+      }
+      if (relation.parentCardinality) {
+        svg += `<text x="${n(srcCard.x)}" y="${n(srcCard.y)}" fill="${palette.muted}" font-size="10" text-anchor="middle" dominant-baseline="middle">${escapeXml(relation.parentCardinality)}</text>`
+      }
+      if (relation.childCardinality) {
+        svg += `<text x="${n(tgtCard.x)}" y="${n(tgtCard.y)}" fill="${palette.muted}" font-size="10" text-anchor="middle" dominant-baseline="middle">${escapeXml(relation.childCardinality)}</text>`
+      }
+      svg += '</g>'
+      return svg
+    })
+    .join('')
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" viewBox="${n(viewX)} ${n(viewY)} ${n(width)} ${n(height)}" role="img" aria-label="ER diagram · JeeSite" font-family="Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif">

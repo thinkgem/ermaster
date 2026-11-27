@@ -13,13 +13,16 @@ import { useDiagramStore } from '../stores/diagram'
 import AppDialog from './AppDialog.vue'
 import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
 
-const props = withDefaults(defineProps<{
-  draft: ColumnDraft
-  database: string
-  shared?: boolean
-}>(), {
-  shared: false,
-})
+const props = withDefaults(
+  defineProps<{
+    draft: ColumnDraft
+    database: string
+    shared?: boolean
+  }>(),
+  {
+    shared: false,
+  },
+)
 
 const emit = defineEmits<{
   close: []
@@ -112,22 +115,59 @@ function save(): void {
     @close="emit('close')"
   >
     <div class="column-dialog__tabs" role="tablist">
-      <button class="button" :class="{ 'button--primary': tab === 'basic' }" type="button" @click="tab = 'basic'">{{ store.zh ? '基本' : 'Basic' }}</button>
-      <button class="button" :class="{ 'button--primary': tab === 'detail' }" type="button" @click="tab = 'detail'">{{ store.zh ? '详细' : 'Detail' }}</button>
+      <button class="button" :class="{ 'button--primary': tab === 'basic' }" type="button" @click="tab = 'basic'">
+        {{ store.zh ? '基本' : 'Basic' }}
+      </button>
+      <button class="button" :class="{ 'button--primary': tab === 'detail' }" type="button" @click="tab = 'detail'">
+        {{ store.zh ? '详细' : 'Detail' }}
+      </button>
     </div>
 
-    <p v-if="shared" class="column-dialog__notice">{{ store.zh ? '这是共享分组字段，修改会影响所有引用表；不能从单个表中删除。' : 'This shared column affects every referencing table.' }}</p>
-    <p v-if="form.wordId" class="column-dialog__notice">{{ store.zh ? '保留当前词典并保存会更新原词典，所有引用列同步；清空词典则仅当前字段换绑新词典。' : 'Saving with the selected word updates it globally; clearing it creates a private new word.' }}</p>
-    <p v-if="form.foreignKey" class="column-dialog__notice">{{ store.zh ? '外键类型和 TypeData 由被引用字段继承，此处只读。' : 'Foreign-key type and TypeData are inherited and read-only.' }}</p>
+    <p v-if="shared" class="column-dialog__notice">
+      {{
+        store.zh
+          ? '这是共享分组字段，修改会影响所有引用表；不能从单个表中删除。'
+          : 'This shared column affects every referencing table.'
+      }}
+    </p>
+    <p v-if="form.wordId" class="column-dialog__notice">
+      {{
+        store.zh
+          ? '保留当前词典并保存会更新原词典，所有引用列同步；清空词典则仅当前字段换绑新词典。'
+          : 'Saving with the selected word updates it globally; clearing it creates a private new word.'
+      }}
+    </p>
+    <p v-if="form.foreignKey" class="column-dialog__notice">
+      {{
+        store.zh
+          ? '外键类型和 TypeData 由被引用字段继承，此处只读。'
+          : 'Foreign-key type and TypeData are inherited and read-only.'
+      }}
+    </p>
 
     <div v-if="tab === 'basic'" class="column-dialog__form">
       <!-- 约束标记优先展示，便于创建字段时先确定主键、非空、唯一和自增 -->
       <div class="column-dialog__checks column-dialog__field--wide column-dialog__checks--top">
-        <label><input v-model="form.primaryKey" type="checkbox" /> {{ store.zh ? '主键(PK)' : 'Primary key (PK)' }}</label>
-        <label><input v-model="form.notNull" type="checkbox" /> {{ store.zh ? '非空(NOT NULL)' : 'Not null (NOT NULL)' }}</label>
-        <label><input v-model="form.uniqueKey" type="checkbox" /> {{ store.zh ? '唯一(UNIQUE)' : 'Unique (UNIQUE)' }}</label>
-        <label><input v-model="form.autoIncrement" type="checkbox" /> {{ store.zh ? '自增(AUTO INCREMENT)' : 'Auto increment' }}</label>
-        <label v-if="form.foreignKey"><input v-model="form.foreignKey" type="checkbox" disabled /> {{ store.zh ? '外键(FK)' : 'Foreign key (FK)' }}</label>
+        <label>
+          <input v-model="form.primaryKey" type="checkbox" />
+          {{ store.zh ? '主键(PK)' : 'Primary key (PK)' }}
+        </label>
+        <label>
+          <input v-model="form.notNull" type="checkbox" />
+          {{ store.zh ? '非空(NOT NULL)' : 'Not null (NOT NULL)' }}
+        </label>
+        <label>
+          <input v-model="form.uniqueKey" type="checkbox" />
+          {{ store.zh ? '唯一(UNIQUE)' : 'Unique (UNIQUE)' }}
+        </label>
+        <label>
+          <input v-model="form.autoIncrement" type="checkbox" />
+          {{ store.zh ? '自增(AUTO INCREMENT)' : 'Auto increment' }}
+        </label>
+        <label v-if="form.foreignKey">
+          <input v-model="form.foreignKey" type="checkbox" disabled />
+          {{ store.zh ? '外键(FK)' : 'Foreign key (FK)' }}
+        </label>
       </div>
       <label class="column-dialog__field column-dialog__field--wide">
         <span>{{ store.zh ? '词典（可输入搜索）' : 'Word (searchable)' }}</span>
@@ -153,8 +193,14 @@ function save(): void {
         <SearchableSelect v-model="form.typeId" :options="typeOptions" :disabled="typeDisabled" />
       </label>
       <div class="column-dialog__field column-dialog__sizes">
-        <label><span>{{ store.zh ? '长度' : 'Length' }}</span><input v-model="form.length" class="input" type="number" min="0" :disabled="lengthDisabled" /></label>
-        <label><span>{{ store.zh ? '小数位' : 'Decimal' }}</span><input v-model="form.decimal" class="input" type="number" min="0" :disabled="decimalDisabled" /></label>
+        <label>
+          <span>{{ store.zh ? '长度' : 'Length' }}</span>
+          <input v-model="form.length" class="input" type="number" min="0" :disabled="lengthDisabled" />
+        </label>
+        <label>
+          <span>{{ store.zh ? '小数位' : 'Decimal' }}</span>
+          <input v-model="form.decimal" class="input" type="number" min="0" :disabled="decimalDisabled" />
+        </label>
       </div>
       <label class="column-dialog__field">
         <span>{{ store.zh ? '默认值' : 'Default value' }}</span>
@@ -189,30 +235,84 @@ function save(): void {
       </label>
       <label class="column-dialog__field">
         <span>{{ store.zh ? '数组维度' : 'Array dimension' }}</span>
-        <input v-model="form.arrayDimension" class="input" type="number" min="0" :disabled="typeDisabled || !form.array" />
+        <input
+          v-model="form.arrayDimension"
+          class="input"
+          type="number"
+          min="0"
+          :disabled="typeDisabled || !form.array"
+        />
       </label>
       <div class="column-dialog__checks column-dialog__field--wide">
-        <label><input v-model="form.unsigned" type="checkbox" :disabled="typeDisabled" /> UNSIGNED</label>
-        <label><input v-model="form.zerofill" type="checkbox" :disabled="typeDisabled" /> ZEROFILL</label>
-        <label><input v-model="form.binary" type="checkbox" :disabled="typeDisabled" /> BINARY</label>
-        <label><input v-model="form.array" type="checkbox" :disabled="typeDisabled" /> ARRAY</label>
-        <label><input v-model="form.charSemantics" type="checkbox" :disabled="typeDisabled" /> CHAR SEMANTICS</label>
+        <label>
+          <input v-model="form.unsigned" type="checkbox" :disabled="typeDisabled" />
+          UNSIGNED
+        </label>
+        <label>
+          <input v-model="form.zerofill" type="checkbox" :disabled="typeDisabled" />
+          ZEROFILL
+        </label>
+        <label>
+          <input v-model="form.binary" type="checkbox" :disabled="typeDisabled" />
+          BINARY
+        </label>
+        <label>
+          <input v-model="form.array" type="checkbox" :disabled="typeDisabled" />
+          ARRAY
+        </label>
+        <label>
+          <input v-model="form.charSemantics" type="checkbox" :disabled="typeDisabled" />
+          CHAR SEMANTICS
+        </label>
       </div>
       <fieldset class="column-dialog__sequence column-dialog__field--wide">
         <legend>{{ store.zh ? '自动增量序列设置' : 'Auto-increment sequence' }}</legend>
         <div class="column-dialog__form">
-          <label class="column-dialog__field"><span>{{ store.zh ? '序列名' : 'Name' }}</span><input v-model="form.autoIncrementSetting.name" class="input" /></label>
-          <label class="column-dialog__field"><span>Schema</span><input v-model="form.autoIncrementSetting.schema" class="input" /></label>
-          <label class="column-dialog__field"><span>{{ store.zh ? '步长' : 'Increment' }}</span><input v-model="form.autoIncrementSetting.increment" class="input" type="number" /></label>
-          <label class="column-dialog__field"><span>{{ store.zh ? '起始值' : 'Start' }}</span><input v-model="form.autoIncrementSetting.start" class="input" type="number" /></label>
-          <label class="column-dialog__field"><span>{{ store.zh ? '最小值' : 'Minimum' }}</span><input v-model="form.autoIncrementSetting.minValue" class="input" type="number" /></label>
-          <label class="column-dialog__field"><span>{{ store.zh ? '最大值' : 'Maximum' }}</span><input v-model="form.autoIncrementSetting.maxValue" class="input" type="number" /></label>
-          <label class="column-dialog__field"><span>{{ store.zh ? '缓存' : 'Cache' }}</span><input v-model="form.autoIncrementSetting.cache" class="input" type="number" /></label>
-          <label class="column-dialog__field"><span>{{ store.zh ? '数据类型' : 'Data type' }}</span><input v-model="form.autoIncrementSetting.dataType" class="input" /></label>
+          <label class="column-dialog__field">
+            <span>{{ store.zh ? '序列名' : 'Name' }}</span>
+            <input v-model="form.autoIncrementSetting.name" class="input" />
+          </label>
+          <label class="column-dialog__field">
+            <span>Schema</span>
+            <input v-model="form.autoIncrementSetting.schema" class="input" />
+          </label>
+          <label class="column-dialog__field">
+            <span>{{ store.zh ? '步长' : 'Increment' }}</span>
+            <input v-model="form.autoIncrementSetting.increment" class="input" type="number" />
+          </label>
+          <label class="column-dialog__field">
+            <span>{{ store.zh ? '起始值' : 'Start' }}</span>
+            <input v-model="form.autoIncrementSetting.start" class="input" type="number" />
+          </label>
+          <label class="column-dialog__field">
+            <span>{{ store.zh ? '最小值' : 'Minimum' }}</span>
+            <input v-model="form.autoIncrementSetting.minValue" class="input" type="number" />
+          </label>
+          <label class="column-dialog__field">
+            <span>{{ store.zh ? '最大值' : 'Maximum' }}</span>
+            <input v-model="form.autoIncrementSetting.maxValue" class="input" type="number" />
+          </label>
+          <label class="column-dialog__field">
+            <span>{{ store.zh ? '缓存' : 'Cache' }}</span>
+            <input v-model="form.autoIncrementSetting.cache" class="input" type="number" />
+          </label>
+          <label class="column-dialog__field">
+            <span>{{ store.zh ? '数据类型' : 'Data type' }}</span>
+            <input v-model="form.autoIncrementSetting.dataType" class="input" />
+          </label>
           <div class="column-dialog__checks column-dialog__field--wide">
-            <label><input v-model="form.autoIncrementSetting.nocache" type="checkbox" /> NO CACHE</label>
-            <label><input v-model="form.autoIncrementSetting.cycle" type="checkbox" /> CYCLE</label>
-            <label><input v-model="form.autoIncrementSetting.order" type="checkbox" /> ORDER</label>
+            <label>
+              <input v-model="form.autoIncrementSetting.nocache" type="checkbox" />
+              NO CACHE
+            </label>
+            <label>
+              <input v-model="form.autoIncrementSetting.cycle" type="checkbox" />
+              CYCLE
+            </label>
+            <label>
+              <input v-model="form.autoIncrementSetting.order" type="checkbox" />
+              ORDER
+            </label>
           </div>
         </div>
       </fieldset>

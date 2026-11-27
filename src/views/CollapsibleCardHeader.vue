@@ -24,7 +24,16 @@ defineEmits<{
     <button class="card-header__toggle" type="button" :aria-expanded="expanded" @click="$emit('toggle')">
       <!-- 用矢量箭头代替字符，避免字体字形偏小、变形和基线偏移 -->
       <span class="card-header__caret" :class="{ 'card-header__caret--open': expanded }" aria-hidden="true">
-        <svg viewBox="0 0 12 12"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <svg viewBox="0 0 12 12">
+          <path
+            d="M4.5 2.5 8 6l-3.5 3.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
       </span>
       <strong class="mono">{{ title }}</strong>
       <span class="muted">{{ count }}</span>

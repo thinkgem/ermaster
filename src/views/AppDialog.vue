@@ -8,19 +8,22 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef } from 'vue'
 
-const props = withDefaults(defineProps<{
-  title: string
-  width?: string
-  closeDisabled?: boolean
-  /** 是否在标题后显示删除图标：破坏性操作远离页脚主按钮，降低误触 */
-  deletable?: boolean
-  deleteTitle?: string
-}>(), {
-  width: '720px',
-  closeDisabled: false,
-  deletable: false,
-  deleteTitle: '删除',
-})
+const props = withDefaults(
+  defineProps<{
+    title: string
+    width?: string
+    closeDisabled?: boolean
+    /** 是否在标题后显示删除图标：破坏性操作远离页脚主按钮，降低误触 */
+    deletable?: boolean
+    deleteTitle?: string
+  }>(),
+  {
+    width: '720px',
+    closeDisabled: false,
+    deletable: false,
+    deleteTitle: '删除',
+  },
+)
 
 const emit = defineEmits<{
   close: []
@@ -65,11 +68,28 @@ function requestClose(): void {
             :aria-label="deleteTitle"
             @click="emit('delete')"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v6M14 11v6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </button>
         </div>
         <div class="app-dialog__header-actions">
-          <button class="app-dialog__close" type="button" :disabled="closeDisabled" aria-label="关闭" @click="requestClose">×</button>
+          <button
+            class="app-dialog__close"
+            type="button"
+            :disabled="closeDisabled"
+            aria-label="关闭"
+            @click="requestClose"
+          >
+            ×
+          </button>
         </div>
       </header>
       <div class="app-dialog__body"><slot /></div>

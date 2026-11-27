@@ -20,9 +20,11 @@ export function compareText(left: string, right: string): number {
 
 /** 表及关系目标节点共用 TableView 的物理名比较器。 */
 export function compareTables(left: TableModel, right: TableModel): number {
-  return compareText(left.schema, right.schema)
-    || compareText(left.physicalName, right.physicalName)
-    || compareText(left.logicalName, right.logicalName)
+  return (
+    compareText(left.schema, right.schema) ||
+    compareText(left.physicalName, right.physicalName) ||
+    compareText(left.logicalName, right.logicalName)
+  )
 }
 
 /** SQL 字符串字面量转义，顺序与 Format.escapeSQL 一致 */

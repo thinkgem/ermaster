@@ -85,9 +85,12 @@ export class MySqlDdlCreator extends DdlCreator {
     ddl += `CREATE ${index.nonUnique ? '' : 'UNIQUE '}INDEX ${this.filterName(index.name)}`
     if (index.type.trim()) ddl += ` USING ${index.type.trim()}`
     ddl += ` ON ${this.filterName(this.getTableName(table))}`
-    const columns = this.getIndexColumns(table, index).map((column) =>
-      this.filterName(column.name) + (this.profile.supportItems.DESC_INDEX ? column.desc ? ' DESC' : ' ASC' : ''),
-    ).join(', ')
+    const columns = this.getIndexColumns(table, index)
+      .map(
+        (column) =>
+          this.filterName(column.name) + (this.profile.supportItems.DESC_INDEX ? (column.desc ? ' DESC' : ' ASC') : ''),
+      )
+      .join(', ')
     return `${ddl} (${columns});`
   }
 

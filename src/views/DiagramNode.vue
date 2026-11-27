@@ -42,16 +42,16 @@ const draggingIndex = shallowRef(-1)
 const dragOverIndex = shallowRef(-1)
 const columnsRef = ref<HTMLElement | null>(null)
 const dragStartPos = ref<{ x: number; y: number } | null>(null)
-const dragActive = shallowRef(false)  // 是否已经真的进入拖拽（移动超过阈值）
-const title = computed(() => item.value.kind === 'note' ? '' : displayNames(item.value))
-const nodeSelected = computed(() => props.selected || (
-  store.selection.kind === item.value.kind && store.selection.id === item.value.id
-))
+const dragActive = shallowRef(false) // 是否已经真的进入拖拽（移动超过阈值）
+const title = computed(() => (item.value.kind === 'note' ? '' : displayNames(item.value)))
+const nodeSelected = computed(
+  () => props.selected || (store.selection.kind === item.value.kind && store.selection.id === item.value.id),
+)
 
 /** pointerdown 在 block 上按下：记录起始位置，等 pointermove 超过阈值才真的进入拖拽 */
 function onBlockPointerDown(index: number, event: PointerEvent): void {
   if (item.value.kind !== 'table') return
-  event.preventDefault()  // 防止选中文字和触发 VueFlow 节点拖拽
+  event.preventDefault() // 防止选中文字和触发 VueFlow 节点拖拽
   draggingIndex.value = index
   dragOverIndex.value = index
   dragStartPos.value = { x: event.clientX, y: event.clientY }
@@ -67,7 +67,7 @@ function onGlobalPointerMove(event: PointerEvent): void {
   if (!dragActive.value && dragStartPos.value) {
     const dx = event.clientX - dragStartPos.value.x
     const dy = event.clientY - dragStartPos.value.y
-    if (Math.hypot(dx, dy) < 5) return  // 还在阈值内，不算拖拽
+    if (Math.hypot(dx, dy) < 5) return // 还在阈值内，不算拖拽
     dragActive.value = true
   }
   // 激活后才更新高亮位置
@@ -76,11 +76,11 @@ function onGlobalPointerMove(event: PointerEvent): void {
   const rect = columns.getBoundingClientRect()
   const y = event.clientY - rect.top
   if (y < 0) {
-    dragOverIndex.value = draggingIndex.value  // header/node 外 → 取消
+    dragOverIndex.value = draggingIndex.value // header/node 外 → 取消
     return
   }
   if (y >= rect.height - 4) {
-    dragOverIndex.value = blocks.value.length  // 末尾
+    dragOverIndex.value = blocks.value.length // 末尾
     return
   }
   const blockEls = columns.children as unknown as HTMLElement[]
@@ -123,9 +123,8 @@ function dropEntryWithSource(sourceIndex: number, targetIndex: number, _event: P
   if (item.value.kind !== 'table' || sourceIndex < 0 || sourceIndex === targetIndex) return
   const entries = blocks.value.map((block) => block.entry)
   const [entry] = entries.splice(sourceIndex, 1)
-  const insertAt = targetIndex === blocks.value.length
-    ? entries.length
-    : (sourceIndex < targetIndex ? targetIndex - 1 : targetIndex)
+  const insertAt =
+    targetIndex === blocks.value.length ? entries.length : sourceIndex < targetIndex ? targetIndex - 1 : targetIndex
   entries.splice(insertAt, 0, entry)
   store.reorderTableEntries(item.value.id, entries)
 }
@@ -148,7 +147,9 @@ const blocks = computed<CanvasEntryBlock[]>(() => {
   }
 
   const table = item.value
-  const normalColumns = new Map(table.columns.filter((column) => !column.columnGroupId).map((column) => [column.id, column]))
+  const normalColumns = new Map(
+    table.columns.filter((column) => !column.columnGroupId).map((column) => [column.id, column]),
+  )
   const groupNames = new Map((store.model?.columnGroups ?? []).map((group) => [group.id, group.groupName]))
   return tableEntryRefs(table).map((entry, index) => {
     if (entry.kind === 'column') {
@@ -195,10 +196,12 @@ function displayNames(value: { logicalName: string; physicalName: string }): str
 
 /** 字段行是否被稳定 id 选中 */
 function isColumnSelected(column: ColumnModel): boolean {
-  return store.selection.kind === 'column'
-    && store.selection.columnId === column.id
-    && store.selection.ownerId === item.value.id
-    && (store.selection.columnGroupId ?? '') === column.columnGroupId
+  return (
+    store.selection.kind === 'column' &&
+    store.selection.columnId === column.id &&
+    store.selection.ownerId === item.value.id &&
+    (store.selection.columnGroupId ?? '') === column.columnGroupId
+  )
 }
 
 /** 单击字段只改变选择，不触发表节点拖动或打开表对话框 */
@@ -304,7 +307,9 @@ onBeforeUnmount(cleanupDragListeners)
       v-if="item.kind === 'note'"
       class="diagram-node__note"
       :style="{ fontFamily: item.fontName, fontSize: `${item.fontSize}px` }"
-    >{{ item.text }}</div>
+    >
+      {{ item.text }}
+    </div>
     <template v-else>
       <header class="diagram-node__header" :title="title">
         <span class="diagram-node__title">{{ title }}</span>
@@ -312,7 +317,10 @@ onBeforeUnmount(cleanupDragListeners)
       <div
         ref="columnsRef"
         class="diagram-node__columns nodrag"
-        :class="{ 'diagram-node__columns--over-end': dragActive && dragOverIndex === blocks.length && draggingIndex >= 0 && draggingIndex !== blocks.length }"
+        :class="{
+          'diagram-node__columns--over-end':
+            dragActive && dragOverIndex === blocks.length && draggingIndex >= 0 && draggingIndex !== blocks.length,
+        }"
       >
         <div
           v-for="(block, blockIndex) in blocks"
@@ -320,7 +328,8 @@ onBeforeUnmount(cleanupDragListeners)
           class="diagram-node__block"
           :class="{
             'diagram-node__block--group': block.entry.kind === 'group',
-            'diagram-node__block--over': dragOverIndex === blockIndex && dragActive && draggingIndex >= 0 && draggingIndex !== blockIndex,
+            'diagram-node__block--over':
+              dragOverIndex === blockIndex && dragActive && draggingIndex >= 0 && draggingIndex !== blockIndex,
           }"
           @pointerdown.stop.prevent="onBlockPointerDown(blockIndex, $event)"
         >
@@ -351,14 +360,21 @@ onBeforeUnmount(cleanupDragListeners)
           >
             <span class="diagram-node__flags">
               <span v-if="column.primaryKey" class="diagram-node__flag diagram-node__flag--pk">PK</span>
-              <span v-else-if="column.referencedByRelationIds.length" class="diagram-node__flag diagram-node__flag--referenced">RK</span>
+              <span
+                v-else-if="column.referencedByRelationIds.length"
+                class="diagram-node__flag diagram-node__flag--referenced"
+              >
+                RK
+              </span>
               <span v-if="column.foreignKey" class="diagram-node__flag diagram-node__flag--fk">FK</span>
               <span v-if="column.notNull" class="diagram-node__flag">NN</span>
               <span v-if="column.uniqueKey" class="diagram-node__flag">U</span>
             </span>
             <span class="diagram-node__names">
               <span class="diagram-node__column-name">{{ column.logicalName || column.physicalName }}</span>
-              <span v-if="column.logicalName && column.physicalName" class="diagram-node__column-physical">/ {{ column.physicalName }}</span>
+              <span v-if="column.logicalName && column.physicalName" class="diagram-node__column-physical">
+                / {{ column.physicalName }}
+              </span>
             </span>
             <span class="diagram-node__column-type">{{ column.type }}</span>
           </div>
@@ -393,7 +409,9 @@ onBeforeUnmount(cleanupDragListeners)
 
 .diagram-node--selected {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--active), 0 2px 6px rgb(0 0 0 / 18%);
+  box-shadow:
+    0 0 0 2px var(--active),
+    0 2px 6px rgb(0 0 0 / 18%);
 }
 
 .diagram-node--note {

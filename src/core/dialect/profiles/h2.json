@@ -5,19 +5,9 @@
   "driverClassName": "org.h2.Driver",
   "needsUrlDatabaseName": false,
   "needsUrlServerName": true,
-  "currentTimeValues": [
-    "CURRENT_TIMESTAMP"
-  ],
-  "foreignKeyRules": [
-    "RESTRICT",
-    "CASCADE",
-    "NO ACTION",
-    "SET NULL",
-    "SET DEFAULT"
-  ],
-  "systemSchemas": [
-    "information_schema"
-  ],
+  "currentTimeValues": ["CURRENT_TIMESTAMP"],
+  "foreignKeyRules": ["RESTRICT", "CASCADE", "NO ACTION", "SET NULL", "SET DEFAULT"],
+  "systemSchemas": ["information_schema"],
   "sequenceMaxValue": null,
   "supportItems": {
     "AUTO_INCREMENT": false,

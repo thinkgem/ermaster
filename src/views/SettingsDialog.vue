@@ -58,7 +58,11 @@ const canvasStats = computed(() => {
   }
 })
 type BooleanDdlKey = Exclude<keyof DdlTarget, 'commentReplaceString'>
-interface DdlOption { key: BooleanDdlKey; zh: string; en: string }
+interface DdlOption {
+  key: BooleanDdlKey
+  zh: string
+  en: string
+}
 
 /** 与 DDL 生成器读取的开关一一对应，不展示尚未生效的导出参数 */
 const createOptions: DdlOption[] = [
@@ -101,7 +105,9 @@ function validate(): boolean {
   }
   const pkLength = form.tableProperties.primaryKeyLengthOfText.trim()
   if (pkLength && (!Number.isInteger(Number(pkLength)) || Number(pkLength) < 0)) {
-    validationError.value = store.zh ? '文本主键长度必须是非负整数' : 'Text primary key length must be a non-negative integer'
+    validationError.value = store.zh
+      ? '文本主键长度必须是非负整数'
+      : 'Text primary key length must be a non-negative integer'
     tab.value = 'advanced'
     return false
   }
@@ -125,10 +131,18 @@ function save(): void {
 <template>
   <AppDialog :title="store.zh ? 'ERM 设置' : 'ERM settings'" width="860px" @close="emit('close')">
     <div class="settings-dialog__tabs" role="tablist">
-      <button class="button" :class="{ 'button--primary': tab === 'canvas' }" type="button" @click="tab = 'canvas'">{{ store.zh ? '画布详情' : 'Canvas' }}</button>
-      <button class="button" :class="{ 'button--primary': tab === 'database' }" type="button" @click="tab = 'database'">{{ store.zh ? '数据库' : 'Database' }}</button>
-      <button class="button" :class="{ 'button--primary': tab === 'advanced' }" type="button" @click="tab = 'advanced'">{{ store.zh ? '高级' : 'Advanced' }}</button>
-      <button class="button" :class="{ 'button--primary': tab === 'export' }" type="button" @click="tab = 'export'">{{ store.zh ? '导出选项' : 'Export options' }}</button>
+      <button class="button" :class="{ 'button--primary': tab === 'canvas' }" type="button" @click="tab = 'canvas'">
+        {{ store.zh ? '画布详情' : 'Canvas' }}
+      </button>
+      <button class="button" :class="{ 'button--primary': tab === 'database' }" type="button" @click="tab = 'database'">
+        {{ store.zh ? '数据库' : 'Database' }}
+      </button>
+      <button class="button" :class="{ 'button--primary': tab === 'advanced' }" type="button" @click="tab = 'advanced'">
+        {{ store.zh ? '高级' : 'Advanced' }}
+      </button>
+      <button class="button" :class="{ 'button--primary': tab === 'export' }" type="button" @click="tab = 'export'">
+        {{ store.zh ? '导出选项' : 'Export options' }}
+      </button>
     </div>
 
     <section v-if="tab === 'canvas'" class="settings-dialog__canvas">
@@ -136,7 +150,8 @@ function save(): void {
         <div class="settings-dialog__stats-row settings-dialog__stats-row--head">
           <span>{{ store.zh ? '文件' : 'File' }}</span>
           <span class="settings-dialog__stats-value">
-            {{ canvasStats.fileName }}<span v-if="canvasStats.dirty" class="toolbar__dirty"> *</span>
+            {{ canvasStats.fileName }}
+            <span v-if="canvasStats.dirty" class="toolbar__dirty">*</span>
           </span>
         </div>
         <div class="settings-dialog__stats-row">
@@ -177,7 +192,13 @@ function save(): void {
             <div class="settings-dialog__stat-label">{{ store.zh ? '词典' : 'Words' }}</div>
           </div>
         </div>
-        <p class="settings-dialog__notice">{{ store.zh ? '提示：双击画布空白区域也能打开此对话框；点击画布左下角 ⊞ 按钮可自动布局所有表和视图（备注保持原位）。' : 'Tip: double-click empty canvas to open this dialog. Click the bottom-left grid button to auto-layout tables and views (notes stay in place).' }}</p>
+        <p class="settings-dialog__notice">
+          {{
+            store.zh
+              ? '提示：双击画布空白区域也能打开此对话框；点击画布左下角 ⊞ 按钮可自动布局所有表和视图（备注保持原位）。'
+              : 'Tip: double-click empty canvas to open this dialog. Click the bottom-left grid button to auto-layout tables and views (notes stay in place).'
+          }}
+        </p>
       </div>
       <p v-else class="muted">{{ store.zh ? '尚未打开模型。' : 'No model loaded.' }}</p>
     </section>
@@ -185,40 +206,71 @@ function save(): void {
     <section v-else-if="tab === 'database'" class="settings-dialog__form">
       <label class="settings-dialog__field settings-dialog__field--wide">
         <span>{{ store.zh ? '数据库类型（可输入搜索）' : 'Database (searchable)' }}</span>
-        <SearchableSelect v-model="form.database" :options="databaseOptions" :placeholder="store.zh ? '输入数据库名称' : 'Search databases'" />
+        <SearchableSelect
+          v-model="form.database"
+          :options="databaseOptions"
+          :placeholder="store.zh ? '输入数据库名称' : 'Search databases'"
+        />
       </label>
-      <p class="settings-dialog__notice settings-dialog__field--wide">{{ store.zh ? '这里只修改模型默认数据库，不会批量改写现有字段类型；DDL 导出时仍可另选一个或多个目标数据库。' : 'This changes the model database only. Existing column types are not rewritten.' }}</p>
+      <p class="settings-dialog__notice settings-dialog__field--wide">
+        {{
+          store.zh
+            ? '这里只修改模型默认数据库，不会批量改写现有字段类型；DDL 导出时仍可另选一个或多个目标数据库。'
+            : 'This changes the model database only. Existing column types are not rewritten.'
+        }}
+      </p>
     </section>
 
     <section v-else-if="tab === 'advanced'" class="settings-dialog__advanced">
       <!-- 与表编辑的高级页签共用同一套字段组件 -->
       <TablePropertiesFields :model="form.tableProperties" />
-      <p class="settings-dialog__notice">{{ store.zh ? '这些是全局默认值：表自身的高级属性为空时，DDL 导出会使用这里的值。' : 'Global defaults: used by DDL export when a table does not set its own advanced properties.' }}</p>
+      <p class="settings-dialog__notice">
+        {{
+          store.zh
+            ? '这些是全局默认值：表自身的高级属性为空时，DDL 导出会使用这里的值。'
+            : 'Global defaults: used by DDL export when a table does not set its own advanced properties.'
+        }}
+      </p>
     </section>
 
     <section v-else class="settings-dialog__export">
       <fieldset class="settings-dialog__card">
         <legend>{{ store.zh ? 'DDL 创建项' : 'DDL create options' }}</legend>
         <div class="settings-dialog__checks">
-          <label v-for="item in createOptions" :key="item.key"><input v-model="form.ddlTarget[item.key]" type="checkbox" />{{ store.zh ? item.zh : item.en }}</label>
+          <label v-for="item in createOptions" :key="item.key">
+            <input v-model="form.ddlTarget[item.key]" type="checkbox" />
+            {{ store.zh ? item.zh : item.en }}
+          </label>
         </div>
       </fieldset>
       <fieldset class="settings-dialog__card">
         <legend>{{ store.zh ? 'DDL 删除项' : 'DDL drop options' }}</legend>
         <div class="settings-dialog__checks">
-          <label v-for="item in dropOptions" :key="item.key"><input v-model="form.ddlTarget[item.key]" type="checkbox" />{{ store.zh ? item.zh : item.en }}</label>
+          <label v-for="item in dropOptions" :key="item.key">
+            <input v-model="form.ddlTarget[item.key]" type="checkbox" />
+            {{ store.zh ? item.zh : item.en }}
+          </label>
         </div>
       </fieldset>
       <fieldset class="settings-dialog__card">
         <legend>{{ store.zh ? 'DDL 注释' : 'DDL comments' }}</legend>
         <div class="settings-dialog__checks">
-          <label v-for="item in commentOptions" :key="item.key"><input v-model="form.ddlTarget[item.key]" type="checkbox" />{{ store.zh ? item.zh : item.en }}</label>
+          <label v-for="item in commentOptions" :key="item.key">
+            <input v-model="form.ddlTarget[item.key]" type="checkbox" />
+            {{ store.zh ? item.zh : item.en }}
+          </label>
         </div>
-        <label class="settings-dialog__field settings-dialog__replace"><span>{{ store.zh ? '换行替换字符串' : 'Line-feed replacement' }}</span><input v-model="form.ddlTarget.commentReplaceString" class="input" /></label>
+        <label class="settings-dialog__field settings-dialog__replace">
+          <span>{{ store.zh ? '换行替换字符串' : 'Line-feed replacement' }}</span>
+          <input v-model="form.ddlTarget.commentReplaceString" class="input" />
+        </label>
       </fieldset>
       <fieldset class="settings-dialog__card">
         <legend>Excel</legend>
-        <label class="settings-dialog__check"><input v-model="form.excelUseLogicalName" type="checkbox" />{{ store.zh ? '工作表名称使用逻辑名' : 'Use logical names for worksheets' }}</label>
+        <label class="settings-dialog__check">
+          <input v-model="form.excelUseLogicalName" type="checkbox" />
+          {{ store.zh ? '工作表名称使用逻辑名' : 'Use logical names for worksheets' }}
+        </label>
       </fieldset>
     </section>
 
@@ -231,33 +283,148 @@ function save(): void {
 </template>
 
 <style scoped>
-.settings-dialog__tabs { display: flex; gap: 6px; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
-.settings-dialog__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+.settings-dialog__tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-dialog__form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
 /* 高级页签：公共属性组件与提示纵向排列 */
-.settings-dialog__advanced { display: flex; flex-direction: column; gap: 12px; }
-.settings-dialog__field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.settings-dialog__field > span { color: var(--muted); font-size: 11px; }
-.settings-dialog__field--wide { grid-column: 1 / -1; }
-.settings-dialog__notice { margin: 0; padding: 10px; border-left: 3px solid var(--accent); background: var(--hover); color: var(--muted); font-size: 12px; line-height: 1.6; }
-.settings-dialog__canvas { display: flex; flex-direction: column; gap: 14px; }
-.settings-dialog__stats { display: flex; flex-direction: column; gap: 10px; }
-.settings-dialog__stats-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); font-size: 13px; }
-.settings-dialog__stats-row > span:first-child { color: var(--muted); font-size: 12px; }
-.settings-dialog__stats-value { font-weight: 500; font-variant-numeric: tabular-nums; }
-.settings-dialog__stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.settings-dialog__stat { display: flex; flex-direction: column; align-items: center; padding: 16px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
-.settings-dialog__stat-num { font-size: 28px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1.1; }
-.settings-dialog__stat-label { margin-top: 4px; font-size: 12px; color: var(--muted); }
-.settings-dialog__export { display: flex; flex-direction: column; gap: 12px; }
-.settings-dialog__card { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 5px; }
-.settings-dialog__card legend { padding: 0 6px; font-size: 12px; font-weight: 600; }
-.settings-dialog__checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 14px; }
-.settings-dialog__checks label, .settings-dialog__check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-.settings-dialog__checks input, .settings-dialog__check input { accent-color: var(--accent); }
-.settings-dialog__replace { max-width: 360px; margin-top: 12px; }
-.settings-dialog__error { margin: 14px 0 0; color: var(--danger); font-size: 12px; }
+.settings-dialog__advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.settings-dialog__field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.settings-dialog__field > span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.settings-dialog__field--wide {
+  grid-column: 1 / -1;
+}
+.settings-dialog__notice {
+  margin: 0;
+  padding: 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.settings-dialog__canvas {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.settings-dialog__stats {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.settings-dialog__stats-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel);
+  font-size: 13px;
+}
+.settings-dialog__stats-row > span:first-child {
+  color: var(--muted);
+  font-size: 12px;
+}
+.settings-dialog__stats-value {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.settings-dialog__stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.settings-dialog__stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.settings-dialog__stat-num {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.settings-dialog__stat-label {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.settings-dialog__export {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.settings-dialog__card {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.settings-dialog__card legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.settings-dialog__checks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px 14px;
+}
+.settings-dialog__checks label,
+.settings-dialog__check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.settings-dialog__checks input,
+.settings-dialog__check input {
+  accent-color: var(--accent);
+}
+.settings-dialog__replace {
+  max-width: 360px;
+  margin-top: 12px;
+}
+.settings-dialog__error {
+  margin: 14px 0 0;
+  color: var(--danger);
+  font-size: 12px;
+}
 @media (max-width: 680px) {
-  .settings-dialog__form, .settings-dialog__checks { grid-template-columns: 1fr; }
-  .settings-dialog__field--wide { grid-column: auto; }
+  .settings-dialog__form,
+  .settings-dialog__checks {
+    grid-template-columns: 1fr;
+  }
+  .settings-dialog__field--wide {
+    grid-column: auto;
+  }
 }
 </style>

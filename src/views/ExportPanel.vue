@@ -48,10 +48,7 @@ function toggleFormat(id: ExportFormat): void {
 
 /** 恢复上次选择；从未保存时保持空白，由用户自行勾选 */
 onMounted(async () => {
-  const [rememberedFormats, remembered] = await Promise.all([
-    store.loadExportFormats(),
-    store.loadDdlDatabases(),
-  ])
+  const [rememberedFormats, remembered] = await Promise.all([store.loadExportFormats(), store.loadDdlDatabases()])
   if (rememberedFormats !== null) {
     const availableFormats = new Set(formats.map((item) => item.id))
     selectedFormats.value = [...new Set(rememberedFormats.filter((id) => availableFormats.has(id)))]
@@ -113,9 +110,7 @@ const outputNames = computed(() => {
 const outputLocation = computed(() => {
   if (!store.isProjectMode || !store.projectPath) return ''
   const dir = store.projectPath.split('/').slice(0, -1).join('/') || '.'
-  return store.zh
-    ? `将写入工程目录: ${dir}`
-    : `Will be written in project: ${dir}`
+  return store.zh ? `将写入工程目录: ${dir}` : `Will be written in project: ${dir}`
 })
 
 /** 按勾选格式拼接说明（每种格式一段） */
@@ -148,20 +143,17 @@ async function runExport(): Promise<void> {
   try {
     for (const format of selectedFormats.value) {
       const label = formats.find((item) => item.id === format)
-      progress.value = store.zh
-        ? `正在导出 ${label?.zh ?? format}…`
-        : `Exporting ${label?.en ?? format}…`
-      const saved = format === 'ddl'
-        ? await store.exportDdlBatch([...selectedDatabases.value])
-        : await store.exportFile(format)
+      progress.value = store.zh ? `正在导出 ${label?.zh ?? format}…` : `Exporting ${label?.en ?? format}…`
+      const saved =
+        format === 'ddl' ? await store.exportDdlBatch([...selectedDatabases.value]) : await store.exportFile(format)
       if (!saved) {
         progress.value = store.error || store.status
         return
       }
     }
-    store.notify(store.zh
-      ? `已导出 ${selectedFormats.value.length} 种格式`
-      : `Exported ${selectedFormats.value.length} formats`)
+    store.notify(
+      store.zh ? `已导出 ${selectedFormats.value.length} 种格式` : `Exported ${selectedFormats.value.length} formats`,
+    )
     emit('close')
   } finally {
     exporting.value = false
@@ -171,7 +163,12 @@ async function runExport(): Promise<void> {
 
 <template>
   <div class="export-overlay" @click.self="!exporting && emit('close')">
-    <section class="export-panel" role="dialog" aria-modal="true" :aria-label="store.zh ? '导出模型' : 'Export diagram'">
+    <section
+      class="export-panel"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="store.zh ? '导出模型' : 'Export diagram'"
+    >
       <header class="export-panel__header">
         <h2>{{ store.zh ? '导出模型' : 'Export diagram' }}</h2>
         <button
@@ -181,7 +178,9 @@ async function runExport(): Promise<void> {
           :aria-label="store.zh ? '关闭' : 'Close'"
           :title="store.zh ? '关闭' : 'Close'"
           @click="emit('close')"
-        >×</button>
+        >
+          ×
+        </button>
       </header>
 
       <div class="export-panel__body">
@@ -202,7 +201,9 @@ async function runExport(): Promise<void> {
 
         <div v-if="needsDdl" class="export-field">
           <div class="export-panel__database-head">
-            <span>{{ store.zh ? '目标数据库（可多选，按勾选顺序导出）' : 'Target databases (exported in selection order)' }}</span>
+            <span>
+              {{ store.zh ? '目标数据库（可多选，按勾选顺序导出）' : 'Target databases (exported in selection order)' }}
+            </span>
             <span class="export-panel__database-actions">
               <button class="button button--mini" type="button" :disabled="exporting" @click="selectAllDatabases">
                 {{ store.zh ? '全选' : 'All' }}
@@ -243,7 +244,12 @@ async function runExport(): Promise<void> {
         </div>
 
         <p class="muted export-panel__hint">{{ hint }}</p>
-        <p v-if="progress" class="export-panel__progress" :class="{ 'export-panel__progress--error': store.error }" role="status">
+        <p
+          v-if="progress"
+          class="export-panel__progress"
+          :class="{ 'export-panel__progress--error': store.error }"
+          role="status"
+        >
           {{ progress }}
         </p>
       </div>
@@ -255,7 +261,7 @@ async function runExport(): Promise<void> {
           :disabled="exporting || selectedFormats.length === 0 || (needsDdl && selectedDatabases.length === 0)"
           @click="runExport"
         >
-          {{ exporting ? (store.zh ? '导出中…' : 'Exporting…') : (store.zh ? '导出文件' : 'Export files') }}
+          {{ exporting ? (store.zh ? '导出中…' : 'Exporting…') : store.zh ? '导出文件' : 'Export files' }}
         </button>
       </footer>
     </section>

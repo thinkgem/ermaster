@@ -68,11 +68,19 @@ describe('core.erm 投影', () => {
     const ids = model.relations.map((relation) => relation.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(model.relations.every((relation) => relation.sourceTableId && relation.targetTableId)).toBe(true)
-    const directRelation = model.relations.find((relation) => relation.referencedColumnId
-      && model.tables.some((table) => table.columns.some((column) => column.id === relation.referencedColumnId
-        && column.referencedByRelationIds.includes(relation.id))))
+    const directRelation = model.relations.find(
+      (relation) =>
+        relation.referencedColumnId &&
+        model.tables.some((table) =>
+          table.columns.some(
+            (column) =>
+              column.id === relation.referencedColumnId && column.referencedByRelationIds.includes(relation.id),
+          ),
+        ),
+    )
     expect(directRelation).toBeDefined()
-    const referenced = model.tables.flatMap((table) => table.columns)
+    const referenced = model.tables
+      .flatMap((table) => table.columns)
       .find((column) => column.id === directRelation!.referencedColumnId)
     expect(referenced?.referencedByRelationIds).toContain(directRelation!.id)
   })
@@ -90,9 +98,16 @@ describe('core.erm 投影', () => {
 </diagram>`)
     const column = projectDiagram(document).tables[0].columns[0]
     expect(column).toMatchObject({
-      type: 'decimal(12,3)', length: '12', decimal: '3', unsigned: true,
-      zerofill: true, binary: true, args: 'A,B', array: true,
-      arrayDimension: '2', charSemantics: true,
+      type: 'decimal(12,3)',
+      length: '12',
+      decimal: '3',
+      unsigned: true,
+      zerofill: true,
+      binary: true,
+      args: 'A,B',
+      array: true,
+      arrayDimension: '2',
+      charSemantics: true,
     })
   })
 })

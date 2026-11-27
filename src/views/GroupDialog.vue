@@ -7,11 +7,7 @@
 <!-- 列分组管理：维护组名、字段增删改和组内字段的原生拖拽排序 -->
 <script setup lang="ts">
 import { computed, reactive, shallowRef } from 'vue'
-import {
-  createColumnDraft,
-  type ColumnDraft,
-  type ColumnGroupDraft,
-} from '../core/model/editor'
+import { createColumnDraft, type ColumnDraft, type ColumnGroupDraft } from '../core/model/editor'
 import { useDiagramStore } from '../stores/diagram'
 import AppDialog from './AppDialog.vue'
 import ColumnDialog from './ColumnDialog.vue'
@@ -129,7 +125,9 @@ function save(): void {
         <span>{{ store.zh ? '组名' : 'Group name' }}</span>
         <input v-model="draft.groupName" class="input" type="text" />
       </label>
-      <span class="muted">{{ store.zh ? '修改会影响所有引用此组的表。' : 'Changes affect every table referencing this group.' }}</span>
+      <span class="muted">
+        {{ store.zh ? '修改会影响所有引用此组的表。' : 'Changes affect every table referencing this group.' }}
+      </span>
     </div>
 
     <div class="group-dialog__toolbar">
@@ -140,7 +138,19 @@ function save(): void {
 
     <div class="group-dialog__table-wrap">
       <table class="group-dialog__grid">
-        <thead><tr><th></th><th>#</th><th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th><th class="group-dialog__actions">{{ store.zh ? '操作' : 'Actions' }}</th></tr></thead>
+        <thead>
+          <tr>
+            <th></th>
+            <th>#</th>
+            <th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th>
+            <th>{{ store.zh ? '类型' : 'Type' }}</th>
+            <th>PK</th>
+            <th>NN</th>
+            <th>UQ</th>
+            <th>FK</th>
+            <th class="group-dialog__actions">{{ store.zh ? '操作' : 'Actions' }}</th>
+          </tr>
+        </thead>
         <tbody>
           <tr
             v-for="(column, index) in draft.columns"
@@ -160,20 +170,47 @@ function save(): void {
           >
             <td class="group-dialog__drag" :title="store.zh ? '拖拽排序' : 'Drag to reorder'">⋮⋮</td>
             <td>{{ index + 1 }}</td>
-            <td><span>{{ column.logicalName || column.physicalName }}</span><span v-if="column.logicalName && column.physicalName" class="muted"> / {{ column.physicalName }}</span></td>
+            <td>
+              <span>{{ column.logicalName || column.physicalName }}</span>
+              <span v-if="column.logicalName && column.physicalName" class="muted">/ {{ column.physicalName }}</span>
+            </td>
             <td class="mono">{{ column.typeId }}</td>
-            <td>{{ column.primaryKey ? '✓' : '' }}</td><td>{{ column.notNull ? '✓' : '' }}</td>
-            <td>{{ column.uniqueKey ? '✓' : '' }}</td><td>{{ column.foreignKey ? '✓' : '' }}</td>
+            <td>{{ column.primaryKey ? '✓' : '' }}</td>
+            <td>{{ column.notNull ? '✓' : '' }}</td>
+            <td>{{ column.uniqueKey ? '✓' : '' }}</td>
+            <td>{{ column.foreignKey ? '✓' : '' }}</td>
             <td class="group-dialog__actions">
-              <button class="group-dialog__link" type="button" @pointerdown.stop @click.stop="editingColumnId = column.id">{{ store.zh ? '编辑' : 'Edit' }}</button>
-              <button class="group-dialog__link group-dialog__link--danger" type="button" @pointerdown.stop @click.stop="removeColumn(column.id)">{{ store.zh ? '删除' : 'Delete' }}</button>
+              <button
+                class="group-dialog__link"
+                type="button"
+                @pointerdown.stop
+                @click.stop="editingColumnId = column.id"
+              >
+                {{ store.zh ? '编辑' : 'Edit' }}
+              </button>
+              <button
+                class="group-dialog__link group-dialog__link--danger"
+                type="button"
+                @pointerdown.stop
+                @click.stop="removeColumn(column.id)"
+              >
+                {{ store.zh ? '删除' : 'Delete' }}
+              </button>
             </td>
           </tr>
         </tbody>
       </table>
-      <div v-if="draft.columns.length === 0" class="group-dialog__empty">{{ store.zh ? '暂无字段，点击“添加字段”创建。' : 'No columns. Use Add column to create one.' }}</div>
+      <div v-if="draft.columns.length === 0" class="group-dialog__empty">
+        {{ store.zh ? '暂无字段，点击“添加字段”创建。' : 'No columns. Use Add column to create one.' }}
+      </div>
     </div>
-    <p class="muted">{{ store.zh ? '双击字段编辑；拖动行可调整组内字段顺序。' : 'Double-click to edit. Drag rows to reorder group columns.' }}</p>
+    <p class="muted">
+      {{
+        store.zh
+          ? '双击字段编辑；拖动行可调整组内字段顺序。'
+          : 'Double-click to edit. Drag rows to reorder group columns.'
+      }}
+    </p>
     <p v-if="validationError || store.error" class="group-dialog__error">{{ validationError || store.error }}</p>
 
     <ColumnDialog

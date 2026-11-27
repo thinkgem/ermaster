@@ -24,10 +24,5 @@ const edgeStyle = computed(() => ({
 </script>
 
 <template>
-  <BaseEdge
-    :id="id"
-    :path="path"
-    :interaction-width="0"
-    :style="edgeStyle"
-  />
+  <BaseEdge :id="id" :path="path" :interaction-width="0" :style="edgeStyle" />
 </template>

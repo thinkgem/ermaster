@@ -5,16 +5,8 @@
   "driverClassName": "org.sqlite.JDBC",
   "needsUrlDatabaseName": true,
   "needsUrlServerName": false,
-  "currentTimeValues": [
-    "CURRENT_TIMESTAMP"
-  ],
-  "foreignKeyRules": [
-    "RESTRICT",
-    "CASCADE",
-    "NO ACTION",
-    "SET NULL",
-    "SET DEFAULT"
-  ],
+  "currentTimeValues": ["CURRENT_TIMESTAMP"],
+  "foreignKeyRules": ["RESTRICT", "CASCADE", "NO ACTION", "SET NULL", "SET DEFAULT"],
   "systemSchemas": [],
   "sequenceMaxValue": "0",
   "supportItems": {

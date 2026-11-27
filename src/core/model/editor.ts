@@ -10,15 +10,7 @@
  * 所有修改都直接回写模型对象的 source XML 节点，调用方随后重新投影，
  * 从而保留未建模字段，并让 XML 树继续作为文档的唯一数据源。
  */
-import {
-  child,
-  childrenOf,
-  childText,
-  createElement,
-  createLeaf,
-  setChildText,
-  type XmlElement,
-} from '../xml/types'
+import { child, childrenOf, childText, createElement, createLeaf, setChildText, type XmlElement } from '../xml/types'
 import type {
   ColumnGroupModel,
   ColumnModel,
@@ -31,37 +23,109 @@ import type {
 } from './types'
 
 /** ERMaster 用 null 文本表示空的可选数值或引用 */
-const NULLABLE_FIELDS = new Set(['length', 'decimal', 'array_dimension', 'referenced_column', 'referenced_complex_unique_key'])
+const NULLABLE_FIELDS = new Set([
+  'length',
+  'decimal',
+  'array_dimension',
+  'referenced_column',
+  'referenced_complex_unique_key',
+])
 
 /** 新增叶子字段时的 canonical 顺序；已有节点不会因编辑而移动 */
 const FIELD_ORDERS: Record<string, string[]> = {
   normal_column: [
-    'word_id', 'id', 'referenced_column', 'relation', 'description', 'unique_key_name',
-    'logical_name', 'physical_name', 'type', 'length', 'decimal', 'unsigned', 'zerofill', 'binary',
-    'args', 'array', 'array_dimension', 'char_semantics', 'constraint', 'default_value',
-    'auto_increment', 'foreign_key', 'not_null', 'primary_key', 'unique_key', 'character_set',
-    'collation', 'sequence', 'auto_increment_setting',
+    'word_id',
+    'id',
+    'referenced_column',
+    'relation',
+    'description',
+    'unique_key_name',
+    'logical_name',
+    'physical_name',
+    'type',
+    'length',
+    'decimal',
+    'unsigned',
+    'zerofill',
+    'binary',
+    'args',
+    'array',
+    'array_dimension',
+    'char_semantics',
+    'constraint',
+    'default_value',
+    'auto_increment',
+    'foreign_key',
+    'not_null',
+    'primary_key',
+    'unique_key',
+    'character_set',
+    'collation',
+    'sequence',
+    'auto_increment_setting',
   ],
   word: [
-    'id', 'length', 'decimal', 'array', 'array_dimension', 'unsigned', 'zerofill', 'binary',
-    'args', 'char_semantics', 'description', 'logical_name', 'physical_name', 'type',
+    'id',
+    'length',
+    'decimal',
+    'array',
+    'array_dimension',
+    'unsigned',
+    'zerofill',
+    'binary',
+    'args',
+    'char_semantics',
+    'description',
+    'logical_name',
+    'physical_name',
+    'type',
   ],
   column_group: ['id', 'group_name', 'columns'],
   inidex: ['full_text', 'non_unique', 'name', 'type', 'description', 'columns'],
   index: ['full_text', 'non_unique', 'name', 'type', 'description', 'columns'],
   column: ['id', 'desc'],
   sequence: [
-    'name', 'schema', 'increment', 'min_value', 'max_value', 'start', 'cache', 'nocache',
-    'cycle', 'order', 'description', 'data_type', 'decimal_size',
+    'name',
+    'schema',
+    'increment',
+    'min_value',
+    'max_value',
+    'start',
+    'cache',
+    'nocache',
+    'cycle',
+    'order',
+    'description',
+    'data_type',
+    'decimal_size',
   ],
   relation: [
-    'id', 'source', 'target', 'source_xp', 'source_yp', 'target_xp', 'target_yp', 'color',
-    'child_cardinality', 'parent_cardinality', 'reference_for_pk', 'name', 'on_delete_action',
-    'on_update_action', 'referenced_column', 'referenced_complex_unique_key', 'bendpoint',
+    'id',
+    'source',
+    'target',
+    'source_xp',
+    'source_yp',
+    'target_xp',
+    'target_yp',
+    'color',
+    'child_cardinality',
+    'parent_cardinality',
+    'reference_for_pk',
+    'name',
+    'on_delete_action',
+    'on_update_action',
+    'referenced_column',
+    'referenced_complex_unique_key',
+    'bendpoint',
   ],
   table_properties: [
-    'schema', 'tablespace_id', 'storage_engine', 'character_set', 'collation',
-    'primary_key_length_of_text', 'without_oids',
+    'schema',
+    'tablespace_id',
+    'storage_engine',
+    'character_set',
+    'collation',
+    'primary_key_length_of_text',
+    'without_oids',
   ],
   color: ['r', 'g', 'b'],
 }
@@ -179,7 +243,9 @@ export function writeNoteDraft(model: DiagramModel, noteId: string, draft: NoteD
   changed = writeElementField(color, 'b', clampColor(draft.color.b)) || changed
   // 字体写入 ERMaster 标准子节点 font_name / font_size
   changed = writeElementField(note.source, 'font_name', draft.fontName || 'Arial') || changed
-  changed = writeElementField(note.source, 'font_size', String(Math.max(6, Math.min(72, Math.round(draft.fontSize || 14))))) || changed
+  changed =
+    writeElementField(note.source, 'font_size', String(Math.max(6, Math.min(72, Math.round(draft.fontSize || 14))))) ||
+    changed
   // referenced_table_id：空值时移除，非空时设置
   const refId = draft.referencedTableId.trim()
   const existing = note.source.children.find((child) => child.name === 'referenced_table_id')
@@ -204,9 +270,7 @@ function clampColor(value: number): number {
  * 坐标按 ERMaster 的整数格式保存；返回实际发生变化的节点数量。
  */
 export function writeNodePositions(model: DiagramModel, positions: NodePosition[]): number {
-  const nodes = new Map(
-    [...model.tables, ...model.views, ...model.notes].map((node) => [node.id, node]),
-  )
+  const nodes = new Map([...model.tables, ...model.views, ...model.notes].map((node) => [node.id, node]))
   let changed = 0
 
   for (const position of positions) {
@@ -280,9 +344,7 @@ export interface TableGroupEntryDraft {
 export type TableEntryDraft = TableColumnEntryDraft | TableGroupEntryDraft
 
 /** 画布排序使用的轻量字段块引用 */
-export type TableEntryRef =
-  | { kind: 'column'; id: string }
-  | { kind: 'group'; id: string }
+export type TableEntryRef = { kind: 'column'; id: string } | { kind: 'group'; id: string }
 
 /** 索引成员草稿，列名只用于界面展示 */
 export interface IndexColumnDraft {
@@ -380,8 +442,20 @@ export function createColumnDraft(): ColumnDraft {
     arrayDimension: '',
     charSemantics: false,
     autoIncrementSetting: {
-      id: '', name: '', schema: '', increment: '', minValue: '', maxValue: '', start: '', cache: '',
-      dataType: '', decimalSize: '0', nocache: false, cycle: false, order: false, description: '',
+      id: '',
+      name: '',
+      schema: '',
+      increment: '',
+      minValue: '',
+      maxValue: '',
+      start: '',
+      cache: '',
+      dataType: '',
+      decimalSize: '0',
+      nocache: false,
+      cycle: false,
+      order: false,
+      description: '',
       source: createElement('sequence'),
     },
   }
@@ -436,7 +510,9 @@ export function tableDraftColumns(draft: TableDraft): ColumnDraft[] {
 /** 把表投影复制为完整草稿，避免弹窗输入过程中直接修改 XML */
 export function toTableDraft(table: TableModel, columnGroups: ColumnGroupModel[] = []): TableDraft {
   const refs = tableEntryRefs(table)
-  const normalColumns = new Map(table.columns.filter((column) => !column.columnGroupId).map((column) => [column.id, column]))
+  const normalColumns = new Map(
+    table.columns.filter((column) => !column.columnGroupId).map((column) => [column.id, column]),
+  )
   const availableGroups = new Map(columnGroups.map((group) => [group.id, group]))
   const groups = new Map<string, ColumnGroupDraft>()
   const entries: TableEntryDraft[] = []
@@ -542,19 +618,30 @@ function reorderKnownChildren(container: XmlElement, ordered: XmlElement[], edit
 export function createNormalColumn(id: string): XmlElement {
   const column = createElement('normal_column')
   const defaults: Array<[string, string]> = [
-    ['word_id', ''], ['id', id], ['description', ''], ['unique_key_name', ''],
-    ['logical_name', ''], ['physical_name', ''], ['type', 'varchar(n)'],
-    ['length', 'null'], ['decimal', 'null'], ['constraint', ''], ['default_value', ''],
-    ['auto_increment', 'false'], ['foreign_key', 'false'], ['not_null', 'false'],
-    ['primary_key', 'false'], ['unique_key', 'false'], ['character_set', ''], ['collation', ''],
+    ['word_id', ''],
+    ['id', id],
+    ['description', ''],
+    ['unique_key_name', ''],
+    ['logical_name', ''],
+    ['physical_name', ''],
+    ['type', 'varchar(n)'],
+    ['length', 'null'],
+    ['decimal', 'null'],
+    ['constraint', ''],
+    ['default_value', ''],
+    ['auto_increment', 'false'],
+    ['foreign_key', 'false'],
+    ['not_null', 'false'],
+    ['primary_key', 'false'],
+    ['unique_key', 'false'],
+    ['character_set', ''],
+    ['collation', ''],
   ]
   for (const [name, value] of defaults) setChildText(column, name, value, FIELD_ORDERS.normal_column)
   const sequence = createElement('sequence')
   sequence.parent = column
   for (const name of FIELD_ORDERS.sequence) {
-    const value = ['nocache', 'cycle', 'order'].includes(name)
-      ? 'false'
-      : name === 'decimal_size' ? '0' : ''
+    const value = ['nocache', 'cycle', 'order'].includes(name) ? 'false' : name === 'decimal_size' ? '0' : ''
     setChildText(sequence, name, value, FIELD_ORDERS.sequence)
   }
   column.children.push(sequence)
@@ -566,11 +653,19 @@ function writeSequence(column: XmlElement, sequence: SequenceModel): void {
   const target = child(column, 'sequence')
   if (!target) return
   const fields: Array<[string, string | boolean]> = [
-    ['name', sequence.name], ['schema', sequence.schema], ['increment', sequence.increment],
-    ['min_value', sequence.minValue], ['max_value', sequence.maxValue], ['start', sequence.start],
-    ['cache', sequence.cache], ['nocache', sequence.nocache], ['cycle', sequence.cycle],
-    ['order', sequence.order], ['description', sequence.description],
-    ['data_type', sequence.dataType], ['decimal_size', sequence.decimalSize],
+    ['name', sequence.name],
+    ['schema', sequence.schema],
+    ['increment', sequence.increment],
+    ['min_value', sequence.minValue],
+    ['max_value', sequence.maxValue],
+    ['start', sequence.start],
+    ['cache', sequence.cache],
+    ['nocache', sequence.nocache],
+    ['cycle', sequence.cycle],
+    ['order', sequence.order],
+    ['description', sequence.description],
+    ['data_type', sequence.dataType],
+    ['decimal_size', sequence.decimalSize],
   ]
   for (const [name, value] of fields) writeElementField(target, name, value)
 }
@@ -578,11 +673,19 @@ function writeSequence(column: XmlElement, sequence: SequenceModel): void {
 /** 将名称、类型和 TypeData 写入词典词条 */
 function writeWord(element: XmlElement, draft: ColumnDraft): void {
   const fields: Array<[string, string | boolean]> = [
-    ['physical_name', draft.physicalName], ['logical_name', draft.logicalName],
-    ['description', draft.description], ['type', draft.typeId], ['length', draft.length],
-    ['decimal', draft.decimal], ['unsigned', draft.unsigned], ['zerofill', draft.zerofill],
-    ['binary', draft.binary], ['args', draft.args], ['array', draft.array],
-    ['array_dimension', draft.arrayDimension], ['char_semantics', draft.charSemantics],
+    ['physical_name', draft.physicalName],
+    ['logical_name', draft.logicalName],
+    ['description', draft.description],
+    ['type', draft.typeId],
+    ['length', draft.length],
+    ['decimal', draft.decimal],
+    ['unsigned', draft.unsigned],
+    ['zerofill', draft.zerofill],
+    ['binary', draft.binary],
+    ['args', draft.args],
+    ['array', draft.array],
+    ['array_dimension', draft.arrayDimension],
+    ['char_semantics', draft.charSemantics],
   ]
   for (const [name, value] of fields) writeElementField(element, name, value)
 }
@@ -601,7 +704,8 @@ function createWord(model: DiagramModel, draft: ColumnDraft): string {
 /** 查找可编辑的普通列或全局共享分组列 */
 function findColumn(model: DiagramModel, ownerId: string, draft: ColumnDraft): ColumnModel | undefined {
   if (draft.columnGroupId) {
-    return model.columnGroups.find((group) => group.id === draft.columnGroupId)
+    return model.columnGroups
+      .find((group) => group.id === draft.columnGroupId)
       ?.columns.find((column) => column.id === draft.id)
   }
   const owner = [...model.tables, ...model.views].find((item) => item.id === ownerId)
@@ -610,8 +714,9 @@ function findColumn(model: DiagramModel, ownerId: string, draft: ColumnDraft): C
 
 /** 将字段草稿写回已知列；外键的类型和 TypeData 始终继承，不直接修改 */
 function applyColumnDraft(model: DiagramModel, element: XmlElement, draft: ColumnDraft): void {
-  const foreignKey = childrenOf(element, 'referenced_column').some((item) => item.text && item.text !== 'null')
-    || childrenOf(element, 'relation').some((item) => item.text && item.text !== 'null')
+  const foreignKey =
+    childrenOf(element, 'referenced_column').some((item) => item.text && item.text !== 'null') ||
+    childrenOf(element, 'relation').some((item) => item.text && item.text !== 'null')
 
   if (!foreignKey) {
     const wordId = draft.wordId
@@ -632,10 +737,14 @@ function applyColumnDraft(model: DiagramModel, element: XmlElement, draft: Colum
   }
 
   const fields: Array<[string, string | boolean]> = [
-    ['default_value', draft.defaultValue], ['constraint', draft.constraint],
-    ['unique_key_name', draft.uniqueKeyName], ['not_null', draft.notNull],
-    ['primary_key', draft.primaryKey], ['unique_key', draft.uniqueKey],
-    ['auto_increment', draft.autoIncrement], ['character_set', draft.characterSet],
+    ['default_value', draft.defaultValue],
+    ['constraint', draft.constraint],
+    ['unique_key_name', draft.uniqueKeyName],
+    ['not_null', draft.notNull],
+    ['primary_key', draft.primaryKey],
+    ['unique_key', draft.uniqueKey],
+    ['auto_increment', draft.autoIncrement],
+    ['character_set', draft.characterSet],
     ['collation', draft.collation],
   ]
   for (const [name, value] of fields) writeElementField(element, name, value)
@@ -653,12 +762,14 @@ export function writeColumnDraft(model: DiagramModel, ownerId: string, draft: Co
 /** 校验待删除字段不会破坏现有关系，返回冲突说明 */
 function assertColumnsRemovable(model: DiagramModel, columns: ColumnModel[]): void {
   for (const column of columns) {
-    const referencing = model.relations.filter((relation) =>
-      relation.referencedColumnId === column.id || column.relationIds.includes(relation.id),
+    const referencing = model.relations.filter(
+      (relation) => relation.referencedColumnId === column.id || column.relationIds.includes(relation.id),
     )
     if (referencing.length > 0 || column.referencedColumnIds.length > 0) {
       const relationNames = referencing.map((relation) => relation.name || relation.id).join('、')
-      throw new Error(`字段“${column.logicalName || column.physicalName || column.id}”仍被关系使用${relationNames ? `：${relationNames}` : ''}，请先删除对应关系`)
+      throw new Error(
+        `字段“${column.logicalName || column.physicalName || column.id}”仍被关系使用${relationNames ? `：${relationNames}` : ''}，请先删除对应关系`,
+      )
     }
   }
 }
@@ -667,13 +778,15 @@ function assertColumnsRemovable(model: DiagramModel, columns: ColumnModel[]): vo
 function writeIndexColumns(index: XmlElement, columns: IndexColumnDraft[], deleted: Set<string>): void {
   const container = ensureChild(index, 'columns')
   const existing = new Map(container.children.map((element) => [childText(element, 'id'), element]))
-  const next = columns.filter((column) => !deleted.has(column.columnId)).map((column) => {
-    const element = existing.get(column.columnId) ?? createElement('column')
-    element.parent = container
-    writeElementField(element, 'id', column.columnId)
-    writeElementField(element, 'desc', column.desc)
-    return element
-  })
+  const next = columns
+    .filter((column) => !deleted.has(column.columnId))
+    .map((column) => {
+      const element = existing.get(column.columnId) ?? createElement('column')
+      element.parent = container
+      writeElementField(element, 'id', column.columnId)
+      writeElementField(element, 'desc', column.desc)
+      return element
+    })
   container.children.splice(0, container.children.length, ...next)
 }
 
@@ -681,12 +794,14 @@ function writeIndexColumns(index: XmlElement, columns: IndexColumnDraft[], delet
 function writeUniqueKeyColumns(key: XmlElement, columnIds: string[], deleted: Set<string>): void {
   const container = ensureChild(key, 'columns')
   const existing = new Map(container.children.map((element) => [childText(element, 'id'), element]))
-  const next = columnIds.filter((id) => !deleted.has(id)).map((id) => {
-    const element = existing.get(id) ?? createElement('column', [createLeaf('id', id)])
-    element.parent = container
-    writeElementField(element, 'id', id)
-    return element
-  })
+  const next = columnIds
+    .filter((id) => !deleted.has(id))
+    .map((id) => {
+      const element = existing.get(id) ?? createElement('column', [createLeaf('id', id)])
+      element.parent = container
+      writeElementField(element, 'id', id)
+      return element
+    })
   container.children.splice(0, container.children.length, ...next)
 }
 
@@ -753,8 +868,9 @@ export function createColumnGroupElement(model: DiagramModel, draft: ColumnGroup
 export function removeColumnGroup(model: DiagramModel, groupId: string): boolean {
   const group = model.columnGroups.find((item) => item.id === groupId)
   if (!group) throw new Error(`列分组不存在：${groupId}`)
-  const owner = [...model.tables, ...model.views]
-    .find((item) => item.columns.some((column) => column.columnGroupId === groupId))
+  const owner = [...model.tables, ...model.views].find((item) =>
+    item.columns.some((column) => column.columnGroupId === groupId),
+  )
   if (owner) throw new Error(`列分组仍被 ${owner.physicalName || owner.logicalName} 引用，不能删除`)
   const container = child(model.source, 'column_groups')
   const position = container?.children.indexOf(group.source) ?? -1
@@ -772,13 +888,13 @@ export function writeTableDraft(model: DiagramModel, tableId: string, draft: Tab
   if (!table) throw new Error(`表不存在：${tableId}`)
   if (!draft.physicalName.trim()) throw new Error('表物理名不能为空')
 
-  const normalDrafts = draft.entries.flatMap((entry) => entry.kind === 'column' ? [entry.column] : [])
+  const normalDrafts = draft.entries.flatMap((entry) => (entry.kind === 'column' ? [entry.column] : []))
   const currentColumns = table.columns.filter((column) => !column.columnGroupId)
   const retainedIds = new Set(normalDrafts.filter((column) => column.id).map((column) => column.id))
   const removed = currentColumns.filter((column) => !retainedIds.has(column.id))
   assertColumnsRemovable(model, removed)
   const deletedIds = new Set(removed.map((column) => column.id))
-  const referencedGroupIds = new Set(draft.entries.flatMap((entry) => entry.kind === 'group' ? [entry.groupId] : []))
+  const referencedGroupIds = new Set(draft.entries.flatMap((entry) => (entry.kind === 'group' ? [entry.groupId] : [])))
   for (const groupId of referencedGroupIds) {
     if (!model.columnGroups.some((group) => group.id === groupId)) throw new Error(`列分组不存在：${groupId}`)
   }
@@ -794,16 +910,21 @@ export function writeTableDraft(model: DiagramModel, tableId: string, draft: Tab
   }
 
   const tableFields: Array<[string, string]> = [
-    ['physical_name', draft.physicalName], ['logical_name', draft.logicalName],
-    ['description', draft.description], ['constraint', draft.constraint],
-    ['primary_key_name', draft.primaryKeyName], ['option', draft.option],
+    ['physical_name', draft.physicalName],
+    ['logical_name', draft.logicalName],
+    ['description', draft.description],
+    ['constraint', draft.constraint],
+    ['primary_key_name', draft.primaryKeyName],
+    ['option', draft.option],
   ]
   for (const [name, value] of tableFields) writeElementField(table.source, name, value)
 
   const properties = ensureChild(table.source, 'table_properties')
   const propertyFields: Array<[string, string | boolean]> = [
-    ['schema', draft.tableProperties.schema], ['tablespace_id', draft.tableProperties.tablespaceId],
-    ['storage_engine', draft.tableProperties.storageEngine], ['character_set', draft.tableProperties.characterSet],
+    ['schema', draft.tableProperties.schema],
+    ['tablespace_id', draft.tableProperties.tablespaceId],
+    ['storage_engine', draft.tableProperties.storageEngine],
+    ['character_set', draft.tableProperties.characterSet],
     ['collation', draft.tableProperties.collation],
     ['primary_key_length_of_text', draft.tableProperties.primaryKeyLengthOfText],
     ['without_oids', draft.tableProperties.withoutOids],
@@ -850,7 +971,7 @@ export function writeTableDraft(model: DiagramModel, tableId: string, draft: Tab
 
   // 索引：按草稿 origin 定位已有节点；删除未保留的索引，新增草稿创建 ERMaster 的历史标签 <inidex>
   const indexesContainer = ensureChild(table.source, 'indexes')
-  const retainedOrigins = new Set(draft.indexes.flatMap((item) => item.origin >= 0 ? [item.origin] : []))
+  const retainedOrigins = new Set(draft.indexes.flatMap((item) => (item.origin >= 0 ? [item.origin] : [])))
   table.indexes.forEach((current, position) => {
     if (retainedOrigins.has(position)) return
     const index = indexesContainer.children.indexOf(current.source)
@@ -865,8 +986,11 @@ export function writeTableDraft(model: DiagramModel, tableId: string, draft: Tab
       indexesContainer.text = null
     }
     const fields: Array<[string, string | boolean]> = [
-      ['name', indexDraft.name], ['type', indexDraft.type], ['non_unique', indexDraft.nonUnique],
-      ['full_text', indexDraft.fullText], ['description', indexDraft.description],
+      ['name', indexDraft.name],
+      ['type', indexDraft.type],
+      ['non_unique', indexDraft.nonUnique],
+      ['full_text', indexDraft.fullText],
+      ['description', indexDraft.description],
     ]
     for (const [name, value] of fields) writeElementField(element, name, value)
     writeIndexColumns(element, indexDraft.columns, deletedIds)
@@ -909,17 +1033,25 @@ export function writeTableEntryOrder(model: DiagramModel, tableId: string, entri
   const table = model.tables.find((item) => item.id === tableId)
   if (!table) throw new Error(`表不存在：${tableId}`)
   const current = tableEntryRefs(table)
-  if (current.map((entry) => `${entry.kind}:${entry.id}`).join('|') === entries.map((entry) => `${entry.kind}:${entry.id}`).join('|')) {
+  if (
+    current.map((entry) => `${entry.kind}:${entry.id}`).join('|') ===
+    entries.map((entry) => `${entry.kind}:${entry.id}`).join('|')
+  ) {
     return false
   }
   const beforeCounts = entryCounts(current)
   const afterCounts = entryCounts(entries)
-  if (beforeCounts.size !== afterCounts.size || [...beforeCounts].some(([key, count]) => afterCounts.get(key) !== count)) {
+  if (
+    beforeCounts.size !== afterCounts.size ||
+    [...beforeCounts].some(([key, count]) => afterCounts.get(key) !== count)
+  ) {
     throw new Error('画布排序不能新增或删除字段与组引用')
   }
 
   const container = ensureChild(table.source, 'columns')
-  const normalColumns = new Map(table.columns.filter((column) => !column.columnGroupId).map((column) => [column.id, column.source]))
+  const normalColumns = new Map(
+    table.columns.filter((column) => !column.columnGroupId).map((column) => [column.id, column.source]),
+  )
   const groupReferences = new Map<string, XmlElement[]>()
   for (const element of childrenOf(container, 'column_group')) {
     const id = (element.text ?? '').trim()

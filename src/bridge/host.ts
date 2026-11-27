@@ -89,7 +89,10 @@ interface FileTransferApi {
   /** 原生目录选择框；defaultRef 指定对话框初始目录（历史授权 id），用户取消时为 null */
   pickFolder?(options?: { readOnly?: boolean; defaultRef?: string }): Promise<ProjectFolderHandle | null>
   /** 递归列出目录内条目；extensions 大小写不敏感过滤 */
-  folderList?(folderHandleId: string, options?: { subPath?: string; extensions?: string[] }): Promise<{ entries: ProjectEntry[]; truncated: boolean }>
+  folderList?(
+    folderHandleId: string,
+    options?: { subPath?: string; extensions?: string[] },
+  ): Promise<{ entries: ProjectEntry[]; truncated: boolean }>
   /** 读取目录内文件为 UTF-8 文本 */
   folderReadText?(folderHandleId: string, relativePath: string): Promise<string>
   /** 读取目录内文件为 base64 原始字节（图片预览） */
@@ -97,9 +100,19 @@ interface FileTransferApi {
   /** 在插件外打开文件：app = DBX 页签（SQL），system = 系统默认程序 */
   openFolderFile?(folderHandleId: string, relativePath: string, target: 'app' | 'system'): Promise<void>
   /** 写入 UTF-8 文本，自动创建父目录；不返回值，绝对路径不会进入沙箱 */
-  folderWriteText?(folderHandleId: string, relativePath: string, content: string, options?: { create?: boolean }): Promise<void>
+  folderWriteText?(
+    folderHandleId: string,
+    relativePath: string,
+    content: string,
+    options?: { create?: boolean },
+  ): Promise<void>
   /** 写入 base64 原始字节（PNG/XLSX）；offset 用于超限分块追加 */
-  folderWriteBinary?(folderHandleId: string, relativePath: string, dataBase64: string, options?: { create?: boolean; offset?: number }): Promise<void>
+  folderWriteBinary?(
+    folderHandleId: string,
+    relativePath: string,
+    dataBase64: string,
+    options?: { create?: boolean; offset?: number },
+  ): Promise<void>
   /** 释放目录句柄 */
   closeFolderHandle?(folderHandleId: string): Promise<void>
   /** 最近授权过的工程目录（不透明 id + 名称 + 脱敏路径标签），宿主持久化，用于定位历史工程 */

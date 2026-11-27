@@ -5,16 +5,8 @@
   "driverClassName": "oracle.jdbc.driver.OracleDriver",
   "needsUrlDatabaseName": true,
   "needsUrlServerName": true,
-  "currentTimeValues": [
-    "SYSDATE"
-  ],
-  "foreignKeyRules": [
-    "RESTRICT",
-    "CASCADE",
-    "NO ACTION",
-    "SET NULL",
-    "SET DEFAULT"
-  ],
+  "currentTimeValues": ["SYSDATE"],
+  "foreignKeyRules": ["RESTRICT", "CASCADE", "NO ACTION", "SET NULL", "SET DEFAULT"],
   "systemSchemas": [
     "anonymous",
     "ctxsys",

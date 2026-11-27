@@ -85,13 +85,23 @@ describe('关系编辑', () => {
     const child = projected.tables.find((table) => table.id === '2')!
     const foreignKey = child.columns.find((column) => column.relationIds.includes(draft.id))!
     expect(relation).toMatchObject({
-      sourceTableId: '1', targetTableId: '2', referenceForPk: true,
-      referencedColumn: 'id', name: 'fk_child_parent',
+      sourceTableId: '1',
+      targetTableId: '2',
+      referenceForPk: true,
+      referencedColumn: 'id',
+      name: 'fk_child_parent',
     })
     expect(foreignKey).toMatchObject({
-      physicalName: 'id', logicalName: '编号', typeId: 'integer',
-      unsigned: true, notNull: true, primaryKey: false, foreignKey: true,
-      referencedColumnIds: ['10'], relationIds: [draft.id], wordId: '',
+      physicalName: 'id',
+      logicalName: '编号',
+      typeId: 'integer',
+      unsigned: true,
+      notNull: true,
+      primaryKey: false,
+      foreignKey: true,
+      referencedColumnIds: ['10'],
+      relationIds: [draft.id],
+      wordId: '',
     })
     expect(child.columns.find((column) => column.id === '30')?.physicalName).toBe('keep_me')
     const unknown = projected.tables[0].source.children.find((element) => element.name === 'unknown_parent')
@@ -105,7 +115,8 @@ describe('关系编辑', () => {
     writeRelationDraft(model, draft)
     let projected = projectDiagram(document)
     const relation = projected.relations[0]
-    const foreignElement = projected.tables.find((table) => table.id === '2')!
+    const foreignElement = projected.tables
+      .find((table) => table.id === '2')!
       .columns.find((column) => column.relationIds.includes(draft.id))!.source
     const editing = toRelationDraft(projected, relation)
     editing.name = 'renamed'
@@ -114,11 +125,14 @@ describe('关系编辑', () => {
 
     expect(writeRelationDraft(projected, editing)).toBe(true)
     projected = projectDiagram(document)
-    const foreignKey = projected.tables.find((table) => table.id === '2')!
+    const foreignKey = projected.tables
+      .find((table) => table.id === '2')!
       .columns.find((column) => column.relationIds.includes(draft.id))!
     expect(foreignKey.source).toBe(foreignElement)
     expect(projected.relations[0]).toMatchObject({
-      name: 'renamed', childCardinality: '0..1', onDeleteAction: 'CASCADE',
+      name: 'renamed',
+      childCardinality: '0..1',
+      onDeleteAction: 'CASCADE',
     })
   })
 
@@ -129,7 +143,8 @@ describe('关系编辑', () => {
     draft.referenceId = '11'
     writeRelationDraft(model, draft)
     let projected = projectDiagram(document)
-    const originalCodeKey = projected.tables.find((table) => table.id === '2')!
+    const originalCodeKey = projected.tables
+      .find((table) => table.id === '2')!
       .columns.find((column) => column.referencedColumnIds.includes('11'))!
 
     const editing = toRelationDraft(projected, projected.relations[0])
@@ -141,7 +156,9 @@ describe('关系编辑', () => {
     const child = projected.tables.find((table) => table.id === '2')!
     const relationColumns = child.columns.filter((column) => column.relationIds.includes(relation.id))
     expect(relation).toMatchObject({
-      referenceForPk: false, referencedComplexUniqueKeyId: '20', referencedColumn: 'code, tenant_id',
+      referenceForPk: false,
+      referencedComplexUniqueKeyId: '20',
+      referencedColumn: 'code, tenant_id',
     })
     expect(relationColumns.map((column) => column.referencedColumnIds)).toEqual([['11'], ['12']])
     expect(relationColumns[0].id).toBe(originalCodeKey.id)
@@ -174,7 +191,10 @@ describe('关系编辑', () => {
     duplicate.source.parent!.children.splice(duplicate.source.parent!.children.indexOf(duplicate.source), 1)
 
     projected = projectDiagram(document)
-    const editing = toRelationDraft(projected, projected.relations.find((relation) => relation.id === first.id)!)
+    const editing = toRelationDraft(
+      projected,
+      projected.relations.find((relation) => relation.id === first.id)!,
+    )
     editing.referenceKind = 'primaryKey'
     editing.referenceId = ''
     editing.foreignKeyColumnIds = ['']
@@ -186,8 +206,11 @@ describe('关系编辑', () => {
     expect(retained.relationIds).toEqual([second.id])
     expect(retained.referencedColumnIds).toEqual(['11'])
     expect(nextChild.columns.some((column) => column.id === '30')).toBe(true)
-    expect(nextChild.columns.some((column) => column.relationIds.includes(first.id)
-      && column.referencedColumnIds.includes('10'))).toBe(true)
+    expect(
+      nextChild.columns.some(
+        (column) => column.relationIds.includes(first.id) && column.referencedColumnIds.includes('10'),
+      ),
+    ).toBe(true)
   })
 
   it('改绑子表时移动关系节点并只在新子表创建外键', () => {
@@ -204,8 +227,11 @@ describe('关系编辑', () => {
     const oldChild = next.tables.find((table) => table.id === '2')!
     const newChild = next.tables.find((table) => table.id === '3')!
     expect(oldChild.columns.map((column) => column.id)).toEqual(['30'])
-    expect(newChild.columns.some((column) => column.relationIds.includes(draft.id)
-      && column.referencedColumnIds.includes('10'))).toBe(true)
+    expect(
+      newChild.columns.some(
+        (column) => column.relationIds.includes(draft.id) && column.referencedColumnIds.includes('10'),
+      ),
+    ).toBe(true)
     expect(next.relations[0].source.parent?.parent).toBe(newChild.source)
     expect(next.tables[0].columns.some((column) => column.id === '30')).toBe(false)
   })
@@ -222,9 +248,14 @@ describe('选择已有外键字段', () => {
     const child = projected.tables.find((table) => table.id === '2')!
     expect(child.columns).toHaveLength(1)
     expect(child.columns[0]).toMatchObject({
-      id: '30', physicalName: 'keep_me', logicalName: '普通字段',
-      referencedColumnIds: ['10'], relationIds: [draft.id],
-      foreignKey: true, notNull: true, wordId: '',
+      id: '30',
+      physicalName: 'keep_me',
+      logicalName: '普通字段',
+      referencedColumnIds: ['10'],
+      relationIds: [draft.id],
+      foreignKey: true,
+      notNull: true,
+      wordId: '',
     })
   })
 
@@ -233,7 +264,8 @@ describe('选择已有外键字段', () => {
     const first = primaryDraft(model)
     writeRelationDraft(model, first)
     let projected = projectDiagram(document)
-    const foreignKeyId = projected.tables.find((table) => table.id === '2')!
+    const foreignKeyId = projected.tables
+      .find((table) => table.id === '2')!
       .columns.find((column) => column.relationIds.includes(first.id))!.id
 
     const second = createRelationDraft(projected)
@@ -245,13 +277,15 @@ describe('选择已有外键字段', () => {
     writeRelationDraft(projected, second)
 
     projected = projectDiagram(document)
-    const shared = projected.tables.find((table) => table.id === '2')!
+    const shared = projected.tables
+      .find((table) => table.id === '2')!
       .columns.find((column) => column.id === foreignKeyId)!
     expect(shared.relationIds).toEqual([first.id, second.id])
     expect(shared.referencedColumnIds).toEqual(['10', '10'])
 
     expect(deleteRelation(projected, second.id, true)).toBe(true)
-    const retained = projectDiagram(document).tables.find((table) => table.id === '2')!
+    const retained = projectDiagram(document)
+      .tables.find((table) => table.id === '2')!
       .columns.find((column) => column.id === foreignKeyId)!
     expect(retained.relationIds).toEqual([first.id])
     expect(retained.referencedColumnIds).toEqual(['10'])
@@ -303,14 +337,20 @@ describe('父表基数与外键必填', () => {
     const { document, model } = loadModel()
     const draft = primaryDraft(model)
     writeRelationDraft(model, draft)
-    const fkId = projectDiagram(document).tables.find((t) => t.id === '2')!
+    const fkId = projectDiagram(document)
+      .tables.find((t) => t.id === '2')!
       .columns.find((c) => c.relationIds.includes(draft.id))!.id
-    const notNullOf = (): boolean => projectDiagram(document).tables.find((t) => t.id === '2')!
-      .columns.find((c) => c.id === fkId)!.notNull
+    const notNullOf = (): boolean =>
+      projectDiagram(document)
+        .tables.find((t) => t.id === '2')!
+        .columns.find((c) => c.id === fkId)!.notNull
     expect(notNullOf()).toBe(true)
     // 仅修改父表基数为 0..1，外键应同步变为可空
     const projected = projectDiagram(document)
-    const edit = toRelationDraft(projected, projected.relations.find((r) => r.id === draft.id)!)
+    const edit = toRelationDraft(
+      projected,
+      projected.relations.find((r) => r.id === draft.id)!,
+    )
     edit.parentCardinality = '0..1'
     writeRelationDraft(projected, edit)
     expect(notNullOf()).toBe(false)

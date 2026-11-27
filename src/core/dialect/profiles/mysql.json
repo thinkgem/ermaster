@@ -5,16 +5,8 @@
   "driverClassName": "com.mysql.cj.jdbc.Driver",
   "needsUrlDatabaseName": true,
   "needsUrlServerName": true,
-  "currentTimeValues": [
-    "NOW(), SYSDATE()"
-  ],
-  "foreignKeyRules": [
-    "RESTRICT",
-    "CASCADE",
-    "NO ACTION",
-    "SET NULL",
-    "SET DEFAULT"
-  ],
+  "currentTimeValues": ["NOW(), SYSDATE()"],
+  "foreignKeyRules": ["RESTRICT", "CASCADE", "NO ACTION", "SET NULL", "SET DEFAULT"],
   "systemSchemas": [],
   "sequenceMaxValue": null,
   "supportItems": {

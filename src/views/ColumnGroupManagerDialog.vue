@@ -77,10 +77,14 @@ function requestDelete(groupId: string): void {
     <div class="group-manager__toolbar">
       <strong>{{ store.zh ? '全局字段组' : 'Global column groups' }}（{{ groups.length }}）</strong>
       <span class="group-manager__spacer"></span>
-      <button class="button button--primary" type="button" @click="startCreate">{{ store.zh ? '新增字段组' : 'Add group' }}</button>
+      <button class="button button--primary" type="button" @click="startCreate">
+        {{ store.zh ? '新增字段组' : 'Add group' }}
+      </button>
     </div>
 
-    <p v-if="groups.length === 0" class="muted">{{ store.zh ? '还没有字段组，点击“新增字段组”创建。' : 'No column groups yet. Use "Add group" to create one.' }}</p>
+    <p v-if="groups.length === 0" class="muted">
+      {{ store.zh ? '还没有字段组，点击“新增字段组”创建。' : 'No column groups yet. Use "Add group" to create one.' }}
+    </p>
     <ul v-else class="group-manager__list">
       <li v-for="group in groups" :key="group.id" class="group-manager__item">
         <div class="group-manager__info">
@@ -91,19 +95,29 @@ function requestDelete(groupId: string): void {
           </span>
         </div>
         <div class="group-manager__actions">
-          <button class="button button--sm" type="button" @click="startEdit(group.id)">{{ store.zh ? '编辑' : 'Edit' }}</button>
+          <button class="button button--sm" type="button" @click="startEdit(group.id)">
+            {{ store.zh ? '编辑' : 'Edit' }}
+          </button>
           <button
             class="button button--sm"
             :class="{ 'group-manager__danger': pendingDeleteId === group.id }"
             type="button"
             @click="requestDelete(group.id)"
-          >{{ pendingDeleteId === group.id ? (store.zh ? '确认删除' : 'Confirm') : (store.zh ? '删除' : 'Delete') }}</button>
+          >
+            {{ pendingDeleteId === group.id ? (store.zh ? '确认删除' : 'Confirm') : store.zh ? '删除' : 'Delete' }}
+          </button>
         </div>
       </li>
     </ul>
 
     <p v-if="validationError" class="group-manager__error">{{ validationError }}</p>
-    <p class="muted">{{ store.zh ? '修改组字段会影响所有引用该组的表；被引用的组不能删除。' : 'Editing a group affects every table referencing it; groups in use cannot be deleted.' }}</p>
+    <p class="muted">
+      {{
+        store.zh
+          ? '修改组字段会影响所有引用该组的表；被引用的组不能删除。'
+          : 'Editing a group affects every table referencing it; groups in use cannot be deleted.'
+      }}
+    </p>
 
     <GroupDialog
       v-if="editingDraft"

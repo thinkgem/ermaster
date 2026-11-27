@@ -34,26 +34,28 @@ const emit = defineEmits<{
 const store = useDiagramStore()
 if (!store.model) throw new Error('尚未打开 ERM 模型')
 const model: DiagramModel = store.model
-const draft = reactive(props.relation
-  ? toRelationDraft(model, props.relation)
-  : createRelationDraft(model, props.sourceTableId))
+const draft = reactive(
+  props.relation ? toRelationDraft(model, props.relation) : createRelationDraft(model, props.sourceTableId),
+)
 const validationError = shallowRef('')
 
-const tableOptions = computed<SearchableOption[]>(() => (store.model?.tables ?? []).map((table) => ({
-  value: table.id,
-  label: `${table.logicalName || table.physicalName || '(未命名)'} / ${table.physicalName}`,
-  keywords: table.description,
-})))
+const tableOptions = computed<SearchableOption[]>(() =>
+  (store.model?.tables ?? []).map((table) => ({
+    value: table.id,
+    label: `${table.logicalName || table.physicalName || '(未命名)'} / ${table.physicalName}`,
+    keywords: table.description,
+  })),
+)
 
-const references = computed(() => store.model
-  ? relationReferenceOptions(store.model, draft.sourceTableId)
-  : [])
+const references = computed(() => (store.model ? relationReferenceOptions(store.model, draft.sourceTableId) : []))
 
-const referenceOptions = computed<SearchableOption[]>(() => references.value.map((reference) => ({
-  value: `${reference.kind}:${reference.id}`,
-  label: reference.label,
-  keywords: reference.columnIds.join(' '),
-})))
+const referenceOptions = computed<SearchableOption[]>(() =>
+  references.value.map((reference) => ({
+    value: `${reference.kind}:${reference.id}`,
+    label: reference.label,
+    keywords: reference.columnIds.join(' '),
+  })),
+)
 
 const referenceValue = computed({
   get: () => `${draft.referenceKind}:${draft.referenceId}`,
@@ -68,9 +70,7 @@ interface ForeignKeyRow {
 /** 当前引用项展开为逐字段映射行，组合唯一键保持其字段顺序 */
 const foreignKeyRows = computed<ForeignKeyRow[]>(() => {
   const source = store.model?.tables.find((table) => table.id === draft.sourceTableId)
-  const reference = references.value.find((item) =>
-    item.kind === draft.referenceKind && item.id === draft.referenceId,
-  )
+  const reference = references.value.find((item) => item.kind === draft.referenceKind && item.id === draft.referenceId)
   if (!source || !reference) return []
   return reference.columnIds.flatMap((columnId, index) => {
     const referenced = source.columns.find((column) => column.id === columnId)
@@ -88,25 +88,29 @@ function cardinalityOptions(values: string[], current: string): SearchableOption
 function actionOptions(current: string): SearchableOption[] {
   const values = ['RESTRICT', 'CASCADE', 'NO ACTION', 'SET NULL']
   if (current && !values.includes(current)) values.push(current)
-  const zhLabel = (v: string): string => ({
-    RESTRICT: '限制(RESTRICT)',
-    CASCADE: '级联(CASCADE)',
-    'NO ACTION': '无动作(NO ACTION)',
-    'SET NULL': '置空(SET NULL)',
-  } as Record<string, string>)[v] ?? v
+  const zhLabel = (v: string): string =>
+    (
+      {
+        RESTRICT: '限制(RESTRICT)',
+        CASCADE: '级联(CASCADE)',
+        'NO ACTION': '无动作(NO ACTION)',
+        'SET NULL': '置空(SET NULL)',
+      } as Record<string, string>
+    )[v] ?? v
   return values.map((value) => ({ value, label: store.zh ? zhLabel(value) : value }))
 }
 
 /** 重新计算外键默认映射：当前关系中引用相同父字段的列优先复用，其余新建 */
 function resetForeignKeys(): void {
   const target = store.model?.tables.find((table) => table.id === draft.targetTableId)
-  const existing = props.relation && target?.id === props.relation.targetTableId
-    ? target.columns.filter((column) => !column.columnGroupId && column.relationIds.includes(props.relation!.id))
-    : []
+  const existing =
+    props.relation && target?.id === props.relation.targetTableId
+      ? target.columns.filter((column) => !column.columnGroupId && column.relationIds.includes(props.relation!.id))
+      : []
   const reused = new Set<string>()
   draft.foreignKeyColumnIds = foreignKeyRows.value.map(({ referenced }) => {
-    const match = existing.find((column) =>
-      !reused.has(column.id) && column.referencedColumnIds.includes(referenced.id),
+    const match = existing.find(
+      (column) => !reused.has(column.id) && column.referencedColumnIds.includes(referenced.id),
     )
     if (match) reused.add(match.id)
     return match?.id ?? ''
@@ -155,12 +159,16 @@ function save(): void {
     return
   }
   if (references.value.length === 0) {
-    validationError.value = store.zh ? '父表没有可用于关系的主键、组合唯一键或唯一字段' : 'The parent table has no primary key, complex unique key, or unique column'
+    validationError.value = store.zh
+      ? '父表没有可用于关系的主键、组合唯一键或唯一字段'
+      : 'The parent table has no primary key, complex unique key, or unique column'
     return
   }
   const selected = draft.foreignKeyColumnIds.filter(Boolean)
   if (new Set(selected).size !== selected.length) {
-    validationError.value = store.zh ? '每个引用字段必须选择不同的外键字段' : 'Each referenced column must use a different foreign key column'
+    validationError.value = store.zh
+      ? '每个引用字段必须选择不同的外键字段'
+      : 'Each referenced column must use a different foreign key column'
     return
   }
   validationError.value = ''
@@ -170,7 +178,7 @@ function save(): void {
 
 <template>
   <AppDialog
-    :title="relation ? (store.zh ? '编辑关系' : 'Edit relation') : (store.zh ? '新增关系' : 'New relation')"
+    :title="relation ? (store.zh ? '编辑关系' : 'Edit relation') : store.zh ? '新增关系' : 'New relation'"
     width="760px"
     :deletable="Boolean(relation)"
     :delete-title="store.zh ? '删除关系' : 'Delete relation'"
@@ -193,7 +201,9 @@ function save(): void {
       <label class="relation-dialog__field relation-dialog__field--wide">
         <span>{{ store.zh ? '引用项' : 'Reference' }}</span>
         <SearchableSelect v-model="referenceValue" :options="referenceOptions" />
-        <small v-if="referenceOptions.length === 0" class="relation-dialog__warning">{{ store.zh ? '当前父表没有可用的引用项。' : 'No reference is available in the parent table.' }}</small>
+        <small v-if="referenceOptions.length === 0" class="relation-dialog__warning">
+          {{ store.zh ? '当前父表没有可用的引用项。' : 'No reference is available in the parent table.' }}
+        </small>
       </label>
       <div v-if="foreignKeyRows.length > 0" class="relation-dialog__field relation-dialog__field--wide">
         <span>{{ store.zh ? '外键字段映射' : 'Foreign key columns' }}</span>
@@ -206,15 +216,27 @@ function save(): void {
             :options="foreignKeyOptions(row.referenced.id, row.index)"
           />
         </div>
-        <small class="muted">{{ store.zh ? '每个引用字段可选择一个子表已有字段，或新建外键字段；同一子表字段不能重复选择。' : 'Map each referenced column to an existing child column or create a new one. Duplicate selections are not allowed.' }}</small>
+        <small class="muted">
+          {{
+            store.zh
+              ? '每个引用字段可选择一个子表已有字段，或新建外键字段；同一子表字段不能重复选择。'
+              : 'Map each referenced column to an existing child column or create a new one. Duplicate selections are not allowed.'
+          }}
+        </small>
       </div>
       <label class="relation-dialog__field">
         <span>{{ store.zh ? '父表基数' : 'Parent cardinality' }}</span>
-        <SearchableSelect v-model="draft.parentCardinality" :options="cardinalityOptions(['1', '0..1'], draft.parentCardinality)" />
+        <SearchableSelect
+          v-model="draft.parentCardinality"
+          :options="cardinalityOptions(['1', '0..1'], draft.parentCardinality)"
+        />
       </label>
       <label class="relation-dialog__field">
         <span>{{ store.zh ? '子表基数' : 'Child cardinality' }}</span>
-        <SearchableSelect v-model="draft.childCardinality" :options="cardinalityOptions(['1', '0..1', '1..n', '0..n'], draft.childCardinality)" />
+        <SearchableSelect
+          v-model="draft.childCardinality"
+          :options="cardinalityOptions(['1', '0..1', '1..n', '0..n'], draft.childCardinality)"
+        />
       </label>
       <label class="relation-dialog__field">
         <span>{{ store.zh ? '级联更新（ON UPDATE）' : 'On update' }}</span>
@@ -225,7 +247,13 @@ function save(): void {
         <SearchableSelect v-model="draft.onDeleteAction" :options="actionOptions(draft.onDeleteAction)" />
       </label>
     </div>
-    <p class="muted">{{ store.zh ? '更改父表、子表、引用项或外键映射会同步重绑外键；仅修改名称、基数或参照动作不会重建字段。' : 'Changing tables, references, or foreign key mappings rebinds foreign keys. Name, cardinality, and action changes keep existing columns.' }}</p>
+    <p class="muted">
+      {{
+        store.zh
+          ? '更改父表、子表、引用项或外键映射会同步重绑外键；仅修改名称、基数或参照动作不会重建字段。'
+          : 'Changing tables, references, or foreign key mappings rebinds foreign keys. Name, cardinality, and action changes keep existing columns.'
+      }}
+    </p>
     <p v-if="validationError || store.error" class="relation-dialog__error">{{ validationError || store.error }}</p>
 
     <template #footer>

@@ -5,23 +5,9 @@
   "driverClassName": "com.informix.jdbc.IfxDriver",
   "needsUrlDatabaseName": true,
   "needsUrlServerName": true,
-  "currentTimeValues": [
-    "CURRENT",
-    "SYSDATE"
-  ],
-  "foreignKeyRules": [
-    "RESTRICT",
-    "CASCADE",
-    "NO ACTION",
-    "SET NULL",
-    "SET DEFAULT"
-  ],
-  "systemSchemas": [
-    "sysadmin",
-    "sysmaster",
-    "sysuser",
-    "sysutils"
-  ],
+  "currentTimeValues": ["CURRENT", "SYSDATE"],
+  "foreignKeyRules": ["RESTRICT", "CASCADE", "NO ACTION", "SET NULL", "SET DEFAULT"],
+  "systemSchemas": ["sysadmin", "sysmaster", "sysuser", "sysutils"],
   "sequenceMaxValue": null,
   "supportItems": {
     "AUTO_INCREMENT": true,

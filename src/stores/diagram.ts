@@ -51,16 +51,9 @@ import {
   type RelationDraft,
 } from '../core/model/relation-editor'
 import { assignRelationOffsets } from '../core/model/relation-layout'
-import {
-  createCanvasNode,
-  type CanvasNodeKind,
-} from '../core/model/node-factory'
+import { createCanvasNode, type CanvasNodeKind } from '../core/model/node-factory'
 import type { DiagramModel } from '../core/model/types'
-import {
-  toSettingsDraft,
-  writeSettingsDraft,
-  type ErSettingsDraft,
-} from '../core/model/settings'
+import { toSettingsDraft, writeSettingsDraft, type ErSettingsDraft } from '../core/model/settings'
 import type { XmlElement } from '../core/xml/types'
 import { createElement, createLeaf, setChildText, childText } from '../core/xml/types'
 import { uniqueName } from '../core/model/node-factory'
@@ -117,12 +110,18 @@ function readLocalDdlDatabases(): string[] | null {
     if (!raw) return null
     const parsed = JSON.parse(raw)
     if (Array.isArray(parsed)) return parsed.filter((item) => typeof item === 'string')
-  } catch { /* localStorage 不可用时忽略 */ }
+  } catch {
+    /* localStorage 不可用时忽略 */
+  }
   return null
 }
 
 function writeLocalDdlDatabases(databases: string[]): void {
-  try { localStorage.setItem(DDL_DATABASES_STORAGE_KEY, JSON.stringify(databases)) } catch { /* 忽略 */ }
+  try {
+    localStorage.setItem(DDL_DATABASES_STORAGE_KEY, JSON.stringify(databases))
+  } catch {
+    /* 忽略 */
+  }
 }
 let sessionDdlDatabases: string[] | null = null
 
@@ -144,12 +143,18 @@ function readLocalExportFormats(): ExportFormat[] | null {
     const raw = localStorage.getItem(EXPORT_FORMATS_STORAGE_KEY)
     if (!raw) return null
     return normalizeExportFormats(JSON.parse(raw))
-  } catch { /* localStorage 不可用时忽略 */ }
+  } catch {
+    /* localStorage 不可用时忽略 */
+  }
   return null
 }
 
 function writeLocalExportFormats(formats: ExportFormat[]): void {
-  try { localStorage.setItem(EXPORT_FORMATS_STORAGE_KEY, JSON.stringify(formats)) } catch { /* 忽略 */ }
+  try {
+    localStorage.setItem(EXPORT_FORMATS_STORAGE_KEY, JSON.stringify(formats))
+  } catch {
+    /* 忽略 */
+  }
 }
 let sessionExportFormats: ExportFormat[] | null = null
 
@@ -160,7 +165,16 @@ function normalizeExportFormats(value: unknown): ExportFormat[] | null {
 }
 
 /** 当前选中的对象类型 */
-export type SelectionKind = 'diagram' | 'table' | 'view' | 'note' | 'relation' | 'sequence' | 'word' | 'columnGroup' | 'column'
+export type SelectionKind =
+  | 'diagram'
+  | 'table'
+  | 'view'
+  | 'note'
+  | 'relation'
+  | 'sequence'
+  | 'word'
+  | 'columnGroup'
+  | 'column'
 export type ObjectSelectionKind = Exclude<SelectionKind, 'diagram' | 'column'>
 
 /** 统一的稳定 id 选中项描述；字段额外记录所属表和共享分组 */
@@ -183,11 +197,14 @@ function selectionExists(model: DiagramModel, selection: Selection): boolean {
   if (selection.kind === 'diagram') return true
   if (selection.kind === 'column') {
     if (selection.columnGroupId) {
-      return model.columnGroups.some((group) => group.id === selection.columnGroupId
-        && group.columns.some((column) => column.id === selection.columnId))
+      return model.columnGroups.some(
+        (group) =>
+          group.id === selection.columnGroupId && group.columns.some((column) => column.id === selection.columnId),
+      )
     }
-    return [...model.tables, ...model.views].some((owner) => owner.id === selection.ownerId
-      && owner.columns.some((column) => column.id === selection.columnId))
+    return [...model.tables, ...model.views].some(
+      (owner) => owner.id === selection.ownerId && owner.columns.some((column) => column.id === selection.columnId),
+    )
   }
   const collections: Record<ObjectSelectionKind, Array<{ id: string }>> = {
     table: model.tables,
@@ -232,9 +249,43 @@ function isErmPath(relativePath: string): boolean {
 
 /** 已知的二进制扩展名：不做文本读取，直接提示不支持预览 */
 const BINARY_FILE_EXTENSIONS = new Set([
-  'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'xlsm', 'ppt',
-  'pptx', 'jar', 'war', 'class', 'exe', 'dll', 'so', 'dylib', 'bin', 'dmg', 'pkg', 'mp3', 'mp4',
-  'mov', 'avi', 'wav', 'ttf', 'otf', 'woff', 'woff2', 'db', 'sqlite', 'parquet',
+  'zip',
+  'gz',
+  'tgz',
+  'bz2',
+  'xz',
+  '7z',
+  'rar',
+  'pdf',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'xlsm',
+  'ppt',
+  'pptx',
+  'jar',
+  'war',
+  'class',
+  'exe',
+  'dll',
+  'so',
+  'dylib',
+  'bin',
+  'dmg',
+  'pkg',
+  'mp3',
+  'mp4',
+  'mov',
+  'avi',
+  'wav',
+  'ttf',
+  'otf',
+  'woff',
+  'woff2',
+  'db',
+  'sqlite',
+  'parquet',
 ])
 
 /** 单个文本预览的大小上限，超过则只展示路径与大小，避免卡顿 */
@@ -271,7 +322,7 @@ interface ProjectFilePreview {
 /** 取小写扩展名，无扩展名返回空串 */
 function extensionOf(relativePath: string): string {
   const name = relativePath.split('/').pop() ?? relativePath
-  return name.includes('.') ? name.split('.').pop()?.toLowerCase() ?? '' : ''
+  return name.includes('.') ? (name.split('.').pop()?.toLowerCase() ?? '') : ''
 }
 
 /** 最近工程条目：名称 + 历史授权的不透明 id + 脱敏路径标签 */
@@ -316,19 +367,23 @@ export const useDiagramStore = defineStore('diagram', () => {
   }
 
   /** 从 VueFlow 当前节点读出几何覆盖（computedPosition + dimensions），由 DiagramCanvas 挂上实现 */
-  const canvasNodeOverridesAction = shallowRef<(() => Record<string, { x: number; y: number; width: number; height: number }>) | null>(null)
+  const canvasNodeOverridesAction = shallowRef<
+    (() => Record<string, { x: number; y: number; width: number; height: number }>) | null
+  >(null)
 
   /** 界面语言：null 表示跟随宿主 locale，手动切换后持久化 */
   const LOCALE_STORAGE_KEY = 'erm.ui.locale'
   const localeOverride = ref<'zh' | 'en' | null>(null)
-  const zh = computed(() => localeOverride.value ? localeOverride.value === 'zh' : isZhLocale())
+  const zh = computed(() => (localeOverride.value ? localeOverride.value === 'zh' : isZhLocale()))
 
   /** 读取浏览器兜底的界面语言（宿主 storage 不可用时） */
   function readLocalLocale(): 'zh' | 'en' | null {
     try {
       const saved = localStorage.getItem(LOCALE_STORAGE_KEY)
       if (saved === 'zh' || saved === 'en') return saved
-    } catch { /* localStorage 不可用时忽略 */ }
+    } catch {
+      /* localStorage 不可用时忽略 */
+    }
     return null
   }
 
@@ -352,7 +407,11 @@ export const useDiagramStore = defineStore('diagram', () => {
   /** 手动切换界面语言并尽量跨会话记住选择（宿主 + localStorage 双写） */
   function setLocale(next: 'zh' | 'en'): void {
     localeOverride.value = next
-    try { localStorage.setItem(LOCALE_STORAGE_KEY, next) } catch { /* 忽略 */ }
+    try {
+      localStorage.setItem(LOCALE_STORAGE_KEY, next)
+    } catch {
+      /* 忽略 */
+    }
     const host = getHost()
     if (host?.storage && host.capabilities.storage !== false) {
       void Promise.resolve(host.storage.set(LOCALE_STORAGE_KEY, next)).catch(() => {})
@@ -436,9 +495,8 @@ export const useDiagramStore = defineStore('diagram', () => {
       )
       for (const child of node.children) {
         // 目录默认全部折叠，只有用户手动展开过的目录才显示子节点
-        const expanded = child.isDir
-          && projectExpandedDirs.value.has(child.path)
-          && !projectCollapsedDirs.value.has(child.path)
+        const expanded =
+          child.isDir && projectExpandedDirs.value.has(child.path) && !projectCollapsedDirs.value.has(child.path)
         rows.push({ name: child.name, path: child.path, isDir: child.isDir, depth, expanded })
         if (child.isDir && expanded) walk(child, depth + 1)
       }
@@ -615,7 +673,8 @@ export const useDiagramStore = defineStore('diagram', () => {
       text: source.text,
       children: source.children.map((child) => cloneElement(child)),
     }
-    if (newId) cloned.children = cloned.children.map((child) => child.name === 'id' ? { ...child, text: newId } : child)
+    if (newId)
+      cloned.children = cloned.children.map((child) => (child.name === 'id' ? { ...child, text: newId } : child))
     for (const child of cloned.children) child.parent = cloned
     return cloned
   }
@@ -626,13 +685,37 @@ export const useDiagramStore = defineStore('diagram', () => {
     const m = model.value
     if (!m) return null
     // 找到当前选中的可复制节点
-    let target: { kind: 'table' | 'view' | 'note'; source: XmlElement; x: number; y: number; physicalName?: string; logicalName?: string; text?: string } | null = null
+    let target: {
+      kind: 'table' | 'view' | 'note'
+      source: XmlElement
+      x: number
+      y: number
+      physicalName?: string
+      logicalName?: string
+      text?: string
+    } | null = null
     if (sel.kind === 'table') {
       const t = m.tables.find((item) => item.id === sel.id)
-      if (t) target = { kind: 'table', source: t.source, x: t.x, y: t.y, physicalName: t.physicalName, logicalName: t.logicalName }
+      if (t)
+        target = {
+          kind: 'table',
+          source: t.source,
+          x: t.x,
+          y: t.y,
+          physicalName: t.physicalName,
+          logicalName: t.logicalName,
+        }
     } else if (sel.kind === 'view') {
       const v = m.views.find((item) => item.id === sel.id)
-      if (v) target = { kind: 'view', source: v.source, x: v.x, y: v.y, physicalName: v.physicalName, logicalName: v.logicalName }
+      if (v)
+        target = {
+          kind: 'view',
+          source: v.source,
+          x: v.x,
+          y: v.y,
+          physicalName: v.physicalName,
+          logicalName: v.logicalName,
+        }
     } else if (sel.kind === 'note') {
       const n = m.notes.find((item) => item.id === sel.id)
       if (n) target = { kind: 'note', source: n.source, x: n.x, y: n.y, text: n.text }
@@ -688,11 +771,14 @@ export const useDiagramStore = defineStore('diagram', () => {
     let node: XmlElement | null = null
     let kind: 'table' | 'view' | 'note' | null = null
     if (sel.kind === 'table') {
-      node = m.tables.find((t) => t.id === sel.id)?.source ?? null; kind = 'table'
+      node = m.tables.find((t) => t.id === sel.id)?.source ?? null
+      kind = 'table'
     } else if (sel.kind === 'view') {
-      node = m.views.find((v) => v.id === sel.id)?.source ?? null; kind = 'view'
+      node = m.views.find((v) => v.id === sel.id)?.source ?? null
+      kind = 'view'
     } else if (sel.kind === 'note') {
-      node = m.notes.find((n) => n.id === sel.id)?.source ?? null; kind = 'note'
+      node = m.notes.find((n) => n.id === sel.id)?.source ?? null
+      kind = 'note'
     }
     if (!node || !kind) return false
     clipboard = [{ kind, source: cloneElement(node) }]
@@ -770,14 +856,14 @@ export const useDiagramStore = defineStore('diagram', () => {
 
   /** 删除全局字段组；被表或视图引用时由核心命令拒绝并提示 */
   function deleteColumnGroup(groupId: string): boolean {
-    return commit(zh.value ? '删除列分组' : 'Delete column group', () =>
-      removeColumnGroup(model.value!, groupId))
+    return commit(zh.value ? '删除列分组' : 'Delete column group', () => removeColumnGroup(model.value!, groupId))
   }
 
   /** 画布字段拖拽只重排普通字段块和完整组引用块 */
   function reorderTableEntries(tableId: string, entries: TableEntryRef[]): boolean {
     return commit(zh.value ? '调整字段顺序' : 'Reorder columns', () =>
-      writeTableEntryOrder(model.value!, tableId, entries))
+      writeTableEntryOrder(model.value!, tableId, entries),
+    )
   }
 
   /** 新增或编辑关系及其外键，一次保存只产生一条历史 */
@@ -811,9 +897,13 @@ export const useDiagramStore = defineStore('diagram', () => {
     const nodes = kind === 'table' ? current.tables : kind === 'view' ? current.views : current.notes
     const target = nodes.find((item) => item.id === id)
     if (!target) return false
-    const relationIds = [...new Set(current.relations
-      .filter((relation) => relation.sourceTableId === id || relation.targetTableId === id)
-      .map((relation) => relation.id))]
+    const relationIds = [
+      ...new Set(
+        current.relations
+          .filter((relation) => relation.sourceTableId === id || relation.targetTableId === id)
+          .map((relation) => relation.id),
+      ),
+    ]
     const labels = zh.value
       ? { table: '删除表', view: '删除视图', note: '删除备注' }
       : { table: 'Delete table', view: 'Delete view', note: 'Delete note' }
@@ -858,8 +948,7 @@ export const useDiagramStore = defineStore('diagram', () => {
 
   /** 拖拽调整节点大小，尺寸写回 XML 并占用一条历史 */
   function resizeNode(id: string, width: number, height: number): boolean {
-    return commit(zh.value ? '调整节点大小' : 'Resize node', () =>
-      writeNodeSize(model.value!, { id, width, height }))
+    return commit(zh.value ? '调整节点大小' : 'Resize node', () => writeNodeSize(model.value!, { id, width, height }))
   }
 
   /** 备注详情一次提交文本、颜色和尺寸 */
@@ -962,9 +1051,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     projectFiles.value = await listProjectFiles(folder.folderHandleId)
     rememberRecentProject(folder.name, folder.id ?? null, folder.label ?? '')
     const preferred =
-      projectFiles.value.find((file) => file.relativePath === projectPath.value && isErmPath(file.relativePath))
-      ?? projectFiles.value.find((file) => file.name === fileName.value && isErmPath(file.relativePath))
-      ?? projectFiles.value.find((file) => isErmPath(file.relativePath))
+      projectFiles.value.find((file) => file.relativePath === projectPath.value && isErmPath(file.relativePath)) ??
+      projectFiles.value.find((file) => file.name === fileName.value && isErmPath(file.relativePath)) ??
+      projectFiles.value.find((file) => isErmPath(file.relativePath))
     if (preferred) {
       await openProjectFile(preferred.relativePath, true)
     } else {
@@ -985,7 +1074,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     if (!force && dirty.value) {
       dirtyConfirmationAction.value = 'switch-project'
       dirtyConfirmationPending.value = true
-      pendingDirtyAction = () => { void openProject(true, defaultRef) }
+      pendingDirtyAction = () => {
+        void openProject(true, defaultRef)
+      }
       return false
     }
     error.value = ''
@@ -1012,7 +1103,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     if (!force && dirty.value) {
       dirtyConfirmationAction.value = 'switch-project'
       dirtyConfirmationPending.value = true
-      pendingDirtyAction = () => { void openRecentProject(index, true) }
+      pendingDirtyAction = () => {
+        void openRecentProject(index, true)
+      }
       return false
     }
     error.value = ''
@@ -1034,7 +1127,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     if (!force && dirty.value) {
       dirtyConfirmationAction.value = 'switch-file'
       dirtyConfirmationPending.value = true
-      pendingDirtyAction = () => { void openProjectFile(relativePath, true) }
+      pendingDirtyAction = () => {
+        void openProjectFile(relativePath, true)
+      }
       return false
     }
     try {
@@ -1149,7 +1244,9 @@ export const useDiagramStore = defineStore('diagram', () => {
     if (!force && dirty.value) {
       dirtyConfirmationAction.value = 'close'
       dirtyConfirmationPending.value = true
-      pendingDirtyAction = () => { void closeProject(true) }
+      pendingDirtyAction = () => {
+        void closeProject(true)
+      }
       return false
     }
     if (projectFolder.value) {
@@ -1202,9 +1299,10 @@ export const useDiagramStore = defineStore('diagram', () => {
     // 宿主桥接单请求上限 2MiB：新宿支持分块写入时仍静默保存，
     // 仅旧宿主且文件超限时退回分块另存对话框
     if (silentWritePayloadBytes(content) > BRIDGE_PAYLOAD_LIMIT && !canChunkProjectWrite()) {
-      const saved = typeof content === 'string'
-        ? await saveTextFile(name, content, contentType)
-        : await saveBinaryFile(name, content, contentType)
+      const saved =
+        typeof content === 'string'
+          ? await saveTextFile(name, content, contentType)
+          : await saveBinaryFile(name, content, contentType)
       if (saved) {
         status.value = zh.value
           ? `${target} 超出工程写入上限，已改用另存为对话框导出`
@@ -1430,21 +1528,6 @@ export const useDiagramStore = defineStore('diagram', () => {
   /** 缓存要执行的 close/open 请求，待用户确认后重放 */
   let pendingDirtyAction: (() => void) | null = null
 
-  /**
-   * 请求关闭工程/切换文件。
-   * 不 dirty → 立即执行；dirty → 记录意图、弹出确认、返回 false
-   */
-  function requestDirtyClose(label: 'close' | 'switch-file' | 'switch-project', action: () => void): boolean {
-    if (!dirty.value) {
-      action()
-      return true
-    }
-    dirtyConfirmationAction.value = label
-    dirtyConfirmationPending.value = true
-    pendingDirtyAction = action
-    return false
-  }
-
   /** 用户确认后重放被阻塞的行动；autoSave=true 时先静默写回 */
   async function confirmDirtyClose(autoSave: boolean): Promise<void> {
     const release = () => {
@@ -1555,7 +1638,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     const diagram = model.value
     if (!currentDocument || !diagram) return false
     const baseName = fileName.value.replace(/\.erm$/i, '') || 'diagram'
-    const locale = zh.value ? 'zh-CN' as const : 'en' as const
+    const locale = zh.value ? ('zh-CN' as const) : ('en' as const)
     error.value = ''
     try {
       let name = ''
@@ -1590,11 +1673,12 @@ export const useDiagramStore = defineStore('diagram', () => {
         const palette = exportPalette()
         content = await generatePng(diagram, { palette, background: palette.background, nodeOverrides })
       }
-      const saved = projectFolder.value && projectPath.value
-        ? await saveProjectExport(name, content, contentType)
-        : typeof content === 'string'
-          ? await saveTextFile(name, content, contentType)
-          : await saveBinaryFile(name, content, contentType)
+      const saved =
+        projectFolder.value && projectPath.value
+          ? await saveProjectExport(name, content, contentType)
+          : typeof content === 'string'
+            ? await saveTextFile(name, content, contentType)
+            : await saveBinaryFile(name, content, contentType)
       if (saved) {
         if (!(projectFolder.value && projectPath.value)) {
           status.value = zh.value ? `已导出 ${name}` : `Exported ${name}`
@@ -1720,8 +1804,12 @@ export const useDiagramStore = defineStore('diagram', () => {
         // saveProjectExport 已更新 status；弹框模式下再覆盖
         if (!inProject) {
           status.value = saved
-            ? (zh.value ? `已导出 ${name}` : `Exported ${name}`)
-            : (zh.value ? `已取消 ${name}` : `Cancelled ${name}`)
+            ? zh.value
+              ? `已导出 ${name}`
+              : `Exported ${name}`
+            : zh.value
+              ? `已取消 ${name}`
+              : `Cancelled ${name}`
         }
         if (saved) notify(zh.value ? `已导出 ${name}` : `Exported ${name}`)
         return saved
@@ -1732,13 +1820,15 @@ export const useDiagramStore = defineStore('diagram', () => {
         let written = 0
         for (const target of targets) {
           const relativeName = ddlRelativePath(baseName, target)
-          const ok = await saveProjectExport(relativeName, generateDdl(snapshot, target), 'application/sql;charset=utf-8')
+          const ok = await saveProjectExport(
+            relativeName,
+            generateDdl(snapshot, target),
+            'application/sql;charset=utf-8',
+          )
           if (!ok) return false
           written += 1
         }
-        status.value = zh.value
-          ? `已导出 ${written} 个方言到工程目录`
-          : `Exported ${written} dialects into the project`
+        status.value = zh.value ? `已导出 ${written} 个方言到工程目录` : `Exported ${written} dialects into the project`
         notify(zh.value ? `已导出 ${written} 个方言` : `Exported ${written} dialects`)
         return true
       }
@@ -1751,10 +1841,12 @@ export const useDiagramStore = defineStore('diagram', () => {
       const zipBytes = createZip(entries)
       const saved = await saveBinaryFile(name, zipBytes, 'application/zip')
       status.value = saved
-        ? (zh.value
-            ? `已导出 ${name}（${targets.length} 个方言）`
-            : `Exported ${name} (${targets.length} dialects)`)
-        : (zh.value ? `已取消 ${name}` : `Cancelled ${name}`)
+        ? zh.value
+          ? `已导出 ${name}（${targets.length} 个方言）`
+          : `Exported ${name} (${targets.length} dialects)`
+        : zh.value
+          ? `已取消 ${name}`
+          : `Cancelled ${name}`
       if (saved) notify(zh.value ? `已导出 ${name}` : `Exported ${name}`)
       return saved
     } catch (cause) {
@@ -1809,9 +1901,12 @@ export const useDiagramStore = defineStore('diagram', () => {
         event.preventDefault()
         const file = event.dataTransfer?.files?.[0]
         if (!file) return
-        void file.text().then((text) => loadText(file.name, text)).catch((cause) => {
-          error.value = cause instanceof Error ? cause.message : String(cause)
-        })
+        void file
+          .text()
+          .then((text) => loadText(file.name, text))
+          .catch((cause) => {
+            error.value = cause instanceof Error ? cause.message : String(cause)
+          })
       })
     }
   }
@@ -1925,7 +2020,6 @@ function filterByKeyword<T extends { physicalName: string; logicalName: string }
   if (!normalized) return items
   return items.filter(
     (item) =>
-      item.physicalName.toLowerCase().includes(normalized) ||
-      item.logicalName.toLowerCase().includes(normalized),
+      item.physicalName.toLowerCase().includes(normalized) || item.logicalName.toLowerCase().includes(normalized),
   )
 }

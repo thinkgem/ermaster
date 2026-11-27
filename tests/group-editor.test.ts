@@ -58,7 +58,9 @@ describe('列分组与块级排序', () => {
     const table = model.tables[0]
     const draft = toTableDraft(table, model.columnGroups)
     expect(tableEntryRefs(table)).toEqual([
-      { kind: 'column', id: '10' }, { kind: 'group', id: '20' }, { kind: 'column', id: '11' },
+      { kind: 'column', id: '10' },
+      { kind: 'group', id: '20' },
+      { kind: 'column', id: '11' },
     ])
     expect(draft.groups[0].columns.map((column) => column.id)).toEqual(['30', '31'])
 
@@ -67,7 +69,9 @@ describe('列分组与块级排序', () => {
     const projected = projectDiagram(document)
     expect(projected.tables[0].columns.map((column) => column.physicalName)).toEqual(['id', 'amount'])
     expect(projected.columnGroups[0].columns).toHaveLength(2)
-    expect(projected.tables[0].source.children.find((element) => element.name === 'unknown_table')?.children[0].text).toBe('yes')
+    expect(
+      projected.tables[0].source.children.find((element) => element.name === 'unknown_table')?.children[0].text,
+    ).toBe('yes')
   })
 
   it('画布排序把整组作为单个块移动，并拒绝增删条目', () => {
@@ -80,17 +84,25 @@ describe('列分组与块级排序', () => {
     let projected = projectDiagram(document)
     expect(tableEntryRefs(projected.tables[0])).toEqual(reordered)
     expect(projected.tables[0].columns.map((column) => column.physicalName)).toEqual([
-      'created_at', 'updated_at', 'amount', 'id',
+      'created_at',
+      'updated_at',
+      'amount',
+      'id',
     ])
-    expect(projected.tables[0].source.children.find((element) => element.name === 'unknown_table')?.children[0].text).toBe('yes')
+    expect(
+      projected.tables[0].source.children.find((element) => element.name === 'unknown_table')?.children[0].text,
+    ).toBe('yes')
 
     const before = document.serialize()
     expect(() => writeTableEntryOrder(projected, table.id, reordered.slice(1))).toThrow(/不能新增或删除/)
     expect(document.serialize()).toBe(before)
     expect(writeTableEntryOrder(projected, table.id, tableEntryRefs(projected.tables[0]))).toBe(false)
     projected = projectDiagram(document)
-    expect(projected.tables[0].source.children.find((element) => element.name === 'columns')?.children
-      .find((element) => element.name === 'unknown_column')?.children[0].text).toBe('table')
+    expect(
+      projected.tables[0].source.children
+        .find((element) => element.name === 'columns')
+        ?.children.find((element) => element.name === 'unknown_column')?.children[0].text,
+    ).toBe('table')
   })
 
   it('组管理支持改名、字段增删改和拖拽后的顺序回写', () => {
@@ -110,10 +122,15 @@ describe('列分组与块级排序', () => {
     expect(saved.groupName).toBe('公共审计字段')
     expect(saved.columns.map((column) => column.physicalName)).toEqual(['updated_at', 'created_by'])
     expect(saved.columns[0].logicalName).toBe('最后更新时间')
-    expect(projected.tables[0].columns.find((column) => column.physicalName === 'created_by')?.columnGroupId).toBe(group.id)
+    expect(projected.tables[0].columns.find((column) => column.physicalName === 'created_by')?.columnGroupId).toBe(
+      group.id,
+    )
     expect(saved.source.children.find((element) => element.name === 'unknown_group')?.children[0].text).toBe('yes')
-    expect(saved.source.children.find((element) => element.name === 'columns')?.children
-      .find((element) => element.name === 'unknown_group_column')?.children[0].text).toBe('group')
+    expect(
+      saved.source.children
+        .find((element) => element.name === 'columns')
+        ?.children.find((element) => element.name === 'unknown_group_column')?.children[0].text,
+    ).toBe('group')
   })
 
   it('表内组修改与组引用排序在最外层保存时一次回写', () => {
@@ -126,7 +143,9 @@ describe('列分组与块级排序', () => {
     writeTableDraft(model, table.id, draft)
     const projected = projectDiagram(document)
     expect(tableEntryRefs(projected.tables[0])).toEqual([
-      { kind: 'column', id: '11' }, { kind: 'group', id: '20' }, { kind: 'column', id: '10' },
+      { kind: 'column', id: '11' },
+      { kind: 'group', id: '20' },
+      { kind: 'column', id: '10' },
     ])
     expect(projected.columnGroups[0].columns.map((column) => column.id)).toEqual(['31', '30'])
     expect(projected.tables[0].columns.map((column) => column.id)).toEqual(['11', '31', '30', '10'])
@@ -157,7 +176,8 @@ describe('列分组与块级排序', () => {
     expect(projectDiagram(document).columnGroups.some((group) => group.id === id)).toBe(false)
 
     // 组名必填
-    expect(() => createColumnGroupElement(projectDiagram(document), { id: '', groupName: ' ', columns: [] }))
-      .toThrow(/不能为空/)
+    expect(() => createColumnGroupElement(projectDiagram(document), { id: '', groupName: ' ', columns: [] })).toThrow(
+      /不能为空/,
+    )
   })
 })

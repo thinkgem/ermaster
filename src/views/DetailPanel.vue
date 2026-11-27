@@ -31,7 +31,10 @@ const selectedColumnId = shallowRef('')
 const selectedIndexPosition = shallowRef(-1)
 
 /** 字段配置与 PropertyEditor 的公共结构 */
-interface FieldOption { value: string; label: string }
+interface FieldOption {
+  value: string
+  label: string
+}
 interface Field {
   name: string
   label: string
@@ -174,13 +177,17 @@ const columnGroup = computed<ColumnGroupModel | null>(() => {
 })
 
 /** 当前可编辑列集合，表、视图和列分组共用同一编辑器 */
-const currentColumns = computed<ColumnModel[]>(() => table.value?.columns ?? view.value?.columns ?? columnGroup.value?.columns ?? [])
-const selectedColumn = computed(() => currentColumns.value.find((column) => column.id === selectedColumnId.value) ?? null)
+const currentColumns = computed<ColumnModel[]>(
+  () => table.value?.columns ?? view.value?.columns ?? columnGroup.value?.columns ?? [],
+)
+const selectedColumn = computed(
+  () => currentColumns.value.find((column) => column.id === selectedColumnId.value) ?? null,
+)
 const selectedIndex = computed(() => table.value?.indexes[selectedIndexPosition.value] ?? null)
 const activeNode = computed(() => table.value ?? view.value ?? note.value)
-const nodeColor = computed(() => activeNode.value ? child(activeNode.value.source, 'color') : undefined)
-const tableProperties = computed(() => table.value ? child(table.value.source, 'table_properties') : undefined)
-const relationColor = computed(() => relation.value ? child(relation.value.source, 'color') : undefined)
+const nodeColor = computed(() => (activeNode.value ? child(activeNode.value.source, 'color') : undefined))
+const tableProperties = computed(() => (table.value ? child(table.value.source, 'table_properties') : undefined))
+const relationColor = computed(() => (relation.value ? child(relation.value.source, 'color') : undefined))
 const selectedColumnSequence = computed(() => {
   if (!selectedColumn.value) return undefined
   return child(selectedColumn.value.source, 'sequence') ?? child(selectedColumn.value.source, 'auto_increment_setting')
@@ -241,9 +248,17 @@ const relationFields = computed<Field[]>(() => {
 })
 
 /** 是否展示模型概览 */
-const showOverview = computed(() => store.selection.kind === 'diagram' || (
-  !table.value && !view.value && !word.value && !relation.value && !sequence.value && !note.value && !columnGroup.value
-))
+const showOverview = computed(
+  () =>
+    store.selection.kind === 'diagram' ||
+    (!table.value &&
+      !view.value &&
+      !word.value &&
+      !relation.value &&
+      !sequence.value &&
+      !note.value &&
+      !columnGroup.value),
+)
 const totalColumns = computed(() => store.model?.tables.reduce((sum, item) => sum + item.columns.length, 0) ?? 0)
 const totalIndexes = computed(() => store.model?.tables.reduce((sum, item) => sum + item.indexes.length, 0) ?? 0)
 const primaryKeys = computed(() => table.value?.columns.filter((column) => column.primaryKey) ?? [])
@@ -257,10 +272,13 @@ const outgoingRelations = computed(() => {
 })
 
 /** 切换对象时清理嵌套编辑器，避免把旧字段选择用于新对象 */
-watch(() => store.selection, () => {
-  selectedColumnId.value = ''
-  selectedIndexPosition.value = -1
-})
+watch(
+  () => store.selection,
+  () => {
+    selectedColumnId.value = ''
+    selectedIndexPosition.value = -1
+  },
+)
 
 /** 打开列编辑，并收起索引编辑 */
 function selectColumn(id: string): void {
@@ -312,19 +330,52 @@ function yesNo(value: boolean): string {
     <template v-if="showOverview && store.model">
       <h2 class="detail__title">{{ store.fileName }}</h2>
       <div class="cards">
-        <div class="card"><span class="card__value">{{ store.model.tables.length }}</span><span class="card__label">{{ store.zh ? '表' : 'Tables' }}</span></div>
-        <div class="card"><span class="card__value">{{ store.model.views.length }}</span><span class="card__label">{{ store.zh ? '视图' : 'Views' }}</span></div>
-        <div class="card"><span class="card__value">{{ store.model.relations.length }}</span><span class="card__label">{{ store.zh ? '关系' : 'Relations' }}</span></div>
-        <div class="card"><span class="card__value">{{ store.model.words.length }}</span><span class="card__label">{{ store.zh ? '词典' : 'Words' }}</span></div>
-        <div class="card"><span class="card__value">{{ store.model.sequences.length }}</span><span class="card__label">{{ store.zh ? '序列' : 'Sequences' }}</span></div>
-        <div class="card"><span class="card__value">{{ store.model.notes.length }}</span><span class="card__label">{{ store.zh ? '注释' : 'Notes' }}</span></div>
+        <div class="card">
+          <span class="card__value">{{ store.model.tables.length }}</span>
+          <span class="card__label">{{ store.zh ? '表' : 'Tables' }}</span>
+        </div>
+        <div class="card">
+          <span class="card__value">{{ store.model.views.length }}</span>
+          <span class="card__label">{{ store.zh ? '视图' : 'Views' }}</span>
+        </div>
+        <div class="card">
+          <span class="card__value">{{ store.model.relations.length }}</span>
+          <span class="card__label">{{ store.zh ? '关系' : 'Relations' }}</span>
+        </div>
+        <div class="card">
+          <span class="card__value">{{ store.model.words.length }}</span>
+          <span class="card__label">{{ store.zh ? '词典' : 'Words' }}</span>
+        </div>
+        <div class="card">
+          <span class="card__value">{{ store.model.sequences.length }}</span>
+          <span class="card__label">{{ store.zh ? '序列' : 'Sequences' }}</span>
+        </div>
+        <div class="card">
+          <span class="card__value">{{ store.model.notes.length }}</span>
+          <span class="card__label">{{ store.zh ? '注释' : 'Notes' }}</span>
+        </div>
       </div>
       <dl class="props">
-        <div><dt>{{ store.zh ? '目标数据库' : 'Database' }}</dt><dd>{{ store.database }}</dd></div>
-        <div><dt>{{ store.zh ? '列总数' : 'Total columns' }}</dt><dd>{{ totalColumns }}</dd></div>
-        <div><dt>{{ store.zh ? '索引总数' : 'Total indexes' }}</dt><dd>{{ totalIndexes }}</dd></div>
+        <div>
+          <dt>{{ store.zh ? '目标数据库' : 'Database' }}</dt>
+          <dd>{{ store.database }}</dd>
+        </div>
+        <div>
+          <dt>{{ store.zh ? '列总数' : 'Total columns' }}</dt>
+          <dd>{{ totalColumns }}</dd>
+        </div>
+        <div>
+          <dt>{{ store.zh ? '索引总数' : 'Total indexes' }}</dt>
+          <dd>{{ totalIndexes }}</dd>
+        </div>
       </dl>
-      <p class="muted">{{ store.zh ? '从左侧选择对象编辑属性；字段失焦后提交，可撤销或重做。' : 'Select an object to edit. Changes commit on blur and support undo/redo.' }}</p>
+      <p class="muted">
+        {{
+          store.zh
+            ? '从左侧选择对象编辑属性；字段失焦后提交，可撤销或重做。'
+            : 'Select an object to edit. Changes commit on blur and support undo/redo.'
+        }}
+      </p>
     </template>
 
     <!-- 表详情与编辑 -->
@@ -340,20 +391,46 @@ function yesNo(value: boolean): string {
       <PropertyEditor :element="table.source" :fields="nodeFields" @update="store.editElement" />
       <PropertyEditor v-if="nodeColor" :element="nodeColor" :fields="colorFields" @update="store.editElement" />
 
-      <h3 class="detail__subtitle">{{ store.zh ? '列（点击物理名编辑）' : 'Columns (click physical name to edit)' }}（{{ table.columns.length }}）</h3>
+      <h3 class="detail__subtitle">
+        {{ store.zh ? '列（点击物理名编辑）' : 'Columns (click physical name to edit)' }}（{{ table.columns.length }}）
+      </h3>
       <div class="table-wrap">
         <table class="grid">
           <thead>
-            <tr><th>#</th><th>{{ store.zh ? '逻辑名' : 'Logical' }}</th><th>{{ store.zh ? '物理名' : 'Physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NOT NULL</th><th>UNIQUE</th><th>FK</th><th>{{ store.zh ? '默认值' : 'Default' }}</th><th>{{ store.zh ? '描述' : 'Description' }}</th></tr>
+            <tr>
+              <th>#</th>
+              <th>{{ store.zh ? '逻辑名' : 'Logical' }}</th>
+              <th>{{ store.zh ? '物理名' : 'Physical' }}</th>
+              <th>{{ store.zh ? '类型' : 'Type' }}</th>
+              <th>PK</th>
+              <th>NOT NULL</th>
+              <th>UNIQUE</th>
+              <th>FK</th>
+              <th>{{ store.zh ? '默认值' : 'Default' }}</th>
+              <th>{{ store.zh ? '描述' : 'Description' }}</th>
+            </tr>
           </thead>
           <tbody>
-            <tr v-for="(column, index) in table.columns" :key="column.id" :class="{ 'grid__row--active': selectedColumnId === column.id }">
+            <tr
+              v-for="(column, index) in table.columns"
+              :key="column.id"
+              :class="{ 'grid__row--active': selectedColumnId === column.id }"
+            >
               <td class="muted">{{ index + 1 }}</td>
               <td>{{ column.logicalName }}</td>
-              <td><button class="grid-link mono" type="button" @click="selectColumn(column.id)">{{ column.physicalName || '(未命名)' }}</button><span v-if="column.columnGroupId" class="badge">{{ store.zh ? '共享' : 'Shared' }}</span></td>
+              <td>
+                <button class="grid-link mono" type="button" @click="selectColumn(column.id)">
+                  {{ column.physicalName || '(未命名)' }}
+                </button>
+                <span v-if="column.columnGroupId" class="badge">{{ store.zh ? '共享' : 'Shared' }}</span>
+              </td>
               <td class="mono">{{ column.type }}</td>
-              <td>{{ yesNo(column.primaryKey) }}</td><td>{{ yesNo(column.notNull) }}</td><td>{{ yesNo(column.uniqueKey) }}</td><td>{{ yesNo(column.foreignKey) }}</td>
-              <td class="mono">{{ column.defaultValue }}</td><td>{{ column.description }}</td>
+              <td>{{ yesNo(column.primaryKey) }}</td>
+              <td>{{ yesNo(column.notNull) }}</td>
+              <td>{{ yesNo(column.uniqueKey) }}</td>
+              <td>{{ yesNo(column.foreignKey) }}</td>
+              <td class="mono">{{ column.defaultValue }}</td>
+              <td>{{ column.description }}</td>
             </tr>
           </tbody>
         </table>
@@ -364,21 +441,57 @@ function yesNo(value: boolean): string {
         <p class="mono">{{ primaryKeys.map((column) => column.physicalName).join(', ') }}</p>
       </template>
       <h3 class="detail__subtitle detail__subtitle--actions">
-        <span>{{ store.zh ? '索引（点击名称编辑）' : 'Indexes (click name to edit)' }}（{{ table.indexes.length }}）</span>
+        <span>
+          {{ store.zh ? '索引（点击名称编辑）' : 'Indexes (click name to edit)' }}（{{ table.indexes.length }}）
+        </span>
         <div class="detail__actions">
-          <button class="button button--sm button--primary" type="button" @click="handleAddIndex">{{ store.zh ? '+ 添加索引' : '+ Add index' }}</button>
-          <button v-if="selectedIndexPosition >= 0" class="button button--sm" type="button" :disabled="!selectedIndex" @click="handleRemoveIndex">{{ store.zh ? '删除选中' : 'Delete selected' }}</button>
+          <button class="button button--sm button--primary" type="button" @click="handleAddIndex">
+            {{ store.zh ? '+ 添加索引' : '+ Add index' }}
+          </button>
+          <button
+            v-if="selectedIndexPosition >= 0"
+            class="button button--sm"
+            type="button"
+            :disabled="!selectedIndex"
+            @click="handleRemoveIndex"
+          >
+            {{ store.zh ? '删除选中' : 'Delete selected' }}
+          </button>
         </div>
       </h3>
-      <p v-if="table.indexes.length === 0" class="muted">{{ store.zh ? '当前表没有索引，可点击“添加索引”创建。' : 'No indexes. Use "Add index" to create one.' }}</p>
+      <p v-if="table.indexes.length === 0" class="muted">
+        {{ store.zh ? '当前表没有索引，可点击“添加索引”创建。' : 'No indexes. Use "Add index" to create one.' }}
+      </p>
       <div v-else class="table-wrap">
         <table class="grid">
-          <thead><tr><th>{{ store.zh ? '名称' : 'Name' }}</th><th>UNIQUE</th><th>FULLTEXT</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>{{ store.zh ? '列' : 'Columns' }}</th><th>{{ store.zh ? '描述' : 'Description' }}</th></tr></thead>
+          <thead>
+            <tr>
+              <th>{{ store.zh ? '名称' : 'Name' }}</th>
+              <th>UNIQUE</th>
+              <th>FULLTEXT</th>
+              <th>{{ store.zh ? '类型' : 'Type' }}</th>
+              <th>{{ store.zh ? '列' : 'Columns' }}</th>
+              <th>{{ store.zh ? '描述' : 'Description' }}</th>
+            </tr>
+          </thead>
           <tbody>
-            <tr v-for="(index, position) in table.indexes" :key="`${index.name}-${position}`" :class="{ 'grid__row--active': selectedIndexPosition === position }">
-              <td><button class="grid-link mono" type="button" @click="selectIndex(position)">{{ index.name || '(未命名)' }}</button></td>
-              <td>{{ yesNo(index.nonUnique === false) }}</td><td>{{ yesNo(index.fullText) }}</td><td>{{ index.type }}</td>
-              <td class="mono">{{ index.columns.map((column) => column.columnName + (column.desc ? ' DESC' : '')).join(', ') }}</td><td>{{ index.description }}</td>
+            <tr
+              v-for="(index, position) in table.indexes"
+              :key="`${index.name}-${position}`"
+              :class="{ 'grid__row--active': selectedIndexPosition === position }"
+            >
+              <td>
+                <button class="grid-link mono" type="button" @click="selectIndex(position)">
+                  {{ index.name || '(未命名)' }}
+                </button>
+              </td>
+              <td>{{ yesNo(index.nonUnique === false) }}</td>
+              <td>{{ yesNo(index.fullText) }}</td>
+              <td>{{ index.type }}</td>
+              <td class="mono">
+                {{ index.columns.map((column) => column.columnName + (column.desc ? ' DESC' : '')).join(', ') }}
+              </td>
+              <td>{{ index.description }}</td>
             </tr>
           </tbody>
         </table>
@@ -386,8 +499,14 @@ function yesNo(value: boolean): string {
       <template v-if="incomingRelations.length || outgoingRelations.length">
         <h3 class="detail__subtitle">{{ store.zh ? '关系' : 'Relations' }}</h3>
         <ul class="plain">
-          <li v-for="item in outgoingRelations" :key="item.id" class="mono">{{ table.physicalName }} → {{ item.targetTable }}（{{ item.childCardinality }} : {{ item.parentCardinality }}）</li>
-          <li v-for="item in incomingRelations" :key="item.id" class="mono">{{ item.sourceTable }} → {{ table.physicalName }}（{{ item.childCardinality }} : {{ item.parentCardinality }}）</li>
+          <li v-for="item in outgoingRelations" :key="item.id" class="mono">
+            {{ table.physicalName }} → {{ item.targetTable }}（{{ item.childCardinality }} :
+            {{ item.parentCardinality }}）
+          </li>
+          <li v-for="item in incomingRelations" :key="item.id" class="mono">
+            {{ item.sourceTable }} → {{ table.physicalName }}（{{ item.childCardinality }} :
+            {{ item.parentCardinality }}）
+          </li>
         </ul>
       </template>
     </template>
@@ -404,7 +523,11 @@ function yesNo(value: boolean): string {
     <!-- 词典详情与编辑 -->
     <template v-else-if="word">
       <h2 class="detail__title">{{ word.logicalName || word.physicalName }}</h2>
-      <p class="notice">{{ store.zh ? '词典修改会同步到所有引用该词条的列。' : 'Word changes apply to every column that references it.' }}</p>
+      <p class="notice">
+        {{
+          store.zh ? '词典修改会同步到所有引用该词条的列。' : 'Word changes apply to every column that references it.'
+        }}
+      </p>
       <PropertyEditor :element="word.source" :fields="wordFields" @update="store.editElement" />
     </template>
 
@@ -412,8 +535,14 @@ function yesNo(value: boolean): string {
     <template v-else-if="relation">
       <h2 class="detail__title">{{ relation.name || (store.zh ? '关系' : 'Relation') }}</h2>
       <dl class="props">
-        <div><dt>{{ store.zh ? '父表（被引用）' : 'Parent' }}</dt><dd class="mono">{{ relation.sourceTable }}</dd></div>
-        <div><dt>{{ store.zh ? '子表（外键侧）' : 'Child' }}</dt><dd class="mono">{{ relation.targetTable }}</dd></div>
+        <div>
+          <dt>{{ store.zh ? '父表（被引用）' : 'Parent' }}</dt>
+          <dd class="mono">{{ relation.sourceTable }}</dd>
+        </div>
+        <div>
+          <dt>{{ store.zh ? '子表（外键侧）' : 'Child' }}</dt>
+          <dd class="mono">{{ relation.targetTable }}</dd>
+        </div>
       </dl>
       <PropertyEditor :element="relation.source" :fields="relationFields" @update="store.editElement" />
       <h3 class="detail__subtitle">{{ store.zh ? '连接点与颜色' : 'Endpoints and color' }}</h3>
@@ -439,7 +568,13 @@ function yesNo(value: boolean): string {
     <!-- 全局列分组 -->
     <template v-else-if="columnGroup">
       <h2 class="detail__title">{{ columnGroup.groupName }}</h2>
-      <p class="notice">{{ store.zh ? '此分组及其列由所有引用表共享，修改会同步到每张引用表。' : 'This group and its columns are shared by every referencing table.' }}</p>
+      <p class="notice">
+        {{
+          store.zh
+            ? '此分组及其列由所有引用表共享，修改会同步到每张引用表。'
+            : 'This group and its columns are shared by every referencing table.'
+        }}
+      </p>
       <PropertyEditor :element="columnGroup.source" :fields="groupFields" @update="store.editElement" />
     </template>
 
@@ -449,22 +584,59 @@ function yesNo(value: boolean): string {
       <SearchableSelect
         v-model="selectedColumnId"
         class="column-picker"
-        :options="currentColumns.map((column) => ({ value: column.id, label: `${column.physicalName} / ${column.logicalName}` }))"
+        :options="
+          currentColumns.map((column) => ({
+            value: column.id,
+            label: `${column.physicalName} / ${column.logicalName}`,
+          }))
+        "
         :placeholder="store.zh ? '输入名称搜索字段' : 'Search columns'"
       />
     </section>
 
     <!-- 嵌套列属性编辑器 -->
     <section v-if="selectedColumn" class="nested-editor" data-testid="column-editor">
-      <h3 class="detail__subtitle">{{ store.zh ? '列属性' : 'Column properties' }}：<span class="mono">{{ selectedColumn.physicalName }}</span></h3>
-      <p v-if="selectedColumn.columnGroupId || columnGroup" class="notice">{{ store.zh ? '这是全局列分组中的共享列，修改会影响所有引用表。' : 'This is a shared group column. Changes affect every referencing table.' }}</p>
-      <p v-else-if="selectedColumn.wordId" class="muted">{{ store.zh ? '名称与描述可覆盖词典；类型请在对应词典词条中修改。' : 'Names and description can override the word; edit its type in the dictionary.' }}</p>
-      <p v-if="selectedColumn.referencedColumnIds.length" class="muted">{{ store.zh ? '外键列的名称和类型继承被引用列。' : 'Foreign-key names and types inherit from the referenced column.' }}</p>
+      <h3 class="detail__subtitle">
+        {{ store.zh ? '列属性' : 'Column properties' }}：
+        <span class="mono">{{ selectedColumn.physicalName }}</span>
+      </h3>
+      <p v-if="selectedColumn.columnGroupId || columnGroup" class="notice">
+        {{
+          store.zh
+            ? '这是全局列分组中的共享列，修改会影响所有引用表。'
+            : 'This is a shared group column. Changes affect every referencing table.'
+        }}
+      </p>
+      <p v-else-if="selectedColumn.wordId" class="muted">
+        {{
+          store.zh
+            ? '名称与描述可覆盖词典；类型请在对应词典词条中修改。'
+            : 'Names and description can override the word; edit its type in the dictionary.'
+        }}
+      </p>
+      <p v-if="selectedColumn.referencedColumnIds.length" class="muted">
+        {{
+          store.zh
+            ? '外键列的名称和类型继承被引用列。'
+            : 'Foreign-key names and types inherit from the referenced column.'
+        }}
+      </p>
       <dl class="props">
-        <div><dt>ID</dt><dd class="mono">{{ selectedColumn.id }}</dd></div>
-        <div v-if="selectedColumn.referencedColumnIds.length"><dt>{{ store.zh ? '被引用列 ID' : 'Referenced column ID' }}</dt><dd class="mono">{{ selectedColumn.referencedColumnIds.join(', ') }}</dd></div>
+        <div>
+          <dt>ID</dt>
+          <dd class="mono">{{ selectedColumn.id }}</dd>
+        </div>
+        <div v-if="selectedColumn.referencedColumnIds.length">
+          <dt>{{ store.zh ? '被引用列 ID' : 'Referenced column ID' }}</dt>
+          <dd class="mono">{{ selectedColumn.referencedColumnIds.join(', ') }}</dd>
+        </div>
       </dl>
-      <PropertyEditor :element="selectedColumn.source" :fields="columnFields" :disabled-fields="disabledColumnFields" @update="store.editElement" />
+      <PropertyEditor
+        :element="selectedColumn.source"
+        :fields="columnFields"
+        :disabled-fields="disabledColumnFields"
+        @update="store.editElement"
+      />
       <template v-if="selectedColumnSequence">
         <h4 class="detail__subtitle">{{ store.zh ? '自增序列设置' : 'Auto-increment sequence' }}</h4>
         <PropertyEditor :element="selectedColumnSequence" :fields="sequenceFields" @update="store.editElement" />
@@ -473,7 +645,10 @@ function yesNo(value: boolean): string {
 
     <!-- 嵌套索引属性编辑器 -->
     <section v-if="selectedIndex" class="nested-editor" data-testid="index-editor">
-      <h3 class="detail__subtitle">{{ store.zh ? '索引属性' : 'Index properties' }}：<span class="mono">{{ selectedIndex.name }}</span></h3>
+      <h3 class="detail__subtitle">
+        {{ store.zh ? '索引属性' : 'Index properties' }}：
+        <span class="mono">{{ selectedIndex.name }}</span>
+      </h3>
       <PropertyEditor :element="selectedIndex.source" :fields="indexFields" @update="store.editElement" />
       <h4 class="detail__subtitle">{{ store.zh ? '索引列' : 'Index columns' }}</h4>
       <div class="index-columns">
@@ -488,36 +663,174 @@ function yesNo(value: boolean): string {
 </template>
 
 <style scoped>
-.detail { padding: 16px 20px 40px; overflow: auto; height: 100%; box-sizing: border-box; }
-.detail__title { margin: 0 0 12px; font-size: 18px; font-weight: 600; word-break: break-all; }
-.detail__subtitle { margin: 20px 0 8px; font-size: 13px; font-weight: 600; }
-.detail__subtitle--actions { display: flex; justify-content: space-between; align-items: center; }
-.detail__actions { display: flex; gap: 6px; }
-.button--sm { font-size: 12px; padding: 2px 10px; line-height: 22px; }
-.cards { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.card { display: flex; flex-direction: column; min-width: 84px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
-.card__value { font-size: 22px; font-weight: 600; }
-.card__label { font-size: 11px; color: var(--muted); }
-.props { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 20px; margin: 0 0 12px; }
-.props > div { display: flex; gap: 8px; min-width: 0; }
-.props dt { flex: 0 0 110px; color: var(--muted); }
-.props dd { margin: 0; word-break: break-all; white-space: pre-wrap; }
-.table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
-.grid { border-collapse: collapse; width: 100%; font-size: 12px; }
-.grid th, .grid td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-.grid th { position: sticky; top: 0; background: var(--panel); font-weight: 600; }
-.grid tr:last-child td { border-bottom: 0; }
-.grid__row--active td { background: var(--active); }
-.grid-link { border: 0; padding: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
-.grid-link:hover { text-decoration: underline; }
-.badge { margin-left: 6px; padding: 1px 4px; border-radius: 3px; background: var(--active); color: var(--accent); font-size: 10px; }
-.mono { font-family: var(--mono); }
-.code { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 12px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
-.plain { margin: 0; padding-left: 18px; }
-.notice { padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--hover); color: var(--muted); font-size: 12px; }
-.nested-editor { margin-top: 18px; padding-top: 2px; border-top: 1px solid var(--border); }
-.column-picker { max-width: 480px; }
-.index-columns { display: flex; flex-direction: column; gap: 6px; }
-.index-column { display: grid; grid-template-columns: minmax(160px, 1fr) auto 50px; align-items: center; gap: 8px; max-width: 420px; }
-.index-column input { accent-color: var(--accent); }
+.detail {
+  padding: 16px 20px 40px;
+  overflow: auto;
+  height: 100%;
+  box-sizing: border-box;
+}
+.detail__title {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 600;
+  word-break: break-all;
+}
+.detail__subtitle {
+  margin: 20px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.detail__subtitle--actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.detail__actions {
+  display: flex;
+  gap: 6px;
+}
+.button--sm {
+  font-size: 12px;
+  padding: 2px 10px;
+  line-height: 22px;
+}
+.cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 84px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.card__value {
+  font-size: 22px;
+  font-weight: 600;
+}
+.card__label {
+  font-size: 11px;
+  color: var(--muted);
+}
+.props {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px 20px;
+  margin: 0 0 12px;
+}
+.props > div {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.props dt {
+  flex: 0 0 110px;
+  color: var(--muted);
+}
+.props dd {
+  margin: 0;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+.table-wrap {
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.grid {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+}
+.grid th,
+.grid td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.grid th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  font-weight: 600;
+}
+.grid tr:last-child td {
+  border-bottom: 0;
+}
+.grid__row--active td {
+  background: var(--active);
+}
+.grid-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.grid-link:hover {
+  text-decoration: underline;
+}
+.badge {
+  margin-left: 6px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--active);
+  color: var(--accent);
+  font-size: 10px;
+}
+.mono {
+  font-family: var(--mono);
+}
+.code {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.plain {
+  margin: 0;
+  padding-left: 18px;
+}
+.notice {
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 12px;
+}
+.nested-editor {
+  margin-top: 18px;
+  padding-top: 2px;
+  border-top: 1px solid var(--border);
+}
+.column-picker {
+  max-width: 480px;
+}
+.index-columns {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.index-column {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) auto 50px;
+  align-items: center;
+  gap: 8px;
+  max-width: 420px;
+}
+.index-column input {
+  accent-color: var(--accent);
+}
 </style>

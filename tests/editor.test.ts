@@ -126,23 +126,35 @@ describe('表与字段草稿编辑', () => {
 
   it.skip('删除普通字段不会影响共享分组，危险关系依赖会阻止删除（需要含 referencedByRelationIds 的 fixture）', () => {
     const { document, model } = loadFixture()
-    const table = model.tables.find((item) => item.columns.some((column) =>
-      !column.columnGroupId && !column.foreignKey && !column.referencedByRelationIds.length))!
-    const removed = table.columns.find((column) =>
-      !column.columnGroupId && !column.foreignKey && !column.referencedByRelationIds.length)!
+    const table = model.tables.find((item) =>
+      item.columns.some(
+        (column) => !column.columnGroupId && !column.foreignKey && !column.referencedByRelationIds.length,
+      ),
+    )!
+    const removed = table.columns.find(
+      (column) => !column.columnGroupId && !column.foreignKey && !column.referencedByRelationIds.length,
+    )!
     const draft = toTableDraft(table)
     draft.entries = draft.entries.filter((entry) => entry.kind !== 'column' || entry.column.id !== removed.id)
     writeTableDraft(model, table.id, draft)
-    expect(projectDiagram(document).tables.find((item) => item.id === table.id)!
-      .columns.some((column) => column.id === removed.id)).toBe(false)
+    expect(
+      projectDiagram(document)
+        .tables.find((item) => item.id === table.id)!
+        .columns.some((column) => column.id === removed.id),
+    ).toBe(false)
 
-    const dependent = model.tables.flatMap((item) => item.columns)
+    const dependent = model.tables
+      .flatMap((item) => item.columns)
       .find((column) => column.referencedByRelationIds.length > 0 || column.relationIds.length > 0)!
-    const owner = model.tables.find((item) => item.id === dependent.source.parent?.parent?.parent?.children
-      .find((child) => child.name === 'id')?.text)
-      ?? model.tables.find((item) => item.columns.some((column) => column.id === dependent.id))!
+    const owner =
+      model.tables.find(
+        (item) =>
+          item.id === dependent.source.parent?.parent?.parent?.children.find((child) => child.name === 'id')?.text,
+      ) ?? model.tables.find((item) => item.columns.some((column) => column.id === dependent.id))!
     const blockedDraft = toTableDraft(owner)
-    blockedDraft.entries = blockedDraft.entries.filter((entry) => entry.kind !== 'column' || entry.column.id !== dependent.id)
+    blockedDraft.entries = blockedDraft.entries.filter(
+      (entry) => entry.kind !== 'column' || entry.column.id !== dependent.id,
+    )
     const before = document.serialize()
     expect(() => writeTableDraft(model, owner.id, blockedDraft)).toThrow(/关系/)
     expect(document.serialize()).toBe(before)
@@ -211,7 +223,9 @@ describe('表与字段草稿编辑', () => {
 
     // 删除草稿中的新增键后，XML 节点同步移除并恢复为空列表
     const removeDraft = toTableDraft(next)
-    removeDraft.complexUniqueKeys = removeDraft.complexUniqueKeys.filter((item) => item.uniqueKeyName !== 'uk_added_test')
+    removeDraft.complexUniqueKeys = removeDraft.complexUniqueKeys.filter(
+      (item) => item.uniqueKeyName !== 'uk_added_test',
+    )
     expect(writeTableDraft(projectDiagram(document), table.id, removeDraft)).toBe(true)
     expect(projectDiagram(document).tables.find((item) => item.id === table.id)!.complexUniqueKeys).toEqual([])
   })
@@ -229,7 +243,7 @@ describe('表与字段草稿编辑', () => {
     const projected = projectDiagram(document)
     const nextTable = projected.tables.find((item) => item.id === table.id)!
     const added = nextTable.complexUniqueKeys[0]
-    projected.relations.push({ referencedComplexUniqueKeyId: added.id } as typeof projected.relations[number])
+    projected.relations.push({ referencedComplexUniqueKeyId: added.id } as (typeof projected.relations)[number])
     const removeDraft = toTableDraft(nextTable)
     removeDraft.complexUniqueKeys = []
     expect(() => writeTableDraft(projected, table.id, removeDraft)).toThrow(/组合唯一键/)
@@ -238,8 +252,9 @@ describe('表与字段草稿编辑', () => {
   it('保留词典时更新原词典，取消词典时仅当前列换绑新词典', () => {
     const { document, model } = loadFixture()
     const allColumns = model.tables.flatMap((table) => table.columns)
-    const selected = allColumns.find((column) => column.wordId
-      && allColumns.filter((item) => item.wordId === column.wordId).length > 1)!
+    const selected = allColumns.find(
+      (column) => column.wordId && allColumns.filter((item) => item.wordId === column.wordId).length > 1,
+    )!
     const owner = model.tables.find((table) => table.columns.some((column) => column.id === selected.id))!
     const oldWord = model.words.find((word) => word.id === selected.wordId)!
     const draft = toColumnDraft(selected)
@@ -248,25 +263,27 @@ describe('表与字段草稿编辑', () => {
     writeColumnDraft(model, owner.id, draft)
     let projected = projectDiagram(document)
     expect(projected.words.find((word) => word.id === oldWord.id)?.physicalName).toBe('shared_word_edited')
-    const synchronized = projected.tables.flatMap((table) => table.columns)
+    const synchronized = projected.tables
+      .flatMap((table) => table.columns)
       .filter((column) => column.wordId === oldWord.id)
     expect(synchronized.length).toBeGreaterThan(1)
     expect(synchronized.every((column) => column.physicalName === 'shared_word_edited')).toBe(true)
 
-    const current = projected.tables.flatMap((table) => table.columns)
-      .find((column) => column.id === selected.id)!
+    const current = projected.tables.flatMap((table) => table.columns).find((column) => column.id === selected.id)!
     const unbound = toColumnDraft(current)
     unbound.wordId = ''
     unbound.physicalName = 'new_private_word'
     writeColumnDraft(projected, owner.id, unbound)
     projected = projectDiagram(document)
-    const rebound = projected.tables.flatMap((table) => table.columns)
-      .find((column) => column.id === selected.id)!
+    const rebound = projected.tables.flatMap((table) => table.columns).find((column) => column.id === selected.id)!
     expect(rebound.wordId).not.toBe(oldWord.id)
     expect(rebound.physicalName).toBe('new_private_word')
     expect(projected.words.find((word) => word.id === oldWord.id)?.physicalName).toBe('shared_word_edited')
-    expect(projected.tables.flatMap((table) => table.columns)
-      .filter((column) => column.id !== selected.id && column.wordId === oldWord.id)
-      .every((column) => column.physicalName === 'shared_word_edited')).toBe(true)
+    expect(
+      projected.tables
+        .flatMap((table) => table.columns)
+        .filter((column) => column.id !== selected.id && column.wordId === oldWord.id)
+        .every((column) => column.physicalName === 'shared_word_edited'),
+    ).toBe(true)
   })
 })

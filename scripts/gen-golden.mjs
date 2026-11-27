@@ -30,8 +30,7 @@ const classpathEntries = [
   join(ermasterRoot, 'lib/*'),
 ]
 // XML 加载和 DDL 创建依赖 Eclipse 类型，可用环境变量指向任意 Eclipse 插件目录。
-const eclipsePlugins = process.env.ERMASTER_ECLIPSE_PLUGINS
-  ?? '/Applications/DBeaver.app/Contents/Eclipse/plugins'
+const eclipsePlugins = process.env.ERMASTER_ECLIPSE_PLUGINS ?? '/Applications/DBeaver.app/Contents/Eclipse/plugins'
 if (existsSync(eclipsePlugins)) classpathEntries.push(join(eclipsePlugins, '*'))
 const classpath = classpathEntries.join(delimiter)
 
@@ -94,7 +93,9 @@ function writeManifest() {
 
   const expectedCount = fixtureNames.length * profileIndex.dialects.length
   if (files.length !== expectedCount) {
-    throw new Error(`基线数量应为 ${expectedCount}（${fixtureNames.length} 样本 × ${profileIndex.dialects.length} 方言），实际为 ${files.length}`)
+    throw new Error(
+      `基线数量应为 ${expectedCount}（${fixtureNames.length} 样本 × ${profileIndex.dialects.length} 方言），实际为 ${files.length}`,
+    )
   }
   const manifest = {
     generator: 'scripts/GenerateGoldenDDL.java',

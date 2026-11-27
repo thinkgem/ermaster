@@ -23,8 +23,7 @@ const classpathEntries = [
   join(ermasterRoot, 'lib/*'),
 ]
 // 仅加载方言元数据也需要 Eclipse 类型；可用环境变量指向任意 Eclipse 插件目录。
-const eclipsePlugins = process.env.ERMASTER_ECLIPSE_PLUGINS
-  ?? '/Applications/DBeaver.app/Contents/Eclipse/plugins'
+const eclipsePlugins = process.env.ERMASTER_ECLIPSE_PLUGINS ?? '/Applications/DBeaver.app/Contents/Eclipse/plugins'
 if (existsSync(eclipsePlugins)) classpathEntries.push(join(eclipsePlugins, '*'))
 const classpath = classpathEntries.join(delimiter)
 /** 选择可运行 ERMaster Java 17 类文件的 JDK，避免默认 JAVA_HOME 仍指向 Java 8。 */

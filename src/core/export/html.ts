@@ -15,13 +15,17 @@ export interface HtmlExportOptions {
 
 /** HTML 文本与属性统一转义，模型内容不能注入标签或事件 */
 export function escapeHtml(value: unknown): string {
-  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[char]!)
+  return String(value ?? '').replace(
+    /[&<>"']/g,
+    (char) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[char]!,
+  )
 }
 
 /** 数据表列级显示选项 */
@@ -62,29 +66,43 @@ function mark(value: boolean): string {
 
 /** 列的主键、外键与唯一键标记 */
 function columnKeys(column: ColumnModel): string {
-  return [column.primaryKey ? 'PK' : '', column.foreignKey ? 'FK' : '', column.uniqueKey ? 'UQ' : ''].filter(Boolean).join(', ')
+  return [column.primaryKey ? 'PK' : '', column.foreignKey ? 'FK' : '', column.uniqueKey ? 'UQ' : '']
+    .filter(Boolean)
+    .join(', ')
 }
 
 /** 列明细的公共行数据 */
 function columnRows(columns: ColumnModel[]): (string | number)[][] {
-  return columns.map((column) => [
-    column.physicalName,
-    column.logicalName,
-    column.type,
-    columnKeys(column),
-    mark(column.notNull),
-    mark(column.autoIncrement),
-    column.defaultValue,
-    column.uniqueKeyName,
-    column.description,
-  ]).map((row) => row.map(String))
+  return columns
+    .map((column) => [
+      column.physicalName,
+      column.logicalName,
+      column.type,
+      columnKeys(column),
+      mark(column.notNull),
+      mark(column.autoIncrement),
+      column.defaultValue,
+      column.uniqueKeyName,
+      column.description,
+    ])
+    .map((row) => row.map(String))
 }
 
 /** 列明细表头 */
 function columnHeaders(zh: boolean): string[] {
   return zh
     ? ['物理名', '逻辑名', '类型', '键', '非空', '自动增量', '默认值', '唯一键名', '说明']
-    : ['Physical name', 'Logical name', 'Type', 'Keys', 'Not null', 'Auto increment', 'Default', 'Unique key', 'Description']
+    : [
+        'Physical name',
+        'Logical name',
+        'Type',
+        'Keys',
+        'Not null',
+        'Auto increment',
+        'Default',
+        'Unique key',
+        'Description',
+      ]
 }
 
 /** 逻辑名列最小宽度：约 8 个汉字，避免被不换行列挤压后三两个字就折行 */
@@ -140,9 +158,30 @@ export function generateHtml(model: DiagramModel, options: HtmlExportOptions = {
   const zh = options.locale !== 'en'
   const title = options.title || 'ERMaster'
   const labels = zh
-    ? { tables: '表', relations: '关系', views: '视图', sequences: '序列', words: '词典', groups: '列分组', summary: '对象列表' }
-    : { tables: 'Tables', relations: 'Relations', views: 'Views', sequences: 'Sequences', words: 'Dictionary', groups: 'Column groups', summary: 'Diagram overview' }
-  const overviewHtml = model.tables.map((table, index) => `<tr><td class="nowrap"><a href="#table-${index}">${escapeHtml(table.physicalName)}</a></td><td style="min-width:${LOGICAL_MIN_WIDTH}">${escapeHtml(table.logicalName)}</td><td>${escapeHtml(table.schema)}</td><td>${table.columns.length}</td><td>${table.indexes.length}</td><td class="clamp" style="min-width:${DESCRIPTION_MIN_WIDTH}"><div class="clamp-inner">${escapeHtml(table.description)}</div></td></tr>`).join('')
+    ? {
+        tables: '表',
+        relations: '关系',
+        views: '视图',
+        sequences: '序列',
+        words: '词典',
+        groups: '列分组',
+        summary: '对象列表',
+      }
+    : {
+        tables: 'Tables',
+        relations: 'Relations',
+        views: 'Views',
+        sequences: 'Sequences',
+        words: 'Dictionary',
+        groups: 'Column groups',
+        summary: 'Diagram overview',
+      }
+  const overviewHtml = model.tables
+    .map(
+      (table, index) =>
+        `<tr><td class="nowrap"><a href="#table-${index}">${escapeHtml(table.physicalName)}</a></td><td style="min-width:${LOGICAL_MIN_WIDTH}">${escapeHtml(table.logicalName)}</td><td>${escapeHtml(table.schema)}</td><td>${table.columns.length}</td><td>${table.indexes.length}</td><td class="clamp" style="min-width:${DESCRIPTION_MIN_WIDTH}"><div class="clamp-inner">${escapeHtml(table.description)}</div></td></tr>`,
+    )
+    .join('')
   const relations = model.relations.map((relation) => [
     relation.name,
     relation.sourceTable,
@@ -176,14 +215,23 @@ export function generateHtml(model: DiagramModel, options: HtmlExportOptions = {
     word.description,
   ])
 
-  const viewSections = model.views.map((view, index) => `<section class="object" id="view-${index}">
+  const viewSections = model.views
+    .map(
+      (view, index) => `<section class="object" id="view-${index}">
 <h2><span class="nowrap">${escapeHtml(view.physicalName || view.logicalName)}</span>${view.logicalName ? ` <small>${escapeHtml(view.logicalName)}</small>` : ''}</h2>
 <p class="meta">${escapeHtml(zh ? '模式' : 'Schema')}: ${escapeHtml(view.schema || '—')}</p>
 ${view.description ? `<p class="description">${escapeHtml(view.description)}</p>` : ''}
 ${dataTable(columnHeaders(zh), columnRows(view.columns), COLUMN_TABLE_OPTIONS)}
 <h3>SQL</h3><pre>${escapeHtml(view.sql)}</pre>
-</section>`).join('\n')
-  const groupSections = model.columnGroups.map((group) => `<section class="object"><h3>${escapeHtml(group.groupName)}</h3>${dataTable(columnHeaders(zh), columnRows(group.columns), COLUMN_TABLE_OPTIONS)}</section>`).join('\n')
+</section>`,
+    )
+    .join('\n')
+  const groupSections = model.columnGroups
+    .map(
+      (group) =>
+        `<section class="object"><h3>${escapeHtml(group.groupName)}</h3>${dataTable(columnHeaders(zh), columnRows(group.columns), COLUMN_TABLE_OPTIONS)}</section>`,
+    )
+    .join('\n')
 
   return `<!doctype html>
 <html lang="${zh ? 'zh-CN' : 'en'}">

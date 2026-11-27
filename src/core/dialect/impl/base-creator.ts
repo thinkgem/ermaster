@@ -34,8 +34,13 @@ export class DdlCreator {
   ) {
     this.tables = [...diagram.tables].sort(compareTables)
     this.commonTableProperties = commonTableProperties ?? {
-      schema: '', tablespaceId: '', storageEngine: '', characterSet: '', collation: '',
-      primaryKeyLengthOfText: '', withoutOids: false,
+      schema: '',
+      tablespaceId: '',
+      storageEngine: '',
+      characterSet: '',
+      collation: '',
+      primaryKeyLengthOfText: '',
+      withoutOids: false,
     }
     const settings = child(diagram.source, 'settings')
     this.capital = settings ? childText(settings, 'capital') === 'true' : false
@@ -176,9 +181,9 @@ export class DdlCreator {
     const primaryKeys = table.columns.filter((column) => column.primaryKey)
     if (!primaryKeys.length) return ''
     const constraint = table.primaryKeyName ? `CONSTRAINT ${table.primaryKeyName} ` : ''
-    const columns = primaryKeys.map((column) =>
-      `${this.filterName(column.physicalName)}${this.getPrimaryKeyLength(table, column)}`,
-    ).join(', ')
+    const columns = primaryKeys
+      .map((column) => `${this.filterName(column.physicalName)}${this.getPrimaryKeyLength(table, column)}`)
+      .join(', ')
     return `,${lf()}\t${constraint}PRIMARY KEY (${columns})`
   }
 
@@ -190,9 +195,9 @@ export class DdlCreator {
     let ddl = ''
     for (const uniqueKey of table.complexUniqueKeys) {
       const constraint = uniqueKey.uniqueKeyName ? `CONSTRAINT ${uniqueKey.uniqueKeyName} ` : ''
-      const columns = uniqueKey.columnIds.map((id) =>
-        this.filterName(table.columns.find((column) => column.id === id)?.physicalName ?? ''),
-      ).join(', ')
+      const columns = uniqueKey.columnIds
+        .map((id) => this.filterName(table.columns.find((column) => column.id === id)?.physicalName ?? ''))
+        .join(', ')
       ddl += `,${lf()}\t${constraint}UNIQUE (${columns})`
     }
     return ddl
@@ -242,10 +247,12 @@ export class DdlCreator {
   /** 索引列只保留当前表实际包含的列，与 Index.getColumns/getDescs 一致 */
   protected getIndexColumns(table: TableModel, index: IndexModel): { name: string; desc: boolean }[] {
     const tableColumnIds = new Set(table.columns.map((column) => column.id))
-    return index.columns.filter((column) => tableColumnIds.has(column.columnId)).map((column) => ({
-      name: column.columnName,
-      desc: column.desc,
-    }))
+    return index.columns
+      .filter((column) => tableColumnIds.has(column.columnId))
+      .map((column) => ({
+        name: column.columnName,
+        desc: column.desc,
+      }))
   }
 
   protected getIndexDdl(index: IndexModel, table: TableModel): string {
@@ -255,9 +262,12 @@ export class DdlCreator {
     }
     ddl += `CREATE ${index.nonUnique ? '' : 'UNIQUE '}INDEX ${this.filterName(index.name)} ON ${this.filterName(this.getTableName(table))}`
     if (index.type.trim()) ddl += ` USING ${index.type.trim()}`
-    const columns = this.getIndexColumns(table, index).map((column) =>
-      this.filterName(column.name) + (this.profile.supportItems.DESC_INDEX ? column.desc ? ' DESC' : ' ASC' : ''),
-    ).join(', ')
+    const columns = this.getIndexColumns(table, index)
+      .map(
+        (column) =>
+          this.filterName(column.name) + (this.profile.supportItems.DESC_INDEX ? (column.desc ? ' DESC' : ' ASC') : ''),
+      )
+      .join(', ')
     return `${ddl} (${columns});`
   }
 
@@ -418,9 +428,12 @@ export class DdlCreator {
   protected getDropViews(): string {
     if (!this.diagram.views.length) return ''
     let ddl = `${lf()}/* Drop Views */${lf(2)}`
-    ddl += this.diagram.views.map((view) =>
-      `DROP VIEW ${this.getIfExistsOption()}${this.filterName(this.getNameWithSchema(view.schema, view.physicalName))};`,
-    ).join(lf())
+    ddl += this.diagram.views
+      .map(
+        (view) =>
+          `DROP VIEW ${this.getIfExistsOption()}${this.filterName(this.getNameWithSchema(view.schema, view.physicalName))};`,
+      )
+      .join(lf())
     return ddl + lf(3)
   }
 
@@ -471,9 +484,12 @@ export class DdlCreator {
   protected getDropSequences(): string {
     if (!this.diagram.sequences.length) return ''
     let ddl = `${lf()}/* Drop Sequences */${lf(2)}`
-    ddl += this.diagram.sequences.map((sequence) =>
-      `DROP SEQUENCE ${this.getIfExistsOption()}${this.filterName(this.getNameWithSchema(sequence.schema, sequence.name))};`,
-    ).join(lf())
+    ddl += this.diagram.sequences
+      .map(
+        (sequence) =>
+          `DROP SEQUENCE ${this.getIfExistsOption()}${this.filterName(this.getNameWithSchema(sequence.schema, sequence.name))};`,
+      )
+      .join(lf())
     return ddl + lf(3)
   }
 

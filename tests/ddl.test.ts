@@ -24,7 +24,10 @@ const fixtureNames = ['test']
 
 /** 方言 ID 转为基线文件名片段 */
 function slug(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
 }
 
 /** 只报告首个差异附近内容，避免大型 SQL 的断言输出淹没有效信息 */
@@ -57,8 +60,10 @@ describe('TypeScript DDL 与 Java 基线逐字符一致', () => {
 
   // capital 是全局设置（settings/capital），单独用断言验证大写开关，避免额外维护一份样本
   it('test.erm / capital=true 时标识符与类型统一大写', () => {
-    const source = readFileSync(resolve(process.cwd(), 'fixtures', 'test.erm'), 'utf8')
-      .replace('<capital>false</capital>', '<capital>true</capital>')
+    const source = readFileSync(resolve(process.cwd(), 'fixtures', 'test.erm'), 'utf8').replace(
+      '<capital>false</capital>',
+      '<capital>true</capital>',
+    )
     const ddl = generateDdl(ErmDocument.parse(source), 'MySQL')
     expect(ddl).toContain('CREATE TABLE TEST_TREE')
     expect(ddl).toContain('CREATE TABLE TEST_UPPER')

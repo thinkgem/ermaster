@@ -72,31 +72,38 @@ describe('XLSX 导出', () => {
   it('生成目录和逐表工作表，所有内容为 inlineStr 且不含公式注入', () => {
     const model = loadModel('test')
     model.tables[0].physicalName = '=1+1'
-    model.views[0] && (model.views[0].sql = "'=1+1")
+    if (model.views[0]) model.views[0].sql = "'=1+1"
     const bytes = generateExcel(model, { locale: 'en' })
     const text = Buffer.from(bytes).toString('utf8')
     const entries = parseStoredZip(bytes)
-    const worksheetCount = 1 + model.tables.length + [
-      model.relations, model.views, model.sequences, model.words, model.columnGroups,
-    ].filter((items) => items.length > 0).length
+    const worksheetCount =
+      1 +
+      model.tables.length +
+      [model.relations, model.views, model.sequences, model.words, model.columnGroups].filter(
+        (items) => items.length > 0,
+      ).length
 
     expect(Buffer.from(bytes.subarray(0, 4)).toString('utf8')).toBe('PK\u0003\u0004')
-    expect(entries.map((entry) => entry.name)).toEqual(expect.arrayContaining([
-      '[Content_Types].xml',
-      'xl/workbook.xml',
-      'xl/_rels/workbook.xml.rels',
-      'xl/styles.xml',
-      'xl/worksheets/sheet1.xml',
-      'xl/worksheets/sheet2.xml',
-      `xl/worksheets/sheet${worksheetCount}.xml`,
-    ]))
+    expect(entries.map((entry) => entry.name)).toEqual(
+      expect.arrayContaining([
+        '[Content_Types].xml',
+        'xl/workbook.xml',
+        'xl/_rels/workbook.xml.rels',
+        'xl/styles.xml',
+        'xl/worksheets/sheet1.xml',
+        'xl/worksheets/sheet2.xml',
+        `xl/worksheets/sheet${worksheetCount}.xml`,
+      ]),
+    )
     expect(entries.filter((entry) => entry.name.startsWith('xl/worksheets/'))).toHaveLength(worksheetCount)
     expect(sheetNames(bytes)[0]).toBe('Object List')
     expect(sheetNames(bytes)).toContain(model.tables[0].logicalName)
     expect(sheetNames(bytes)).not.toContain('Tables')
     expect(sheetNames(bytes)).not.toContain('Columns')
 
-    const tableSheet = Buffer.from(entries.find((entry) => entry.name === 'xl/worksheets/sheet2.xml')!.data).toString('utf8')
+    const tableSheet = Buffer.from(entries.find((entry) => entry.name === 'xl/worksheets/sheet2.xml')!.data).toString(
+      'utf8',
+    )
     expect(tableSheet).toContain('Table name (logical name)')
     expect(tableSheet).toContain('Column name (physical name)')
     expect(tableSheet).toContain('Foreign keys')
@@ -136,7 +143,7 @@ describe('SVG 图像导出', () => {
   it('使用原生几何元素渲染节点与关系，不使用 foreignObject', () => {
     const model = loadModel('test')
     model.tables[0].physicalName = '<injected>'
-    model.notes[0] && (model.notes[0].text = '<svg></svg>')
+    if (model.notes[0]) model.notes[0].text = '<svg></svg>'
     const svg = generateSvg(model, { padding: 40 })
 
     expect(svg).toContain('<?xml version="1.0" encoding="UTF-8"?>')
@@ -147,6 +154,8 @@ describe('SVG 图像导出', () => {
     expect(svg).toContain('&lt;injected&gt;')
     expect(svg).not.toContain('<injected>')
     expect(svg).not.toContain('foreignObject')
-    expect((svg.match(/data-node-id=/g) ?? []).length).toBe(model.tables.length + model.views.length + model.notes.length)
+    expect((svg.match(/data-node-id=/g) ?? []).length).toBe(
+      model.tables.length + model.views.length + model.notes.length,
+    )
   })
 })

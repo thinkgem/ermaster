@@ -16,7 +16,10 @@ import type { XmlDocument, XmlElement } from './types'
 
 /** 解析错误，携带偏移量便于定位 */
 export class XmlParseError extends Error {
-  constructor(message: string, readonly offset: number) {
+  constructor(
+    message: string,
+    readonly offset: number,
+  ) {
     super(`${message} (offset ${offset})`)
     this.name = 'XmlParseError'
   }

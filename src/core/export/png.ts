@@ -46,7 +46,7 @@ async function rasterize(svg: string, scale: number, background = '#ffffff'): Pr
     context.fillRect(0, 0, canvas.width, canvas.height)
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
     const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((result) => result ? resolve(result) : reject(new Error('Canvas 未能生成 PNG 数据')), 'image/png')
+      canvas.toBlob((result) => (result ? resolve(result) : reject(new Error('Canvas 未能生成 PNG 数据'))), 'image/png')
     })
     return new Uint8Array(await blob.arrayBuffer())
   } finally {
@@ -74,10 +74,7 @@ function defaultScale(): number {
  * @param model 领域模型
  * @param options 导出选项；未传 scale 时按屏幕像素密度输出（布局仍为 1:1）
  */
-export async function generatePng(
-  model: DiagramModel,
-  options: PngExportOptions = {},
-): Promise<Uint8Array> {
+export async function generatePng(model: DiagramModel, options: PngExportOptions = {}): Promise<Uint8Array> {
   const scale = options.scale ?? defaultScale()
   const svg = generateSvg(model, {
     padding: options.padding,

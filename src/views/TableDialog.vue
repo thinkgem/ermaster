@@ -28,10 +28,7 @@ import ColumnDialog from './ColumnDialog.vue'
 import GroupDialog from './GroupDialog.vue'
 import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
 import TablePropertiesFields from './TablePropertiesFields.vue'
-import {
-  ILLEGAL_PHYSICAL_NAME_PATTERN,
-  RESERVED_PHYSICAL_NAMES,
-} from '../core/model/constants'
+import { ILLEGAL_PHYSICAL_NAME_PATTERN, RESERVED_PHYSICAL_NAMES } from '../core/model/constants'
 
 const props = defineProps<{
   table: TableModel
@@ -69,13 +66,18 @@ const tabs = computed(() => [
 ])
 
 const allColumns = computed(() => tableDraftColumns(draft))
-const editingColumn = computed(() => draft.entries.flatMap((entry) =>
-  entry.kind === 'column' && entry.column.id === editingColumnId.value ? [entry.column] : [],
-)[0])
+const editingColumn = computed(
+  () =>
+    draft.entries.flatMap((entry) =>
+      entry.kind === 'column' && entry.column.id === editingColumnId.value ? [entry.column] : [],
+    )[0],
+)
 const editingGroup = computed(() => draft.groups.find((group) => group.id === editingGroupId.value))
-const availableGroupOptions = computed(() => (store.model?.columnGroups ?? []).filter((group) =>
-  !draft.entries.some((entry) => entry.kind === 'group' && entry.groupId === group.id),
-))
+const availableGroupOptions = computed(() =>
+  (store.model?.columnGroups ?? []).filter(
+    (group) => !draft.entries.some((entry) => entry.kind === 'group' && entry.groupId === group.id),
+  ),
+)
 
 /** 添加组下拉：首项表示不添加，其余为尚未引用的全局组 */
 const groupOptions = computed<SearchableOption[]>(() => [
@@ -86,9 +88,7 @@ const groupOptions = computed<SearchableOption[]>(() => [
 /** 索引类型候选：与 ERMaster 各数据库实现一致，仅提供 BTREE；文件中的其他取值追加保留 */
 const INDEX_TYPE_VALUES = ['BTREE']
 function indexTypeOptions(current: string): SearchableOption[] {
-  const values = current && !INDEX_TYPE_VALUES.includes(current)
-    ? [current, ...INDEX_TYPE_VALUES]
-    : INDEX_TYPE_VALUES
+  const values = current && !INDEX_TYPE_VALUES.includes(current) ? [current, ...INDEX_TYPE_VALUES] : INDEX_TYPE_VALUES
   return [
     { value: '', label: store.zh ? '（默认）' : '(Default)' },
     ...values.map((value) => ({ value, label: value })),
@@ -201,7 +201,7 @@ function onGlobalPointerMove(event: PointerEvent): void {
   const wrap = tableWrapRef.value
   if (!wrap) return
   const wrapRect = wrap.getBoundingClientRect()
-  const y = event.clientY - wrapRect.top + wrap.scrollTop  // 加上滚动偏移
+  const y = event.clientY - wrapRect.top + wrap.scrollTop // 加上滚动偏移
   if (y < 0) {
     dragOverIndex.value = draggingIndex.value
     return
@@ -243,9 +243,12 @@ function onGlobalPointerUp(event: PointerEvent): void {
 function dropEntryWithSource(sourceIndex: number, targetIndex: number): void {
   if (sourceIndex < 0 || sourceIndex === targetIndex) return
   const [entry] = draft.entries.splice(sourceIndex, 1)
-  const insertAt = targetIndex === draft.entries.length
-    ? draft.entries.length
-    : (sourceIndex < targetIndex ? targetIndex - 1 : targetIndex)
+  const insertAt =
+    targetIndex === draft.entries.length
+      ? draft.entries.length
+      : sourceIndex < targetIndex
+        ? targetIndex - 1
+        : targetIndex
   draft.entries.splice(insertAt, 0, entry)
   selectedEntryIndex.value = -1
 }
@@ -307,7 +310,10 @@ function uniqueKeyCardKey(key: TableDraft['complexUniqueKeys'][number], position
 function addIndexDraft(): void {
   draft.indexes.push({
     origin: -1,
-    name: defaultIndexName(draft.physicalName || props.table.physicalName, draft.indexes.map((index) => index.name)),
+    name: defaultIndexName(
+      draft.physicalName || props.table.physicalName,
+      draft.indexes.map((index) => index.name),
+    ),
     type: '',
     nonUnique: true,
     fullText: false,
@@ -354,7 +360,9 @@ function validateUniqueKeys(): boolean {
   const signatures = new Set<string>()
   for (const key of draft.complexUniqueKeys) {
     if (key.columnIds.length === 0) {
-      validationError.value = store.zh ? '组合唯一键至少要选择一个字段' : 'A complex unique key needs at least one column'
+      validationError.value = store.zh
+        ? '组合唯一键至少要选择一个字段'
+        : 'A complex unique key needs at least one column'
       tab.value = 'unique'
       return false
     }
@@ -460,7 +468,20 @@ function isTextPkNeedingLength(): boolean {
   if (!db.includes('mysql')) return false
 
   // 文本类型关键字（覆盖 MySQL 主要文本类型）
-  const textTypeKeywords = ['char', 'varchar', 'text', 'tinytext', 'mediumtext', 'longtext', 'blob', 'tinyblob', 'mediumblob', 'longblob', 'binary', 'varbinary']
+  const textTypeKeywords = [
+    'char',
+    'varchar',
+    'text',
+    'tinytext',
+    'mediumtext',
+    'longtext',
+    'blob',
+    'tinyblob',
+    'mediumblob',
+    'longblob',
+    'binary',
+    'varbinary',
+  ]
   const hasTextPk = props.table.columns.some((column) => {
     if (!column.primaryKey) return false
     // ColumnModel.type 是已渲染的完整类型，如 "varchar(255)"、"TEXT"
@@ -491,13 +512,21 @@ function isTextPkNeedingLength(): boolean {
         :class="{ 'button--primary': tab === item.id }"
         type="button"
         @click="tab = item.id"
-      >{{ item.label }}</button>
+      >
+        {{ item.label }}
+      </button>
     </div>
 
     <section v-if="tab === 'properties'">
       <div class="table-dialog__names">
-        <label class="table-dialog__field"><span>{{ store.zh ? '物理名' : 'Physical name' }}</span><input v-model="draft.physicalName" class="input" /></label>
-        <label class="table-dialog__field"><span>{{ store.zh ? '逻辑名' : 'Logical name' }}</span><input v-model="draft.logicalName" class="input" /></label>
+        <label class="table-dialog__field">
+          <span>{{ store.zh ? '物理名' : 'Physical name' }}</span>
+          <input v-model="draft.physicalName" class="input" />
+        </label>
+        <label class="table-dialog__field">
+          <span>{{ store.zh ? '逻辑名' : 'Logical name' }}</span>
+          <input v-model="draft.logicalName" class="input" />
+        </label>
       </div>
       <div class="table-dialog__columns-toolbar">
         <strong>{{ store.zh ? '字段与组' : 'Columns and groups' }}（{{ allColumns.length }}）</strong>
@@ -509,17 +538,34 @@ function isTextPkNeedingLength(): boolean {
           :disabled="availableGroupOptions.length === 0"
           :placeholder="store.zh ? '选择要添加的组' : 'Select a group'"
         />
-        <button class="button" type="button" :disabled="!selectedGroupId" @click="addGroup">{{ store.zh ? '添加组' : 'Add group' }}</button>
+        <button class="button" type="button" :disabled="!selectedGroupId" @click="addGroup">
+          {{ store.zh ? '添加组' : 'Add group' }}
+        </button>
         <button class="button" type="button" @click="addColumn">{{ store.zh ? '新增字段' : 'Add column' }}</button>
       </div>
       <div ref="tableWrapRef" class="table-dialog__table-wrap">
         <table class="table-dialog__grid">
-          <thead><tr><th></th><th>#</th><th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th><th>{{ store.zh ? '类型' : 'Type' }}</th><th>PK</th><th>NN</th><th>UQ</th><th>FK</th><th class="table-dialog__actions">{{ store.zh ? '操作' : 'Actions' }}</th></tr></thead>
+          <thead>
+            <tr>
+              <th></th>
+              <th>#</th>
+              <th>{{ store.zh ? '逻辑名 / 物理名' : 'Logical / physical' }}</th>
+              <th>{{ store.zh ? '类型' : 'Type' }}</th>
+              <th>PK</th>
+              <th>NN</th>
+              <th>UQ</th>
+              <th>FK</th>
+              <th class="table-dialog__actions">{{ store.zh ? '操作' : 'Actions' }}</th>
+            </tr>
+          </thead>
           <tbody
             v-for="(entry, entryIndex) in draft.entries"
             :key="entry.kind === 'column' ? `column:${entry.column.id}` : `group:${entry.groupId}:${entryIndex}`"
             class="table-dialog__entry"
-            :class="{ 'table-dialog__entry--over': dragActive && dragOverIndex === entryIndex && draggingIndex >= 0 && draggingIndex !== entryIndex }"
+            :class="{
+              'table-dialog__entry--over':
+                dragActive && dragOverIndex === entryIndex && draggingIndex >= 0 && draggingIndex !== entryIndex,
+            }"
             @pointerdown.stop.prevent="onEntryPointerDown(entryIndex, $event)"
           >
             <template v-if="entry.kind === 'column'">
@@ -530,13 +576,34 @@ function isTextPkNeedingLength(): boolean {
               >
                 <td class="table-dialog__drag" :title="store.zh ? '拖拽排序' : 'Drag to reorder'">⋮⋮</td>
                 <td>{{ columnNumber(entry.column) }}</td>
-                <td><span>{{ entry.column.logicalName || entry.column.physicalName }}</span><span v-if="entry.column.logicalName && entry.column.physicalName" class="muted"> / {{ entry.column.physicalName }}</span></td>
+                <td>
+                  <span>{{ entry.column.logicalName || entry.column.physicalName }}</span>
+                  <span v-if="entry.column.logicalName && entry.column.physicalName" class="muted">
+                    / {{ entry.column.physicalName }}
+                  </span>
+                </td>
                 <td class="mono">{{ entry.column.typeId }}</td>
-                <td>{{ entry.column.primaryKey ? '✓' : '' }}</td><td>{{ entry.column.notNull ? '✓' : '' }}</td>
-                <td>{{ entry.column.uniqueKey ? '✓' : '' }}</td><td>{{ entry.column.foreignKey ? '✓' : '' }}</td>
+                <td>{{ entry.column.primaryKey ? '✓' : '' }}</td>
+                <td>{{ entry.column.notNull ? '✓' : '' }}</td>
+                <td>{{ entry.column.uniqueKey ? '✓' : '' }}</td>
+                <td>{{ entry.column.foreignKey ? '✓' : '' }}</td>
                 <td class="table-dialog__actions">
-                  <button class="table-dialog__link" type="button" @pointerdown.stop @click.stop="editEntry(entryIndex)">{{ store.zh ? '编辑' : 'Edit' }}</button>
-                  <button class="table-dialog__link table-dialog__link--danger" type="button" @pointerdown.stop @click.stop="removeEntry(entryIndex)">{{ store.zh ? '删除' : 'Delete' }}</button>
+                  <button
+                    class="table-dialog__link"
+                    type="button"
+                    @pointerdown.stop
+                    @click.stop="editEntry(entryIndex)"
+                  >
+                    {{ store.zh ? '编辑' : 'Edit' }}
+                  </button>
+                  <button
+                    class="table-dialog__link table-dialog__link--danger"
+                    type="button"
+                    @pointerdown.stop
+                    @click.stop="removeEntry(entryIndex)"
+                  >
+                    {{ store.zh ? '删除' : 'Delete' }}
+                  </button>
                 </td>
               </tr>
             </template>
@@ -549,10 +616,29 @@ function isTextPkNeedingLength(): boolean {
                 @dblclick="editingGroupId = entry.groupId"
               >
                 <td class="table-dialog__drag" :title="store.zh ? '整组拖拽排序' : 'Drag the whole group'">⋮⋮</td>
-                <td colspan="7"><strong>{{ groupOf(entry)?.groupName || entry.groupId }}</strong><span class="table-dialog__badge">{{ store.zh ? '共享组 · 双击管理' : 'Shared group · double-click to manage' }}</span></td>
+                <td colspan="7">
+                  <strong>{{ groupOf(entry)?.groupName || entry.groupId }}</strong>
+                  <span class="table-dialog__badge">
+                    {{ store.zh ? '共享组 · 双击管理' : 'Shared group · double-click to manage' }}
+                  </span>
+                </td>
                 <td class="table-dialog__actions">
-                  <button class="table-dialog__link" type="button" @pointerdown.stop @click.stop="editEntry(entryIndex)">{{ store.zh ? '编辑' : 'Edit' }}</button>
-                  <button class="table-dialog__link table-dialog__link--danger" type="button" @pointerdown.stop @click.stop="removeEntry(entryIndex)">{{ store.zh ? '删除' : 'Delete' }}</button>
+                  <button
+                    class="table-dialog__link"
+                    type="button"
+                    @pointerdown.stop
+                    @click.stop="editEntry(entryIndex)"
+                  >
+                    {{ store.zh ? '编辑' : 'Edit' }}
+                  </button>
+                  <button
+                    class="table-dialog__link table-dialog__link--danger"
+                    type="button"
+                    @pointerdown.stop
+                    @click.stop="removeEntry(entryIndex)"
+                  >
+                    {{ store.zh ? '删除' : 'Delete' }}
+                  </button>
                 </td>
               </tr>
               <tr
@@ -565,32 +651,60 @@ function isTextPkNeedingLength(): boolean {
               >
                 <td></td>
                 <td>{{ columnNumber(column) }}</td>
-                <td class="table-dialog__group-column"><span>{{ column.logicalName || column.physicalName }}</span><span v-if="column.logicalName && column.physicalName" class="muted"> / {{ column.physicalName }}</span></td>
+                <td class="table-dialog__group-column">
+                  <span>{{ column.logicalName || column.physicalName }}</span>
+                  <span v-if="column.logicalName && column.physicalName" class="muted">
+                    / {{ column.physicalName }}
+                  </span>
+                </td>
                 <td class="mono">{{ column.typeId }}</td>
-                <td>{{ column.primaryKey ? '✓' : '' }}</td><td>{{ column.notNull ? '✓' : '' }}</td>
-                <td>{{ column.uniqueKey ? '✓' : '' }}</td><td>{{ column.foreignKey ? '✓' : '' }}</td>
+                <td>{{ column.primaryKey ? '✓' : '' }}</td>
+                <td>{{ column.notNull ? '✓' : '' }}</td>
+                <td>{{ column.uniqueKey ? '✓' : '' }}</td>
+                <td>{{ column.foreignKey ? '✓' : '' }}</td>
                 <td class="table-dialog__actions"></td>
               </tr>
             </template>
           </tbody>
         </table>
       </div>
-      <p class="muted">{{ store.zh ? '拖动普通字段或组块排序，组不会拆分。双击普通字段编辑，双击组或组字段进入组管理；删除组仅移除当前表引用。' : 'Drag columns or whole groups to reorder. Double-click a group or its columns to manage it. Removing a group only removes this table reference.' }}</p>
+      <p class="muted">
+        {{
+          store.zh
+            ? '拖动普通字段或组块排序，组不会拆分。双击普通字段编辑，双击组或组字段进入组管理；删除组仅移除当前表引用。'
+            : 'Drag columns or whole groups to reorder. Double-click a group or its columns to manage it. Removing a group only removes this table reference.'
+        }}
+      </p>
     </section>
 
     <section v-else-if="tab === 'description'">
-      <label class="table-dialog__field"><span>{{ store.zh ? '表描述' : 'Table description' }}</span><textarea v-model="draft.description" class="input table-dialog__textarea" rows="12"></textarea></label>
+      <label class="table-dialog__field">
+        <span>{{ store.zh ? '表描述' : 'Table description' }}</span>
+        <textarea v-model="draft.description" class="input table-dialog__textarea" rows="12"></textarea>
+      </label>
     </section>
 
     <section v-else-if="tab === 'unique'">
       <div class="table-dialog__columns-toolbar">
         <strong>{{ store.zh ? '组合唯一键' : 'Complex unique keys' }}（{{ draft.complexUniqueKeys.length }}）</strong>
         <span class="table-dialog__spacer"></span>
-        <button class="button" type="button" @click="addUniqueKeyDraft">{{ store.zh ? '新增组合唯一键' : 'Add unique key' }}</button>
+        <button class="button" type="button" @click="addUniqueKeyDraft">
+          {{ store.zh ? '新增组合唯一键' : 'Add unique key' }}
+        </button>
       </div>
-      <div v-if="draft.complexUniqueKeys.length === 0" class="table-dialog__empty">{{ store.zh ? '当前表没有组合唯一键，可点击“新增组合唯一键”创建。' : 'No complex unique keys. Use "Add unique key" to create one.' }}</div>
+      <div v-if="draft.complexUniqueKeys.length === 0" class="table-dialog__empty">
+        {{
+          store.zh
+            ? '当前表没有组合唯一键，可点击“新增组合唯一键”创建。'
+            : 'No complex unique keys. Use "Add unique key" to create one.'
+        }}
+      </div>
       <!-- key 只使用稳定 id：名称可编辑，放进 key 会让输入框在每次按键后重新挂载而失焦 -->
-      <fieldset v-for="(key, keyPosition) in draft.complexUniqueKeys" :key="key.id || `uk-new-${keyPosition}`" class="table-dialog__card">
+      <fieldset
+        v-for="(key, keyPosition) in draft.complexUniqueKeys"
+        :key="key.id || `uk-new-${keyPosition}`"
+        class="table-dialog__card"
+      >
         <CollapsibleCardHeader
           :expanded="isCardExpanded(uniqueKeyCardKey(key, keyPosition))"
           :title="key.uniqueKeyName || (store.zh ? '（未命名唯一键）' : '(unnamed unique key)')"
@@ -600,11 +714,19 @@ function isTextPkNeedingLength(): boolean {
           @delete="removeUniqueKeyDraft(keyPosition)"
         />
         <div v-if="isCardExpanded(uniqueKeyCardKey(key, keyPosition))" class="table-dialog__card-body">
-          <label class="table-dialog__field"><span>{{ store.zh ? '唯一键名' : 'Unique key name' }}</span><input v-model="key.uniqueKeyName" class="input" /></label>
+          <label class="table-dialog__field">
+            <span>{{ store.zh ? '唯一键名' : 'Unique key name' }}</span>
+            <input v-model="key.uniqueKeyName" class="input" />
+          </label>
           <div class="table-dialog__members">
             <label v-for="column in allColumns" :key="`${column.columnGroupId}:${column.id}`">
-              <input type="checkbox" :checked="key.columnIds.includes(column.id)" @change="toggleUniqueColumn(keyPosition, column.id, ($event.target as HTMLInputElement).checked)" />
-              {{ column.logicalName || column.physicalName }} <span class="mono">{{ column.physicalName }}</span>
+              <input
+                type="checkbox"
+                :checked="key.columnIds.includes(column.id)"
+                @change="toggleUniqueColumn(keyPosition, column.id, ($event.target as HTMLInputElement).checked)"
+              />
+              {{ column.logicalName || column.physicalName }}
+              <span class="mono">{{ column.physicalName }}</span>
             </label>
           </div>
         </div>
@@ -612,8 +734,14 @@ function isTextPkNeedingLength(): boolean {
     </section>
 
     <section v-else-if="tab === 'constraint'" class="table-dialog__form">
-      <label class="table-dialog__field"><span>{{ store.zh ? '主键约束名' : 'Primary key constraint name' }}</span><input v-model="draft.primaryKeyName" class="input" /></label>
-      <label class="table-dialog__field table-dialog__field--wide"><span>{{ store.zh ? '表约束' : 'Table constraint' }}</span><textarea v-model="draft.constraint" class="input" rows="10"></textarea></label>
+      <label class="table-dialog__field">
+        <span>{{ store.zh ? '主键约束名' : 'Primary key constraint name' }}</span>
+        <input v-model="draft.primaryKeyName" class="input" />
+      </label>
+      <label class="table-dialog__field table-dialog__field--wide">
+        <span>{{ store.zh ? '表约束' : 'Table constraint' }}</span>
+        <textarea v-model="draft.constraint" class="input" rows="10"></textarea>
+      </label>
     </section>
 
     <section v-else-if="tab === 'indexes'">
@@ -622,9 +750,15 @@ function isTextPkNeedingLength(): boolean {
         <span class="table-dialog__spacer"></span>
         <button class="button" type="button" @click="addIndexDraft">{{ store.zh ? '新增索引' : 'Add index' }}</button>
       </div>
-      <div v-if="draft.indexes.length === 0" class="table-dialog__empty">{{ store.zh ? '当前表没有索引，可点击“新增索引”创建。' : 'No indexes. Use "Add index" to create one.' }}</div>
+      <div v-if="draft.indexes.length === 0" class="table-dialog__empty">
+        {{ store.zh ? '当前表没有索引，可点击“新增索引”创建。' : 'No indexes. Use "Add index" to create one.' }}
+      </div>
       <!-- 已有索引用固定 origin，新增索引用位置，避免编辑名称时重建输入框导致失焦 -->
-      <fieldset v-for="(index, indexPosition) in draft.indexes" :key="indexCardKey(index, indexPosition)" class="table-dialog__card">
+      <fieldset
+        v-for="(index, indexPosition) in draft.indexes"
+        :key="indexCardKey(index, indexPosition)"
+        class="table-dialog__card"
+      >
         <CollapsibleCardHeader
           :expanded="isCardExpanded(indexCardKey(index, indexPosition))"
           :title="index.name || (store.zh ? '（未命名索引）' : '(unnamed index)')"
@@ -634,37 +768,69 @@ function isTextPkNeedingLength(): boolean {
           @delete="removeIndexDraft(indexPosition)"
         />
         <template v-if="isCardExpanded(indexCardKey(index, indexPosition))">
-        <div class="table-dialog__form">
-          <label class="table-dialog__field"><span>{{ store.zh ? '索引名' : 'Index name' }}</span><input v-model="index.name" class="input" /></label>
-          <label class="table-dialog__field"><span>{{ store.zh ? '类型' : 'Type' }}</span>
-            <SearchableSelect v-model="index.type" :options="indexTypeOptions(index.type)" :placeholder="store.zh ? '（默认）' : '(Default)'" />
-          </label>
-          <label class="table-dialog__field table-dialog__field--wide"><span>{{ store.zh ? '描述' : 'Description' }}</span><input v-model="index.description" class="input" /></label>
-          <div class="table-dialog__checks table-dialog__field--wide">
-            <!-- 界面按“唯一”勾选，写回时取反到 non_unique；新建索引默认不勾选（非唯一） -->
-            <label>
-              <input
-                type="checkbox"
-                :checked="!index.nonUnique"
-                @change="index.nonUnique = !($event.target as HTMLInputElement).checked"
+          <div class="table-dialog__form">
+            <label class="table-dialog__field">
+              <span>{{ store.zh ? '索引名' : 'Index name' }}</span>
+              <input v-model="index.name" class="input" />
+            </label>
+            <label class="table-dialog__field">
+              <span>{{ store.zh ? '类型' : 'Type' }}</span>
+              <SearchableSelect
+                v-model="index.type"
+                :options="indexTypeOptions(index.type)"
+                :placeholder="store.zh ? '（默认）' : '(Default)'"
               />
-              {{ store.zh ? '唯一 (UNIQUE)' : 'UNIQUE' }}
             </label>
-            <label><input v-model="index.fullText" type="checkbox" /> {{ store.zh ? '全文索引 (FULL TEXT)' : 'FULL TEXT' }}</label>
+            <label class="table-dialog__field table-dialog__field--wide">
+              <span>{{ store.zh ? '描述' : 'Description' }}</span>
+              <input v-model="index.description" class="input" />
+            </label>
+            <div class="table-dialog__checks table-dialog__field--wide">
+              <!-- 界面按“唯一”勾选，写回时取反到 non_unique；新建索引默认不勾选（非唯一） -->
+              <label>
+                <input
+                  type="checkbox"
+                  :checked="!index.nonUnique"
+                  @change="index.nonUnique = !($event.target as HTMLInputElement).checked"
+                />
+                {{ store.zh ? '唯一 (UNIQUE)' : 'UNIQUE' }}
+              </label>
+              <label>
+                <input v-model="index.fullText" type="checkbox" />
+                {{ store.zh ? '全文索引 (FULL TEXT)' : 'FULL TEXT' }}
+              </label>
+            </div>
           </div>
-        </div>
-        <div class="table-dialog__members">
-          <div v-for="column in allColumns" :key="`${column.columnGroupId}:${column.id}`" class="table-dialog__member-row">
-            <label class="table-dialog__member-label" :title="`${column.logicalName || column.physicalName} ${column.physicalName}`">
-              <input type="checkbox" :checked="index.columns.some((item) => item.columnId === column.id)" @change="toggleIndexColumn(indexPosition, column.id, ($event.target as HTMLInputElement).checked)" />
-              <span class="table-dialog__member-name">{{ column.logicalName || column.physicalName }} <span class="mono">{{ column.physicalName }}</span></span>
-            </label>
-            <label v-if="index.columns.some((item) => item.columnId === column.id)" class="table-dialog__member-desc">
-              <input type="checkbox" :checked="index.columns.find((item) => item.columnId === column.id)?.desc" @change="updateIndexColumnDesc(indexPosition, column.id, ($event.target as HTMLInputElement).checked)" />
-              {{ store.zh ? '降序 (DESC)' : 'DESC' }}
-            </label>
+          <div class="table-dialog__members">
+            <div
+              v-for="column in allColumns"
+              :key="`${column.columnGroupId}:${column.id}`"
+              class="table-dialog__member-row"
+            >
+              <label
+                class="table-dialog__member-label"
+                :title="`${column.logicalName || column.physicalName} ${column.physicalName}`"
+              >
+                <input
+                  type="checkbox"
+                  :checked="index.columns.some((item) => item.columnId === column.id)"
+                  @change="toggleIndexColumn(indexPosition, column.id, ($event.target as HTMLInputElement).checked)"
+                />
+                <span class="table-dialog__member-name">
+                  {{ column.logicalName || column.physicalName }}
+                  <span class="mono">{{ column.physicalName }}</span>
+                </span>
+              </label>
+              <label v-if="index.columns.some((item) => item.columnId === column.id)" class="table-dialog__member-desc">
+                <input
+                  type="checkbox"
+                  :checked="index.columns.find((item) => item.columnId === column.id)?.desc"
+                  @change="updateIndexColumnDesc(indexPosition, column.id, ($event.target as HTMLInputElement).checked)"
+                />
+                {{ store.zh ? '降序 (DESC)' : 'DESC' }}
+              </label>
+            </div>
           </div>
-        </div>
         </template>
       </fieldset>
     </section>
@@ -672,7 +838,10 @@ function isTextPkNeedingLength(): boolean {
     <section v-else class="table-dialog__advanced">
       <!-- 与 ERM 设置“高级”页签共用同一套字段组件 -->
       <TablePropertiesFields :model="draft.tableProperties" />
-      <label class="table-dialog__field"><span>{{ store.zh ? '表 option' : 'Table option' }}</span><textarea v-model="draft.option" class="input" rows="4"></textarea></label>
+      <label class="table-dialog__field">
+        <span>{{ store.zh ? '表 option' : 'Table option' }}</span>
+        <textarea v-model="draft.option" class="input" rows="4"></textarea>
+      </label>
     </section>
 
     <p v-if="validationError || store.error" class="table-dialog__error">{{ validationError || store.error }}</p>

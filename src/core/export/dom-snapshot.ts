@@ -21,10 +21,10 @@
 
 /** 需要导出的 DOM 元素上，哪些选择器要隐藏 */
 const HIDE_SELECTORS = [
-  '.vue-flow__background',   // 网格背景（用户明确要求去掉）
-  '.vue-flow__controls',     // 控制按钮
-  '.diagram-canvas__panel',  // 画布操作面板（自动布局/fit/缩放）
-  '.diagram-canvas__hint',   // 底部提示文字
+  '.vue-flow__background', // 网格背景（用户明确要求去掉）
+  '.vue-flow__controls', // 控制按钮
+  '.diagram-canvas__panel', // 画布操作面板（自动布局/fit/缩放）
+  '.diagram-canvas__hint', // 底部提示文字
   '.diagram-canvas__placement', // 放置模式覆盖层
 ]
 
@@ -33,25 +33,77 @@ const HIDE_SELECTORS = [
  * 必须 inline 才能保证导出效果一致。 */
 const INLINE_STYLE_PROPS = [
   // 盒模型与布局
-  'box-sizing', 'position', 'top', 'right', 'bottom', 'left',
-  'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
-  'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
-  'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
-  'display', 'flex', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'gap',
+  'box-sizing',
+  'position',
+  'top',
+  'right',
+  'bottom',
+  'left',
+  'width',
+  'height',
+  'min-width',
+  'min-height',
+  'max-width',
+  'max-height',
+  'margin',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+  'padding',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'display',
+  'flex',
+  'flex-direction',
+  'flex-wrap',
+  'align-items',
+  'justify-content',
+  'gap',
   // 背景与边框
-  'background', 'background-color', 'background-image', 'background-repeat', 'background-position', 'background-size',
-  'border', 'border-top', 'border-right', 'border-bottom', 'border-left',
-  'border-radius', 'border-top-left-radius', 'border-top-right-radius',
-  'border-bottom-right-radius', 'border-bottom-left-radius',
+  'background',
+  'background-color',
+  'background-image',
+  'background-repeat',
+  'background-position',
+  'background-size',
+  'border',
+  'border-top',
+  'border-right',
+  'border-bottom',
+  'border-left',
+  'border-radius',
+  'border-top-left-radius',
+  'border-top-right-radius',
+  'border-bottom-right-radius',
+  'border-bottom-left-radius',
   'box-shadow',
   // 文字
-  'color', 'font', 'font-family', 'font-size', 'font-weight', 'font-style',
-  'line-height', 'text-align', 'text-decoration', 'text-transform',
-  'white-space', 'word-break', 'letter-spacing', 'font-variant',
+  'color',
+  'font',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'line-height',
+  'text-align',
+  'text-decoration',
+  'text-transform',
+  'white-space',
+  'word-break',
+  'letter-spacing',
+  'font-variant',
   // 可见性
-  'opacity', 'visibility', 'cursor', 'overflow', 'z-index',
+  'opacity',
+  'visibility',
+  'cursor',
+  'overflow',
+  'z-index',
   // 变换
-  'transform', 'transform-origin',
+  'transform',
+  'transform-origin',
 ]
 
 /** 递归内联关键 CSS 到元素的 style 属性 */
@@ -66,7 +118,15 @@ function inlineStyles(el: Element): void {
   }
   // SVG 元素额外处理 stroke/fill/opacity
   if (el instanceof SVGElement) {
-    for (const attr of ['stroke', 'fill', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'marker-end']) {
+    for (const attr of [
+      'stroke',
+      'fill',
+      'stroke-width',
+      'stroke-linecap',
+      'stroke-linejoin',
+      'opacity',
+      'marker-end',
+    ]) {
       const value = computed.getPropertyValue(attr)
       if (value) el.setAttribute(attr, value)
     }
@@ -118,7 +178,12 @@ function extractNodesDom(clone: HTMLElement): string {
 }
 
 /** 从 VueFlow 根容器生成完整 SVG 字符串 */
-export function vueFlowToSvg(vueFlowEl: HTMLElement): { svg: string; width: number; height: number; dom: SVGSVGElement } {
+export function vueFlowToSvg(vueFlowEl: HTMLElement): {
+  svg: string
+  width: number
+  height: number
+  dom: SVGSVGElement
+} {
   // 用原始容器的 bounding rect（克隆体尺寸一致）
   const rect = vueFlowEl.getBoundingClientRect()
   const width = Math.ceil(rect.width)
@@ -131,17 +196,16 @@ export function vueFlowToSvg(vueFlowEl: HTMLElement): { svg: string; width: numb
   const clone = prepareVueFlowClone(vueFlowEl)
 
   // VueFlow 的 viewport transform（缩放+平移）
-  const viewportTransform = vueFlowEl.querySelector('.vue-flow__viewport') instanceof HTMLElement
-    ? getComputedStyle(vueFlowEl.querySelector('.vue-flow__viewport')!).transform
-    : 'none'
+  const viewportTransform =
+    vueFlowEl.querySelector('.vue-flow__viewport') instanceof HTMLElement
+      ? getComputedStyle(vueFlowEl.querySelector('.vue-flow__viewport')!).transform
+      : 'none'
 
   const edgesSvg = extractEdgesSvg(clone)
   const nodesDom = extractNodesDom(clone)
 
   // 把 edges 包在 <g transform="..."> 里（跟随 viewport）
-  const edgesGroup = edgesSvg
-    ? `<g transform="${viewportTransform}">${edgesSvg}</g>`
-    : ''
+  const edgesGroup = edgesSvg ? `<g transform="${viewportTransform}">${edgesSvg}</g>` : ''
 
   // foreignObject 节点也用同样的 transform
   const nodesContent = nodesDom
@@ -169,7 +233,12 @@ export function vueFlowToSvg(vueFlowEl: HTMLElement): { svg: string; width: numb
 }
 
 /** 将 DOM SVG 元素栅格化——同源 drawImage，不会触发 canvas 污染 */
-async function rasterizeDomSvg(svgDom: SVGSVGElement, width: number, height: number, scale: number): Promise<Uint8Array> {
+async function rasterizeDomSvg(
+  svgDom: SVGSVGElement,
+  width: number,
+  height: number,
+  scale: number,
+): Promise<Uint8Array> {
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.ceil(width * scale))
   canvas.height = Math.max(1, Math.ceil(height * scale))
@@ -195,7 +264,7 @@ async function rasterizeDomSvg(svgDom: SVGSVGElement, width: number, height: num
     // Chromium 允许 drawImage 接受 SVG 元素作为源；类型定义没覆盖但运行时可用
     context.drawImage(clone as unknown as CanvasImageSource, 0, 0, canvas.width, canvas.height)
     const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((result) => result ? resolve(result) : reject(new Error('Canvas 未能生成 PNG 数据')), 'image/png')
+      canvas.toBlob((result) => (result ? resolve(result) : reject(new Error('Canvas 未能生成 PNG 数据'))), 'image/png')
     })
     return new Uint8Array(await blob.arrayBuffer())
   } finally {

@@ -14,7 +14,9 @@ export class CommentOnDdlCreator extends DdlCreator {
     const result: string[] = []
     const tableComment = replaceLf(this.filterComment(table.logicalName, table.description, false), lf())
     if (tableComment) {
-      result.push(`COMMENT ON TABLE ${this.filterName(this.getTableName(table))} IS '${tableComment.replace(/'/g, "''")}';`)
+      result.push(
+        `COMMENT ON TABLE ${this.filterName(this.getTableName(table))} IS '${tableComment.replace(/'/g, "''")}';`,
+      )
     }
     for (const column of table.columns) {
       const rawComment = this.filterComment(column.logicalName, column.description, true)
@@ -22,7 +24,9 @@ export class CommentOnDdlCreator extends DdlCreator {
       const comment = column.columnGroupId ? rawComment : replaceLf(rawComment, lf())
       if (comment) {
         const tableName = this.filterName(this.getTableName(table))
-        result.push(`COMMENT ON COLUMN ${tableName}.${this.filterName(column.physicalName)} IS '${comment.replace(/'/g, "''")}';`)
+        result.push(
+          `COMMENT ON COLUMN ${tableName}.${this.filterName(column.physicalName)} IS '${comment.replace(/'/g, "''")}';`,
+        )
       }
     }
     return result

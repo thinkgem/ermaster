@@ -15,10 +15,7 @@
 
 /** 把方言 id 转换为导出目录名，例如 SQLServer 2008 → mssql2008 */
 export function ddlFolderName(databaseId: string): string {
-  return databaseId
-    .replaceAll('SQLServer', 'mssql')
-    .toLowerCase()
-    .replaceAll(' ', '')
+  return databaseId.replaceAll('SQLServer', 'mssql').toLowerCase().replaceAll(' ', '')
 }
 
 /** 单数据库导出的文件名，例如 ai.sql */

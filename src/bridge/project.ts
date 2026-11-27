@@ -86,7 +86,11 @@ export async function writeProjectText(
 }
 
 /** 写入工程内二进制产物（PNG/XLSX）；超出单请求上限时自动分块追加 */
-export async function writeProjectBinary(folderHandleId: string, relativePath: string, bytes: Uint8Array): Promise<void> {
+export async function writeProjectBinary(
+  folderHandleId: string,
+  relativePath: string,
+  bytes: Uint8Array,
+): Promise<void> {
   const transfer = getHost()?.fileTransfer
   if (!transfer?.folderWriteBinary) throw new Error('当前宿主不支持写入工程二进制文件')
   const base64 = bytesToBase64(bytes)

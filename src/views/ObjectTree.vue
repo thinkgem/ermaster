@@ -78,13 +78,21 @@ const groups = computed<TreeSection[]>(() => {
     {
       kind: 'sequence',
       label: store.zh ? '序列' : 'Sequences',
-      entries: model.sequences.map((item) => ({ id: item.id, primary: item.name || '(未命名)', secondary: item.schema })),
+      entries: model.sequences.map((item) => ({
+        id: item.id,
+        primary: item.name || '(未命名)',
+        secondary: item.schema,
+      })),
       total: model.sequences.length,
     },
     {
       kind: 'note',
       label: store.zh ? '注释' : 'Notes',
-      entries: model.notes.map((item) => ({ id: item.id, primary: item.text.split('\n')[0] || '(空注释)', secondary: '' })),
+      entries: model.notes.map((item) => ({
+        id: item.id,
+        primary: item.text.split('\n')[0] || '(空注释)',
+        secondary: '',
+      })),
       total: model.notes.length,
     },
   ]

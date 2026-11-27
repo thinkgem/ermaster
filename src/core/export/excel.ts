@@ -43,19 +43,32 @@ function sanitizeXml(value: unknown): string {
   let result = ''
   for (const char of String(value ?? '')) {
     const code = char.codePointAt(0)!
-    if (code === 0x09 || code === 0x0a || code === 0x0d ||
+    if (
+      code === 0x09 ||
+      code === 0x0a ||
+      code === 0x0d ||
       (code >= 0x20 && code <= 0xd7ff) ||
       (code >= 0xe000 && code <= 0xfffd) ||
-      (code >= 0x10000 && code <= 0x10ffff)) result += char
+      (code >= 0x10000 && code <= 0x10ffff)
+    )
+      result += char
   }
   return result
 }
 
 /** 转义工作表文本和属性 */
 function xml(value: unknown): string {
-  return sanitizeXml(value).replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
-  })[char]!)
+  return sanitizeXml(value).replace(
+    /[&<>"']/g,
+    (char) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&apos;',
+      })[char]!,
+  )
 }
 
 /** 布尔字段在 Excel 中使用简洁的 Y 标记 */
@@ -88,8 +101,36 @@ function columnHeaders(zh: boolean, prefix: CellValue[] = []): CellValue[] {
   return [
     ...prefix,
     ...(zh
-      ? ['逻辑名', '物理名', '类型', '长度', '小数位', 'PK', '非空', '唯一', 'FK', '唯一键名', '自动增量', '默认值', '说明']
-      : ['Column name (logical name)', 'Column name (physical name)', 'Type', 'Length', 'Decimal', 'PK', 'NOT NULL', 'UNIQUE', 'FK', 'Unique key name', 'Auto increment', 'Default value', 'Description']),
+      ? [
+          '逻辑名',
+          '物理名',
+          '类型',
+          '长度',
+          '小数位',
+          'PK',
+          '非空',
+          '唯一',
+          'FK',
+          '唯一键名',
+          '自动增量',
+          '默认值',
+          '说明',
+        ]
+      : [
+          'Column name (logical name)',
+          'Column name (physical name)',
+          'Type',
+          'Length',
+          'Decimal',
+          'PK',
+          'NOT NULL',
+          'UNIQUE',
+          'FK',
+          'Unique key name',
+          'Auto increment',
+          'Default value',
+          'Description',
+        ]),
   ]
 }
 
@@ -102,10 +143,12 @@ function truncateSheetName(value: string, length: number): string {
 function createSheetNameAllocator(): (value: string, fallback: string) => string {
   const used = new Set<string>()
   return (value, fallback) => {
-    const cleaned = value
-      .replace(/[\x00-\x1F\\/\?\*\[\]:]/g, '_')
-      .trim()
-      .replace(/^'+|'+$/g, '') || fallback
+    const cleaned =
+      value
+        // oxlint-disable-next-line no-control-regex -- 需要匹配 C0 控制字符才能从工作表名中清洗掉
+        .replace(/[\x00-\x1F\\/?*[\]:]/g, '_')
+        .trim()
+        .replace(/^'+|'+$/g, '') || fallback
     const base = truncateSheetName(cleaned, 31)
     let name = base
     for (let suffix = 2; used.has(name.toLowerCase()); suffix += 1) {
@@ -145,13 +188,22 @@ function createSheets(model: DiagramModel, zh: boolean, useLogicalName: boolean)
       .flatMap((relation) => {
         const columns = table.columns.filter((column) => column.relationIds.includes(relation.id))
         return (columns.length > 0 ? columns : [undefined]).map((column) => [
-          column?.logicalName ?? '', column?.physicalName ?? '', relation.sourceTable,
-          relation.referencedColumn, relation.name, relation.onDeleteAction, relation.onUpdateAction,
+          column?.logicalName ?? '',
+          column?.physicalName ?? '',
+          relation.sourceTable,
+          relation.referencedColumn,
+          relation.name,
+          relation.onDeleteAction,
+          relation.onUpdateAction,
         ])
       })
     const indexes = table.indexes.map((index) => [
-      index.name, index.type, mark(!index.nonUnique), mark(index.fullText),
-      index.columns.map((column) => `${column.columnName}${column.desc ? ' DESC' : ' ASC'}`).join(', '), index.description,
+      index.name,
+      index.type,
+      mark(!index.nonUnique),
+      mark(index.fullText),
+      index.columns.map((column) => `${column.columnName}${column.desc ? ' DESC' : ' ASC'}`).join(', '),
+      index.description,
     ])
     const uniqueKeys = table.complexUniqueKeys.map((key) => [
       key.uniqueKeyName,
@@ -160,11 +212,29 @@ function createSheets(model: DiagramModel, zh: boolean, useLogicalName: boolean)
     rows.push(
       { cells: [], style: 'plain' },
       { cells: [zh ? '外键' : 'Foreign keys'], style: 'label' },
-      { cells: zh ? ['字段逻辑名', '字段物理名', '被引用表', '被引用字段', '关系', 'ON DELETE', 'ON UPDATE'] : ['Column (logical name)', 'Column (physical name)', 'Referenced table', 'Referenced column', 'Relation', 'ON DELETE', 'ON UPDATE'], style: 'header' },
+      {
+        cells: zh
+          ? ['字段逻辑名', '字段物理名', '被引用表', '被引用字段', '关系', 'ON DELETE', 'ON UPDATE']
+          : [
+              'Column (logical name)',
+              'Column (physical name)',
+              'Referenced table',
+              'Referenced column',
+              'Relation',
+              'ON DELETE',
+              'ON UPDATE',
+            ],
+        style: 'header',
+      },
       ...dataRows(foreignKeys),
       { cells: [], style: 'plain' },
       { cells: [zh ? '索引' : 'Indexes'], style: 'label' },
-      { cells: zh ? ['名称', '类型', '唯一', '全文', '字段', '说明'] : ['Name', 'Type', 'Unique', 'Full text', 'Columns', 'Description'], style: 'header' },
+      {
+        cells: zh
+          ? ['名称', '类型', '唯一', '全文', '字段', '说明']
+          : ['Name', 'Type', 'Unique', 'Full text', 'Columns', 'Description'],
+        style: 'header',
+      },
       ...dataRows(indexes),
       { cells: [], style: 'plain' },
       { cells: [zh ? '组合唯一键' : 'Complex unique keys'], style: 'label' },
@@ -182,7 +252,9 @@ function createSheets(model: DiagramModel, zh: boolean, useLogicalName: boolean)
 
   const auxiliarySheets: SheetData[] = []
   const directoryEntries: CellValue[][] = tableSheets.map((sheet, index) => [
-    zh ? '表' : 'Table', sheet.name, model.tables[index].description,
+    zh ? '表' : 'Table',
+    sheet.name,
+    model.tables[index].description,
   ])
 
   /** 仅在有数据时增加辅助表，并同步登记到目录 */
@@ -201,33 +273,73 @@ function createSheets(model: DiagramModel, zh: boolean, useLogicalName: boolean)
 
   addAuxiliary(
     'Relations',
-    zh ? ['名称', '父表', '被引用字段', '子表', '父侧基数', '子侧基数', 'ON DELETE', 'ON UPDATE', '引用主键'] : ['Name', 'Parent table', 'Referenced column', 'Child table', 'Parent cardinality', 'Child cardinality', 'ON DELETE', 'ON UPDATE', 'References PK'],
+    zh
+      ? ['名称', '父表', '被引用字段', '子表', '父侧基数', '子侧基数', 'ON DELETE', 'ON UPDATE', '引用主键']
+      : [
+          'Name',
+          'Parent table',
+          'Referenced column',
+          'Child table',
+          'Parent cardinality',
+          'Child cardinality',
+          'ON DELETE',
+          'ON UPDATE',
+          'References PK',
+        ],
     model.relations.map((relation) => [
-      relation.name, relation.sourceTable, relation.referencedColumn, relation.targetTable,
-      relation.parentCardinality, relation.childCardinality, relation.onDeleteAction,
-      relation.onUpdateAction, mark(relation.referenceForPk),
+      relation.name,
+      relation.sourceTable,
+      relation.referencedColumn,
+      relation.targetTable,
+      relation.parentCardinality,
+      relation.childCardinality,
+      relation.onDeleteAction,
+      relation.onUpdateAction,
+      mark(relation.referenceForPk),
     ]),
     zh ? '表间关系' : 'Table relations',
   )
   addAuxiliary(
     'Views',
-    zh ? ['物理名', '逻辑名', '模式', '说明', 'SQL'] : ['Physical name', 'Logical name', 'Schema', 'Description', 'SQL'],
+    zh
+      ? ['物理名', '逻辑名', '模式', '说明', 'SQL']
+      : ['Physical name', 'Logical name', 'Schema', 'Description', 'SQL'],
     model.views.map((view) => [view.physicalName, view.logicalName, view.schema, view.description, view.sql]),
     zh ? '视图定义' : 'View definitions',
   )
   addAuxiliary(
     'Sequences',
-    zh ? ['名称', '模式', '类型', '开始', '增量', '最小值', '最大值', '缓存', '循环', '有序', '说明'] : ['Name', 'Schema', 'Type', 'Start', 'Increment', 'Min', 'Max', 'Cache', 'Cycle', 'Order', 'Description'],
+    zh
+      ? ['名称', '模式', '类型', '开始', '增量', '最小值', '最大值', '缓存', '循环', '有序', '说明']
+      : ['Name', 'Schema', 'Type', 'Start', 'Increment', 'Min', 'Max', 'Cache', 'Cycle', 'Order', 'Description'],
     model.sequences.map((sequence) => [
-      sequence.name, sequence.schema, sequence.dataType, sequence.start, sequence.increment,
-      sequence.minValue, sequence.maxValue, sequence.cache, mark(sequence.cycle), mark(sequence.order), sequence.description,
+      sequence.name,
+      sequence.schema,
+      sequence.dataType,
+      sequence.start,
+      sequence.increment,
+      sequence.minValue,
+      sequence.maxValue,
+      sequence.cache,
+      mark(sequence.cycle),
+      mark(sequence.order),
+      sequence.description,
     ]),
     zh ? '序列定义' : 'Sequence definitions',
   )
   addAuxiliary(
     'Words',
-    zh ? ['物理名', '逻辑名', '类型', '长度', '小数位', '说明'] : ['Physical name', 'Logical name', 'Type', 'Length', 'Scale', 'Description'],
-    model.words.map((word) => [word.physicalName, word.logicalName, word.type, word.length, word.decimal, word.description]),
+    zh
+      ? ['物理名', '逻辑名', '类型', '长度', '小数位', '说明']
+      : ['Physical name', 'Logical name', 'Type', 'Length', 'Scale', 'Description'],
+    model.words.map((word) => [
+      word.physicalName,
+      word.logicalName,
+      word.type,
+      word.length,
+      word.decimal,
+      word.description,
+    ]),
     zh ? '词典词条' : 'Dictionary words',
   )
   addAuxiliary(
@@ -264,7 +376,12 @@ function columnName(index: number): string {
 /** 估算列宽，中文按两个西文字符计算 */
 function displayWidth(value: string | number): number {
   const text = String(value)
-  return Math.max(0, ...text.split(/\r?\n/).map((line) => [...line].reduce((width, char) => width + (char.codePointAt(0)! > 0xff ? 2 : 1), 0)))
+  return Math.max(
+    0,
+    ...text
+      .split(/\r?\n/)
+      .map((line) => [...line].reduce((width, char) => width + (char.codePointAt(0)! > 0xff ? 2 : 1), 0)),
+  )
 }
 
 /** 生成单个 worksheet XML，全部值使用 inlineStr，避免公式注入 */
@@ -275,22 +392,27 @@ function worksheetXml(sheet: SheetData): string {
     const width = Math.min(60, Math.max(10, ...sheet.rows.map((row) => displayWidth(row.cells[index] ?? '') + 2)))
     return `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`
   }).join('')
-  const rows = sheet.rows.map((row, rowIndex) => {
-    const cells = Array.from({ length: columnCount }, (_, columnIndex) => {
-      const reference = `${columnName(columnIndex + 1)}${rowIndex + 1}`
-      const styleIndex = row.style === 'plain' ? 0 : row.style === 'label' ? 1 : row.style === 'header' ? 2 : row.zebra ? 4 : 3
-      const style = styleIndex > 0 ? ` s="${styleIndex}"` : ''
-      return `<c r="${reference}" t="inlineStr"${style}><is><t xml:space="preserve">${xml(row.cells[columnIndex] ?? '')}</t></is></c>`
-    }).join('')
-    return `<row r="${rowIndex + 1}">${cells}</row>`
-  }).join('')
+  const rows = sheet.rows
+    .map((row, rowIndex) => {
+      const cells = Array.from({ length: columnCount }, (_, columnIndex) => {
+        const reference = `${columnName(columnIndex + 1)}${rowIndex + 1}`
+        const styleIndex =
+          row.style === 'plain' ? 0 : row.style === 'label' ? 1 : row.style === 'header' ? 2 : row.zebra ? 4 : 3
+        const style = styleIndex > 0 ? ` s="${styleIndex}"` : ''
+        return `<c r="${reference}" t="inlineStr"${style}><is><t xml:space="preserve">${xml(row.cells[columnIndex] ?? '')}</t></is></c>`
+      }).join('')
+      return `<row r="${rowIndex + 1}">${cells}</row>`
+    })
+    .join('')
   const freezeRows = sheet.freezeRows ?? 0
-  const pane = freezeRows > 0
-    ? `<pane ySplit="${freezeRows}" topLeftCell="A${freezeRows + 1}" activePane="bottomLeft" state="frozen"/>`
-    : ''
-  const filter = sheet.filterRow !== undefined && sheet.filterEndRow !== undefined
-    ? `<autoFilter ref="A${sheet.filterRow + 1}:${columnName(columnCount)}${sheet.filterEndRow + 1}"/>`
-    : ''
+  const pane =
+    freezeRows > 0
+      ? `<pane ySplit="${freezeRows}" topLeftCell="A${freezeRows + 1}" activePane="bottomLeft" state="frozen"/>`
+      : ''
+  const filter =
+    sheet.filterRow !== undefined && sheet.filterEndRow !== undefined
+      ? `<autoFilter ref="A${sheet.filterRow + 1}:${columnName(columnCount)}${sheet.filterEndRow + 1}"/>`
+      : ''
   return `${XML_DECLARATION}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${lastCell}"/><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${widths}</cols><sheetData>${rows}</sheetData>${filter}</worksheet>`
 }
 
@@ -304,19 +426,64 @@ function stylesXml(): string {
 export function generateExcel(model: DiagramModel, options: ExcelExportOptions = {}): Uint8Array {
   const zh = options.locale !== 'en'
   const sheets = createSheets(model, zh, options.useLogicalName !== false)
-  const sheetOverrides = sheets.map((_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
-  const workbookSheets = sheets.map((sheet, index) => `<sheet name="${xml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join('')
-  const workbookRelations = sheets.map((_, index) => `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`).join('')
+  const sheetOverrides = sheets
+    .map(
+      (_, index) =>
+        `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
+    )
+    .join('')
+  const workbookSheets = sheets
+    .map((sheet, index) => `<sheet name="${xml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`)
+    .join('')
+  const workbookRelations = sheets
+    .map(
+      (_, index) =>
+        `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`,
+    )
+    .join('')
   const styleRelationId = `rId${sheets.length + 1}`
   const entries: ZipEntry[] = [
-    { name: '[Content_Types].xml', data: encoder.encode(`${XML_DECLARATION}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>${sheetOverrides}</Types>`) },
-    { name: '_rels/.rels', data: encoder.encode(`${XML_DECLARATION}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`) },
-    { name: 'docProps/core.xml', data: encoder.encode(`${XML_DECLARATION}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${xml(options.title || 'ERMaster')}</dc:title><dc:creator>ERMaster · JeeSite</dc:creator></cp:coreProperties>`) },
-    { name: 'docProps/app.xml', data: encoder.encode(`${XML_DECLARATION}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>ERMaster · JeeSite</Application></Properties>`) },
-    { name: 'xl/workbook.xml', data: encoder.encode(`${XML_DECLARATION}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets>${workbookSheets}</sheets></workbook>`) },
-    { name: 'xl/_rels/workbook.xml.rels', data: encoder.encode(`${XML_DECLARATION}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${workbookRelations}<Relationship Id="${styleRelationId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`) },
+    {
+      name: '[Content_Types].xml',
+      data: encoder.encode(
+        `${XML_DECLARATION}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>${sheetOverrides}</Types>`,
+      ),
+    },
+    {
+      name: '_rels/.rels',
+      data: encoder.encode(
+        `${XML_DECLARATION}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`,
+      ),
+    },
+    {
+      name: 'docProps/core.xml',
+      data: encoder.encode(
+        `${XML_DECLARATION}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${xml(options.title || 'ERMaster')}</dc:title><dc:creator>ERMaster · JeeSite</dc:creator></cp:coreProperties>`,
+      ),
+    },
+    {
+      name: 'docProps/app.xml',
+      data: encoder.encode(
+        `${XML_DECLARATION}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>ERMaster · JeeSite</Application></Properties>`,
+      ),
+    },
+    {
+      name: 'xl/workbook.xml',
+      data: encoder.encode(
+        `${XML_DECLARATION}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets>${workbookSheets}</sheets></workbook>`,
+      ),
+    },
+    {
+      name: 'xl/_rels/workbook.xml.rels',
+      data: encoder.encode(
+        `${XML_DECLARATION}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${workbookRelations}<Relationship Id="${styleRelationId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+      ),
+    },
     { name: 'xl/styles.xml', data: encoder.encode(stylesXml()) },
-    ...sheets.map((sheet, index) => ({ name: `xl/worksheets/sheet${index + 1}.xml`, data: encoder.encode(worksheetXml(sheet)) })),
+    ...sheets.map((sheet, index) => ({
+      name: `xl/worksheets/sheet${index + 1}.xml`,
+      data: encoder.encode(worksheetXml(sheet)),
+    })),
   ]
   return createZip(entries)
 }

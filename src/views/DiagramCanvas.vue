@@ -10,14 +10,7 @@
 -->
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
-import {
-  MarkerType,
-  Panel,
-  VueFlow,
-  useVueFlow,
-  type Edge,
-  type Node,
-} from '@vue-flow/core'
+import { MarkerType, Panel, VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import { Background, BackgroundVariant } from '@vue-flow/background'
 import type { ElkNode } from 'elkjs'
 import { useDiagramStore } from '../stores/diagram'
@@ -113,9 +106,7 @@ function dimensionsOf(item: CanvasItem): { width: number; height: number } {
     return { width: w, height: h }
   }
   // table / view：宽高完全由内容自适应，不读取/不设置模型里的 width/height
-  const groupHeaders = item.kind === 'table'
-    ? tableEntryRefs(item).filter((entry) => entry.kind === 'group').length
-    : 0
+  const groupHeaders = item.kind === 'table' ? tableEntryRefs(item).filter((entry) => entry.kind === 'group').length : 0
   const contentHeight = Math.max(62, 33 + item.columns.length * 22 + groupHeaders * 22)
   const width = tableMinWidth(item)
   return { width, height: contentHeight }
@@ -146,7 +137,6 @@ function createNodes(model: DiagramModel): Node<CanvasNodeData>[] {
 }
 
 /** 根据两节点相对位置选择最近的四向连接点（已弃用，改用 core/model/relation-layout.ts 的边界框版本） */
-
 
 /**
  * 关系从父表指向子表。
@@ -237,7 +227,7 @@ watch(
     if (!store.model) return
     if (!sel || !('id' in sel)) return
     if (sel.kind === 'columnGroup' || sel.kind === 'relation') return
-    if (sel.kind === 'word' || sel.kind === 'sequence') return  // 词典、序列不在画布上
+    if (sel.kind === 'word' || sel.kind === 'sequence') return // 词典、序列不在画布上
     const node = findNode(sel.id)
     if (!node) return
     await nextTick()
@@ -254,8 +244,14 @@ watch(
     const centerX = canvasW / 2
     const centerY = canvasH / 2
     // 如果节点中心已经在视口内且离中心不远（30% 视口），不动
-    if (vx > padding && vx < canvasW - padding && vy > padding && vy < canvasH - padding
-      && Math.abs(vx - centerX) < canvasW * 0.3 && Math.abs(vy - centerY) < canvasH * 0.3) {
+    if (
+      vx > padding &&
+      vx < canvasW - padding &&
+      vy > padding &&
+      vy < canvasH - padding &&
+      Math.abs(vx - centerX) < canvasW * 0.3 &&
+      Math.abs(vy - centerY) < canvasH * 0.3
+    ) {
       return
     }
     // 目标：把节点中心移到视口中心
@@ -290,14 +286,16 @@ watch(
 
 /** 拖动缩放时即时更新节点尺寸，保证边框和连线随指针变化 */
 function previewResize(id: string, size: { width: number; height: number }): void {
-  nodes.value = nodes.value.map((node) => node.id === id
-    ? {
-        ...node,
-        width: size.width,
-        height: size.height,
-        style: { ...node.style, width: `${size.width}px`, height: `${size.height}px` },
-      }
-    : node)
+  nodes.value = nodes.value.map((node) =>
+    node.id === id
+      ? {
+          ...node,
+          width: size.width,
+          height: size.height,
+          style: { ...node.style, width: `${size.width}px`, height: `${size.height}px` },
+        }
+      : node,
+  )
 }
 
 /** 缩放结束时记录节点并一次写回 XML，整次拖拽只占一条历史 */
@@ -324,10 +322,7 @@ async function fitEntireDiagram(duration = 0): Promise<void> {
     maxX = Math.max(maxX, item.x + dimensions.width)
     maxY = Math.max(maxY, item.y + dimensions.height)
   }
-  await fitBounds(
-    { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
-    { padding: 0.06, duration },
-  )
+  await fitBounds({ x: minX, y: minY, width: maxX - minX, height: maxY - minY }, { padding: 0.06, duration })
 }
 
 onNodeDragStop(({ nodes: draggedNodes }) => {
@@ -365,13 +360,22 @@ function handleCanvasDoubleClick(event: MouseEvent): void {
 
 /** 自动布局前的确认对话框；用户取消则不执行 */
 function confirmAutoLayout(): boolean {
-  return window.confirm(store.zh
-    ? '确定要重新自动布局吗？\n所有表和视图的位置会被重新排列，备注保持原位。'
-    : 'Auto layout will reposition all tables and views. Notes stay in place. Continue?')
+  return window.confirm(
+    store.zh
+      ? '确定要重新自动布局吗？\n所有表和视图的位置会被重新排列，备注保持原位。'
+      : 'Auto layout will reposition all tables and views. Notes stay in place. Continue?',
+  )
 }
 
 /** 简单的 N 列网格布局，用于没有关系时的整齐排列 */
-function gridLayout(nodes: { id: string; width: number; height: number }[], cols: number, startX = 40, startY = 40, gapX = 80, gapY = 80) {
+function gridLayout(
+  nodes: { id: string; width: number; height: number }[],
+  cols: number,
+  startX = 40,
+  startY = 40,
+  gapX = 80,
+  gapY = 80,
+) {
   const result: { id: string; x: number; y: number }[] = []
   let rowHeight = 0
   nodes.forEach((node, idx) => {
@@ -425,8 +429,11 @@ async function autoLayout(): Promise<void> {
         },
         children: layoutChildren,
         edges: model.relations
-          .filter((r) => layoutItems.some(({ item }) => item.id === r.sourceTableId)
-            && layoutItems.some(({ item }) => item.id === r.targetTableId))
+          .filter(
+            (r) =>
+              layoutItems.some(({ item }) => item.id === r.sourceTableId) &&
+              layoutItems.some(({ item }) => item.id === r.targetTableId),
+          )
           .map((relation) => ({
             id: relation.id,
             sources: [relation.sourceTableId],
@@ -571,10 +578,15 @@ defineExpose({ startPlacement, cancelPlacement })
           class="diagram-canvas__btn"
           type="button"
           :disabled="layoutBusy"
-          :title="layoutBusy ? (store.zh ? '自动布局中…' : 'Laying out…') : (store.zh ? '自动布局' : 'Auto layout')"
+          :title="layoutBusy ? (store.zh ? '自动布局中…' : 'Laying out…') : store.zh ? '自动布局' : 'Auto layout'"
           @click="autoLayout"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <rect x="14" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <rect x="3" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <rect x="14" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6" />
+          </svg>
         </button>
         <button
           class="diagram-canvas__btn"
@@ -582,22 +594,39 @@ defineExpose({ startPlacement, cancelPlacement })
           :title="store.zh ? '适应整图' : 'Fit diagram'"
           @click="fitEntireDiagram(200)"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
         </button>
-        <button
-          class="diagram-canvas__btn"
-          type="button"
-          title="100%"
-          @click="setViewport({ x: 0, y: 0, zoom: 1 })"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <button class="diagram-canvas__btn" type="button" title="100%" @click="setViewport({ x: 0, y: 0, zoom: 1 })">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
         </button>
         <span class="diagram-canvas__zoom" :title="store.zh ? '当前缩放比例' : 'Current zoom'">
           {{ Math.round((viewport?.zoom ?? 1) * 100) }}%
         </span>
       </Panel>
       <Panel position="bottom-right" class="diagram-canvas__hint muted">
-        {{ store.zh ? '拖动节点移动 · 双击节点编辑 · 双击画布打开设置 · jeesite.com' : 'Drag nodes to move · double-click node to edit · double-click canvas for settings · jeesite.com' }}
+        {{
+          store.zh
+            ? '拖动节点移动 · 双击节点编辑 · 双击画布打开设置 · jeesite.com'
+            : 'Drag nodes to move · double-click node to edit · double-click canvas for settings · jeesite.com'
+        }}
       </Panel>
       <template #node-diagram="nodeProps">
         <DiagramNode
@@ -635,7 +664,7 @@ defineExpose({ startPlacement, cancelPlacement })
         }"
       >
         <span class="diagram-canvas__placement-label">
-          {{ placementKind === 'table' ? (store.zh ? '新建表' : 'New table') : (store.zh ? '插入备注' : 'Insert note') }}
+          {{ placementKind === 'table' ? (store.zh ? '新建表' : 'New table') : store.zh ? '插入备注' : 'Insert note' }}
         </span>
       </div>
       <div class="diagram-canvas__placement-hint muted">
@@ -681,7 +710,9 @@ defineExpose({ startPlacement, cancelPlacement })
   background: transparent;
   color: var(--text);
   cursor: pointer;
-  transition: background 0.12s, color 0.12s;
+  transition:
+    background 0.12s,
+    color 0.12s;
 }
 
 .diagram-canvas__btn svg {

@@ -47,9 +47,8 @@ const placementActive = shallowRef<PlacementKind | null>(null)
  * 静态部署模式：无宿主且通过 ?file= 参数直接打开服务器上的 .erm 文件。
  * 该模式定位为只读查阅，默认折叠对象树并在文件加载后适应整图。
  */
-const staticFileMode = !getHost()
-  && typeof window !== 'undefined'
-  && new URLSearchParams(window.location.search).has('file')
+const staticFileMode =
+  !getHost() && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('file')
 
 /** 左侧对象树侧边栏状态；静态文件模式默认折叠，把画布留给整图 */
 const sidebarVisible = shallowRef(!staticFileMode)
@@ -111,14 +110,17 @@ const previewIsHtml = computed(() => {
   return /\.(html?|xhtml)$/i.test(preview.relativePath)
 })
 // 切换到另一个文件时回到渲染模式
-watch(() => store.projectFilePreview?.relativePath, () => {
-  previewMode.value = 'render'
-})
+watch(
+  () => store.projectFilePreview?.relativePath,
+  () => {
+    previewMode.value = 'render'
+  },
+)
 /** 预览文件扩展名（小写） */
 const previewExtension = computed(() => {
   const path = store.projectFilePreview?.relativePath ?? ''
   const name = path.split('/').pop() ?? ''
-  return name.includes('.') ? name.split('.').pop()?.toLowerCase() ?? '' : ''
+  return name.includes('.') ? (name.split('.').pop()?.toLowerCase() ?? '') : ''
 })
 /** SQL/脚本可在 DBX 页签打开 */
 const previewCanOpenInApp = computed(() => ['sql', 'js', 'ts'].includes(previewExtension.value))
@@ -234,7 +236,11 @@ function readLocalTheme(): Theme | null {
 }
 
 function writeLocalTheme(value: Theme): void {
-  try { localStorage.setItem(THEME_STORAGE_KEY, value) } catch { /* 忽略 */ }
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, value)
+  } catch {
+    /* 忽略 */
+  }
 }
 /** 是否 macOS，用于显示 ⌘/⇧ 替代 Ctrl */
 const isMac = /mac/i.test(globalThis.navigator?.platform ?? '')
@@ -300,15 +306,18 @@ const editingColumn = computed<ColumnModel | null>(() => {
   const dialog = activeDialog.value
   if (dialog?.kind !== 'column' || !store.model) return null
   if (dialog.columnGroupId) {
-    return store.model.columnGroups.find((group) => group.id === dialog.columnGroupId)
-      ?.columns.find((column) => column.id === dialog.columnId) ?? null
+    return (
+      store.model.columnGroups
+        .find((group) => group.id === dialog.columnGroupId)
+        ?.columns.find((column) => column.id === dialog.columnId) ?? null
+    )
   }
   const owner = [...store.model.tables, ...store.model.views].find((item) => item.id === dialog.ownerId)
   return owner?.columns.find((column) => column.id === dialog.columnId) ?? null
 })
 
 /** 每次打开字段弹窗都生成独立草稿，取消不会污染 XML */
-const editingColumnDraft = computed(() => editingColumn.value ? toColumnDraft(editingColumn.value) : null)
+const editingColumnDraft = computed(() => (editingColumn.value ? toColumnDraft(editingColumn.value) : null))
 
 /** 空关系 id 表示新增，否则从最新投影读取待编辑关系 */
 const editingRelation = computed(() => {
@@ -382,7 +391,10 @@ function handleHistoryShortcut(event: KeyboardEvent): void {
 const pendingDeleteRelationId = shallowRef<string | null>(null)
 
 type DeletableNodeKind = 'table' | 'view' | 'note'
-interface PendingDeleteNode { kind: DeletableNodeKind; id: string }
+interface PendingDeleteNode {
+  kind: DeletableNodeKind
+  id: string
+}
 
 /** 待确认删除的画布节点；表删除确认会额外说明关系和外键级联 */
 const pendingDeleteNode = shallowRef<PendingDeleteNode | null>(null)
@@ -397,9 +409,7 @@ const deletableDetailSelection = computed<PendingDeleteNode | null>(() => {
 
 /** 删除确认中的对象类型名称 */
 const pendingDeleteNodeLabel = computed(() => {
-  const labels = store.zh
-    ? { table: '表', view: '视图', note: '备注' }
-    : { table: 'table', view: 'view', note: 'note' }
+  const labels = store.zh ? { table: '表', view: '视图', note: '备注' } : { table: 'table', view: 'view', note: 'note' }
   return pendingDeleteNode.value ? labels[pendingDeleteNode.value.kind] : ''
 })
 
@@ -407,8 +417,9 @@ const pendingDeleteNodeLabel = computed(() => {
 const pendingDeleteNodeName = computed(() => {
   const pending = pendingDeleteNode.value
   if (!pending || !store.model) return ''
-  const node = [...store.model.tables, ...store.model.views, ...store.model.notes]
-    .find((item) => item.kind === pending.kind && item.id === pending.id)
+  const node = [...store.model.tables, ...store.model.views, ...store.model.notes].find(
+    (item) => item.kind === pending.kind && item.id === pending.id,
+  )
   if (!node) return pending.id
   return ('text' in node ? node.text : node.logicalName || node.physicalName) || pending.id
 })
@@ -584,10 +595,23 @@ function saveNote(draft: NoteDraft): void {
         <button
           class="toolbar__icon"
           type="button"
-          :title="store.zh ? '打开工程文件夹（支持自动保存与同目录导出）' : 'Open project folder (auto-save and in-place export)'"
+          :title="
+            store.zh
+              ? '打开工程文件夹（支持自动保存与同目录导出）'
+              : 'Open project folder (auto-save and in-place export)'
+          "
           @click="handleOpenProjectClick"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 12h10M7 16h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            />
+            <path d="M7 12h10M7 16h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
         </button>
         <button
           v-if="store.recentProjects.length"
@@ -596,7 +620,16 @@ function saveNote(draft: NoteDraft): void {
           :title="store.zh ? '最近打开的工程' : 'Recent projects'"
           @click="projectHistoryOpen = !projectHistoryOpen"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M8 10l4 4 4-4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
         </button>
         <!-- 点击空白处关闭历史下拉 -->
         <div v-if="projectHistoryOpen" class="toolbar__history-backdrop" @click="projectHistoryOpen = false" />
@@ -604,13 +637,24 @@ function saveNote(draft: NoteDraft): void {
           <li v-for="(item, index) in store.recentProjects" :key="`${item.name}-${index}`">
             <button
               type="button"
-              :title="item.id
-                ? (store.zh ? '直接打开（授权仍在时免对话框）' : 'Opens directly while the grant is still valid')
-                : (store.zh ? '按默认目录打开' : 'Open at the default folder')"
+              :title="
+                item.id
+                  ? store.zh
+                    ? '直接打开（授权仍在时免对话框）'
+                    : 'Opens directly while the grant is still valid'
+                  : store.zh
+                    ? '按默认目录打开'
+                    : 'Open at the default folder'
+              "
               @click="handleOpenRecentProject(index)"
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M1.75 3.5h4.2l1.2 1.6h7.1a.75.75 0 0 1 .75.75v7.4a.75.75 0 0 1-.75.75H1.75a.75.75 0 0 1-.75-.75V4.25a.75.75 0 0 1 .75-.75Z" fill="none" stroke="currentColor" stroke-width="1.1" />
+                <path
+                  d="M1.75 3.5h4.2l1.2 1.6h7.1a.75.75 0 0 1 .75.75v7.4a.75.75 0 0 1-.75.75H1.75a.75.75 0 0 1-.75-.75V4.25a.75.75 0 0 1 .75-.75Z"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.1"
+                />
               </svg>
               <span class="toolbar__history-name">{{ item.name }}</span>
               <span v-if="item.label" class="toolbar__history-label">{{ item.label }}</span>
@@ -622,12 +666,21 @@ function saveNote(draft: NoteDraft): void {
       <button
         class="toolbar__icon"
         type="button"
-        :title="store.isProjectMode
-          ? (store.zh ? '在工程内新建 .erm（基于 template.erm）' : 'New .erm in project (from template.erm)')
-          : (store.zh ? '基于模板新建模型' : 'New model from template')"
+        :title="
+          store.isProjectMode
+            ? store.zh
+              ? '在工程内新建 .erm（基于 template.erm）'
+              : 'New .erm in project (from template.erm)'
+            : store.zh
+              ? '基于模板新建模型'
+              : 'New model from template'
+        "
         @click="handleNewFileClick"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
       </button>
       <button
         class="toolbar__icon"
@@ -636,7 +689,15 @@ function saveNote(draft: NoteDraft): void {
         @click="openFile"
       >
         <!-- 打开文件夹图标：单一闭合轮廓 + 顶部 tab 折角，线条粗细/圆角与左右新建、保存图标一致，视觉重量协调 -->
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          />
+        </svg>
       </button>
       <!-- 工程内另存为新路径：只有已在工程模式且打开了文件时可用 -->
       <button
@@ -647,7 +708,23 @@ function saveNote(draft: NoteDraft): void {
         @click="openSaveProjectAsDialog"
       >
         <!-- 保存到工程内另一个位置（带箭头指向一个小文件夹轮廓） -->
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 12v5M9 14l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M12 12v5M9 14l3 3 3-3"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
       </button>
       <button
         class="toolbar__icon"
@@ -656,7 +733,22 @@ function saveNote(draft: NoteDraft): void {
         :title="store.zh ? '另存为' : 'Save as'"
         @click="saveFile"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M17 21v-8H7v8M7 3v5h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M17 21v-8H7v8M7 3v5h8"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          />
+        </svg>
       </button>
       <!-- 新建组 -->
       <span class="toolbar__sep"></span>
@@ -667,7 +759,11 @@ function saveNote(draft: NoteDraft): void {
         :title="store.zh ? '新建表（在画布点击放置）' : 'New table (click canvas to place)'"
         @click="startPlacement('table')"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 9h18" stroke="currentColor" stroke-width="1.8"/><path d="M8 9v11M14 9v11" stroke="currentColor" stroke-width="1.2" opacity="0.6"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="M3 9h18" stroke="currentColor" stroke-width="1.8" />
+          <path d="M8 9v11M14 9v11" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+        </svg>
       </button>
       <button
         class="toolbar__icon"
@@ -676,7 +772,12 @@ function saveNote(draft: NoteDraft): void {
         :title="store.zh ? '新建关系' : 'New relation'"
         @click="openRelation()"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6M4 17h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19 7l3 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h6M4 17h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          <circle cx="16" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <circle cx="16" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="M19 7l3 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
       </button>
       <button
         class="toolbar__icon"
@@ -685,7 +786,17 @@ function saveNote(draft: NoteDraft): void {
         :title="store.zh ? '插入备注（在画布点击放置）' : 'Insert note (click canvas to place)'"
         @click="startPlacement('note')"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h12l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 3v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 13h10M7 17h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M4 3h12l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          />
+          <path d="M16 3v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+          <path d="M7 13h10M7 17h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
       </button>
       <button
         class="toolbar__icon"
@@ -694,7 +805,11 @@ function saveNote(draft: NoteDraft): void {
         :title="store.zh ? '字段组管理' : 'Column group manager'"
         @click="activeDialog = { kind: 'columnGroups' }"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="10" width="16" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="17" width="16" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="3" width="16" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <rect x="4" y="10" width="16" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <rect x="4" y="17" width="16" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" />
+        </svg>
       </button>
       <!-- 视图/导出组 -->
       <span class="toolbar__sep"></span>
@@ -705,18 +820,45 @@ function saveNote(draft: NoteDraft): void {
         :title="store.zh ? '导出' : 'Export'"
         @click="showExport = true"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7 10l5 5 5-5M12 15V3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+          <path
+            d="M7 10l5 5 5-5M12 15V3"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
       </button>
       <!-- 历史组 -->
       <span class="toolbar__sep"></span>
-      <button
-        class="toolbar__icon"
-        type="button"
-        :disabled="!store.canUndo"
-        title="Cmd/Ctrl+Z"
-        @click="store.undo"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v6h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <button class="toolbar__icon" type="button" :disabled="!store.canUndo" title="Cmd/Ctrl+Z" @click="store.undo">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M3 7v6h6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M21 17a9 9 0 0 0-15-6.7L3 13"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
       </button>
       <button
         class="toolbar__icon"
@@ -725,7 +867,24 @@ function saveNote(draft: NoteDraft): void {
         title="Shift+Cmd/Ctrl+Z, Ctrl+Y"
         @click="store.redo"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 7v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M21 7v6h-6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M3 17a9 9 0 0 1 15-6.7L21 13"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
       </button>
       <!-- 设置 -->
       <span class="toolbar__sep"></span>
@@ -736,7 +895,15 @@ function saveNote(draft: NoteDraft): void {
         :title="store.zh ? 'ERM 设置' : 'ERM settings'"
         @click="activeDialog = { kind: 'settings' }"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path
+            d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+          />
+        </svg>
       </button>
       <!-- 放置模式激活时显示取消按钮 -->
       <button
@@ -746,16 +913,24 @@ function saveNote(draft: NoteDraft): void {
         :title="store.zh ? '取消放置（ESC）' : 'Cancel placement (ESC)'"
         @click="cancelPlacement"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15 9l-6 6M9 9l6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="M15 9l-6 6M9 9l6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
       </button>
       <!-- 右侧信息区 -->
       <span class="toolbar__spacer"></span>
       <span v-if="store.model" class="toolbar__file" :title="store.fileName">
-        {{ store.fileName }}<span v-if="store.dirty" class="toolbar__dirty"> *</span>
+        {{ store.fileName }}
+        <span v-if="store.dirty" class="toolbar__dirty">*</span>
       </span>
       <span v-if="store.status" class="muted">{{ store.status }}</span>
       <!-- 自动保存开关：仅工程模式可用，放在右上角帮助按钮之前 -->
-      <label v-if="store.isProjectMode" class="toolbar__autosave" :title="store.zh ? '编辑后自动写回工程文件' : 'Write changes back automatically'">
+      <label
+        v-if="store.isProjectMode"
+        class="toolbar__autosave"
+        :title="store.zh ? '编辑后自动写回工程文件' : 'Write changes back automatically'"
+      >
         <input
           type="checkbox"
           :checked="store.autoSave"
@@ -780,19 +955,39 @@ function saveNote(draft: NoteDraft): void {
         :title="store.zh ? '帮助与快捷键（?）' : 'Help & shortcuts (?'"
         @click="activeDialog = { kind: 'help' }"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-1 .5-1.5 1-1.5 2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17.5" r="0.8" fill="currentColor"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path
+            d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-1 .5-1.5 1-1.5 2.2"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+          <circle cx="12" cy="17.5" r="0.8" fill="currentColor" />
+        </svg>
       </button>
       <button
         class="toolbar__icon"
         type="button"
-        :title="theme === 'dark' ? (store.zh ? '切换到浅色主题' : 'Switch to light theme') : (store.zh ? '切换到深色主题' : 'Switch to dark theme')"
+        :title="
+          theme === 'dark'
+            ? store.zh
+              ? '切换到浅色主题'
+              : 'Switch to light theme'
+            : store.zh
+              ? '切换到深色主题'
+              : 'Switch to dark theme'
+        "
         :aria-label="theme === 'dark' ? '浅色主题' : '深色主题'"
         @click="toggleTheme"
       >
         <svg v-if="theme === 'dark'" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="4.2" fill="currentColor" />
           <g stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-            <path d="M12 2.4v2.4M12 19.2v2.4M2.4 12h2.4M19.2 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7" />
+            <path
+              d="M12 2.4v2.4M12 19.2v2.4M2.4 12h2.4M19.2 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"
+            />
           </g>
         </svg>
         <svg v-else viewBox="0 0 24 24" aria-hidden="true">
@@ -809,11 +1004,7 @@ function saveNote(draft: NoteDraft): void {
     />
 
     <main v-if="store.model" class="workspace">
-      <aside
-        v-if="sidebarVisible"
-        class="app__sidebar"
-        :style="{ width: sidebarWidth + 'px' }"
-      >
+      <aside v-if="sidebarVisible" class="app__sidebar" :style="{ width: sidebarWidth + 'px' }">
         <!-- 侧边栏头部：右上角折叠按钮，替代工具栏上的对象树开关 -->
         <div class="app__sidebar-head">
           <span class="app__sidebar-title">{{ store.zh ? '对象树' : 'Object tree' }}</span>
@@ -824,7 +1015,18 @@ function saveNote(draft: NoteDraft): void {
             :aria-label="store.zh ? '折叠对象树' : 'Hide object tree'"
             @click="sidebarVisible = false"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 9.5 12 12l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <path d="M9 4v16" stroke="currentColor" stroke-width="1.8" />
+              <path
+                d="M14.5 9.5 12 12l2.5 2.5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </button>
         </div>
         <div v-if="store.isProjectMode" class="project-panel">
@@ -840,14 +1042,25 @@ function saveNote(draft: NoteDraft): void {
               :title="store.zh ? '刷新工程文件列表' : 'Refresh project list'"
               @click="void store.refreshProjectFiles()"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true" width="14" height="14"><path d="M4 12a8 8 0 0 1 13.6-5.7L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.6 5.7L4 16M4 20v-4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="14" height="14">
+                <path
+                  d="M4 12a8 8 0 0 1 13.6-5.7L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.6 5.7L4 16M4 20v-4h4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
             </button>
             <button
               class="project-panel__close"
               type="button"
               :title="store.zh ? '关闭工程' : 'Close project'"
               @click="handleCloseProjectClick"
-            >×</button>
+            >
+              ×
+            </button>
           </div>
           <ul class="project-panel__list">
             <li v-for="row in store.projectTreeRows" :key="row.path">
@@ -916,11 +1129,7 @@ function saveNote(draft: NoteDraft): void {
         </div>
         <ObjectTree @open="openSelection" />
       </aside>
-      <div
-        v-if="sidebarVisible"
-        class="app__sidebar-resizer"
-        @mousedown="startResizeSidebar"
-      ></div>
+      <div v-if="sidebarVisible" class="app__sidebar-resizer" @mousedown="startResizeSidebar"></div>
       <!-- 侧边栏折叠后，画布左上角保留展开按钮，提示这里可以展开 -->
       <button
         v-if="!sidebarVisible"
@@ -930,7 +1139,18 @@ function saveNote(draft: NoteDraft): void {
         :aria-label="store.zh ? '展开对象树' : 'Show object tree'"
         @click="sidebarVisible = true"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.8"/><path d="M12.5 9.5 15 12l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="M9 4v16" stroke="currentColor" stroke-width="1.8" />
+          <path
+            d="M12.5 9.5 15 12l-2.5 2.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
       </button>
       <DiagramCanvas
         ref="diagramCanvasRef"
@@ -949,13 +1169,13 @@ function saveNote(draft: NoteDraft): void {
       <div class="empty__card">
         <h1>{{ store.zh ? '查看和编辑 ERMaster 模型' : 'View and edit ERMaster models' }}</h1>
         <p>
-          {{ store.zh
-            ? '点击“打开 .erm”，或把 .erm 文件拖入此窗口。'
-            : 'Open or drop an .erm file.' }}
+          {{ store.zh ? '点击“打开 .erm”，或把 .erm 文件拖入此窗口。' : 'Open or drop an .erm file.' }}
           <br />
-          {{ store.zh
-            ? '所有文件解析和处理，均在本地内完成，不会上传任何数据。'
-            : 'All file parsing and processing are completed locally, and no data will be uploaded.' }}
+          {{
+            store.zh
+              ? '所有文件解析和处理，均在本地内完成，不会上传任何数据。'
+              : 'All file parsing and processing are completed locally, and no data will be uploaded.'
+          }}
         </p>
         <div class="empty__actions">
           <button class="button button--primary" type="button" @click="openFile">
@@ -963,7 +1183,11 @@ function saveNote(draft: NoteDraft): void {
           </button>
         </div>
         <p class="muted empty__hint">
-          {{ store.zh ? '支持画布、弹窗编辑、撤销重做、另存为，以及 DDL、HTML、Excel、SVG、PNG 导出。' : 'Canvas, dialog editing, undo/redo, save-as, and DDL/HTML/Excel/SVG/PNG export are available.' }}
+          {{
+            store.zh
+              ? '支持画布、弹窗编辑、撤销重做、另存为，以及 DDL、HTML、Excel、SVG、PNG 导出。'
+              : 'Canvas, dialog editing, undo/redo, save-as, and DDL/HTML/Excel/SVG/PNG export are available.'
+          }}
         </p>
       </div>
     </main>
@@ -975,7 +1199,9 @@ function saveNote(draft: NoteDraft): void {
       :deletable="Boolean(deletableDetailSelection)"
       :delete-title="store.zh ? '删除对象' : 'Delete object'"
       @close="activeDialog = null"
-      @delete="deletableDetailSelection && requestDeleteNode(deletableDetailSelection.kind, deletableDetailSelection.id)"
+      @delete="
+        deletableDetailSelection && requestDeleteNode(deletableDetailSelection.kind, deletableDetailSelection.id)
+      "
     >
       <DetailPanel />
       <template #footer>
@@ -983,10 +1209,7 @@ function saveNote(draft: NoteDraft): void {
       </template>
     </AppDialog>
 
-    <ColumnGroupManagerDialog
-      v-else-if="activeDialog?.kind === 'columnGroups'"
-      @close="activeDialog = null"
-    />
+    <ColumnGroupManagerDialog v-else-if="activeDialog?.kind === 'columnGroups'" @close="activeDialog = null" />
 
     <SettingsDialog
       v-else-if="activeDialog?.kind === 'settings'"
@@ -1004,34 +1227,92 @@ function saveNote(draft: NoteDraft): void {
       <div class="help">
         <h3 class="help__section">{{ store.zh ? '画布操作' : 'Canvas' }}</h3>
         <ul class="help__list">
-          <li><kbd>{{ store.zh ? '双击画布空白' : 'Double-click empty canvas' }}</kbd> <span>{{ store.zh ? '打开 ERM 设置（画布详情）' : 'Open ERM settings' }}</span></li>
-          <li><kbd>{{ store.zh ? '双击节点' : 'Double-click node' }}</kbd> <span>{{ store.zh ? '编辑表/字段/备注/组/关系' : 'Edit table / column / note / group / relation' }}</span></li>
-          <li><kbd>{{ store.zh ? '鼠标滚轮' : 'Mouse wheel' }}</kbd> <span>{{ store.zh ? '缩放画布' : 'Zoom canvas' }}</span></li>
-          <li><kbd>{{ store.zh ? '拖动节点' : 'Drag node' }}</kbd> <span>{{ store.zh ? '移动位置' : 'Move position' }}</span></li>
-          <li><kbd>{{ store.zh ? '悬停右下角 + 拖拽' : 'Hover bottom-right corner + drag' }}</kbd> <span>{{ store.zh ? '调整节点大小' : 'Resize node' }}</span></li>
+          <li>
+            <kbd>{{ store.zh ? '双击画布空白' : 'Double-click empty canvas' }}</kbd>
+            <span>{{ store.zh ? '打开 ERM 设置（画布详情）' : 'Open ERM settings' }}</span>
+          </li>
+          <li>
+            <kbd>{{ store.zh ? '双击节点' : 'Double-click node' }}</kbd>
+            <span>{{ store.zh ? '编辑表/字段/备注/组/关系' : 'Edit table / column / note / group / relation' }}</span>
+          </li>
+          <li>
+            <kbd>{{ store.zh ? '鼠标滚轮' : 'Mouse wheel' }}</kbd>
+            <span>{{ store.zh ? '缩放画布' : 'Zoom canvas' }}</span>
+          </li>
+          <li>
+            <kbd>{{ store.zh ? '拖动节点' : 'Drag node' }}</kbd>
+            <span>{{ store.zh ? '移动位置' : 'Move position' }}</span>
+          </li>
+          <li>
+            <kbd>{{ store.zh ? '悬停右下角 + 拖拽' : 'Hover bottom-right corner + drag' }}</kbd>
+            <span>{{ store.zh ? '调整节点大小' : 'Resize node' }}</span>
+          </li>
         </ul>
         <h3 class="help__section">{{ store.zh ? '快捷键' : 'Keyboard shortcuts' }}</h3>
         <ul class="help__list">
-          <li><kbd>{{ isMac ? '⌘Z' : 'Ctrl+Z' }}</kbd> <span>{{ store.zh ? '撤销' : 'Undo' }}</span></li>
-          <li><kbd>{{ isMac ? '⇧⌘Z' : 'Ctrl+Y' }}</kbd> <span>{{ store.zh ? '重做' : 'Redo' }}</span></li>
-          <li><kbd>{{ isMac ? '⌘A' : 'Ctrl+A' }}</kbd> <span>{{ store.zh ? '画布上选中第一个可编辑节点' : 'Select first node on canvas' }}</span></li>
-          <li><kbd>{{ isMac ? '⌘C' : 'Ctrl+C' }}</kbd> <span>{{ store.zh ? '复制选中节点到内存剪贴板' : 'Copy selected node to clipboard' }}</span></li>
-          <li><kbd>{{ isMac ? '⌘V' : 'Ctrl+V' }}</kbd> <span>{{ store.zh ? '粘贴节点（偏移位置 + 名称加 _copy）' : 'Paste node (offset + rename _copy)' }}</span></li>
-          <li><kbd>{{ isMac ? '⌘D' : 'Ctrl+D' }}</kbd> <span>{{ store.zh ? '快速复制（原地偏移）' : 'Quick duplicate' }}</span></li>
-          <li><kbd>Delete / Backspace</kbd> <span>{{ store.zh ? '删除选中的表、视图、备注或关系' : 'Delete selected table, view, note, or relation' }}</span></li>
-          <li><kbd>Esc</kbd> <span>{{ store.zh ? '取消放置模式 / 关闭下拉' : 'Cancel placement / close dropdown' }}</span></li>
+          <li>
+            <kbd>{{ isMac ? '⌘Z' : 'Ctrl+Z' }}</kbd>
+            <span>{{ store.zh ? '撤销' : 'Undo' }}</span>
+          </li>
+          <li>
+            <kbd>{{ isMac ? '⇧⌘Z' : 'Ctrl+Y' }}</kbd>
+            <span>{{ store.zh ? '重做' : 'Redo' }}</span>
+          </li>
+          <li>
+            <kbd>{{ isMac ? '⌘A' : 'Ctrl+A' }}</kbd>
+            <span>{{ store.zh ? '画布上选中第一个可编辑节点' : 'Select first node on canvas' }}</span>
+          </li>
+          <li>
+            <kbd>{{ isMac ? '⌘C' : 'Ctrl+C' }}</kbd>
+            <span>{{ store.zh ? '复制选中节点到内存剪贴板' : 'Copy selected node to clipboard' }}</span>
+          </li>
+          <li>
+            <kbd>{{ isMac ? '⌘V' : 'Ctrl+V' }}</kbd>
+            <span>{{ store.zh ? '粘贴节点（偏移位置 + 名称加 _copy）' : 'Paste node (offset + rename _copy)' }}</span>
+          </li>
+          <li>
+            <kbd>{{ isMac ? '⌘D' : 'Ctrl+D' }}</kbd>
+            <span>{{ store.zh ? '快速复制（原地偏移）' : 'Quick duplicate' }}</span>
+          </li>
+          <li>
+            <kbd>Delete / Backspace</kbd>
+            <span>
+              {{ store.zh ? '删除选中的表、视图、备注或关系' : 'Delete selected table, view, note, or relation' }}
+            </span>
+          </li>
+          <li>
+            <kbd>Esc</kbd>
+            <span>{{ store.zh ? '取消放置模式 / 关闭下拉' : 'Cancel placement / close dropdown' }}</span>
+          </li>
         </ul>
         <h3 class="help__section">{{ store.zh ? '关于' : 'About' }}</h3>
         <div class="help__about">
           <p>
-            <template v-if="store.zh">本软件是 <strong>ERMaster</strong> 的 Web 版，核心功能参考 ERMaster for Eclipse 插件实现。该版本能够正常导入和编辑 *.erm 文件，并保持相同的数据存储格式。</template>
-            <template v-else>This is the Web version of <strong>ERMaster</strong>; core features follow the ERMaster for Eclipse plugin. It can import and edit *.erm files and keeps the same data storage format.</template>
+            <template v-if="store.zh">
+              本软件是
+              <strong>ERMaster</strong>
+              的 Web 版，核心功能参考 ERMaster for Eclipse 插件实现。该版本能够正常导入和编辑 *.erm
+              文件，并保持相同的数据存储格式。
+            </template>
+            <template v-else>
+              This is the Web version of
+              <strong>ERMaster</strong>
+              ; core features follow the ERMaster for Eclipse plugin. It can import and edit *.erm files and keeps the
+              same data storage format.
+            </template>
           </p>
-          <p>{{ store.zh ? '作者' : 'Author' }}：<strong>ThinkGem</strong> &nbsp;·&nbsp; {{ store.zh ? '网址' : 'Website' }}：<a href="https://jeesite.com" target="_blank" rel="noopener">jeesite.com</a></p>
+          <p>
+            {{ store.zh ? '作者' : 'Author' }}：
+            <strong>ThinkGem</strong>
+            &nbsp;·&nbsp; {{ store.zh ? '网址' : 'Website' }}：
+            <a href="https://jeesite.com" target="_blank" rel="noopener">jeesite.com</a>
+          </p>
         </div>
       </div>
       <template #footer>
-        <button class="button button--primary" type="button" @click="activeDialog = null">{{ store.zh ? '关闭' : 'Close' }}</button>
+        <button class="button button--primary" type="button" @click="activeDialog = null">
+          {{ store.zh ? '关闭' : 'Close' }}
+        </button>
       </template>
     </AppDialog>
 
@@ -1090,15 +1371,27 @@ function saveNote(draft: NoteDraft): void {
       width="440px"
       @close="pendingDeleteRelationId = null"
     >
-      <p>{{ store.zh ? '确定删除这条关系线条吗？是否同时删除其外键字段？' : 'Delete this relation? Also delete its foreign key columns?' }}</p>
+      <p>
+        {{
+          store.zh
+            ? '确定删除这条关系线条吗？是否同时删除其外键字段？'
+            : 'Delete this relation? Also delete its foreign key columns?'
+        }}
+      </p>
       <p class="muted">
-        {{ store.zh
-          ? '「删除外键字段」会一并移除该关系独占的外键字段（被其他关系共享的字段仅解除关联）；「保留外键字段」仅删除关系，字段保留并转为普通字段。'
-          : '"Delete FK columns" removes foreign key columns owned solely by this relation (shared columns are only unlinked); "Keep FK columns" deletes only the relation and keeps columns as normal fields.' }}
+        {{
+          store.zh
+            ? '「删除外键字段」会一并移除该关系独占的外键字段（被其他关系共享的字段仅解除关联）；「保留外键字段」仅删除关系，字段保留并转为普通字段。'
+            : '"Delete FK columns" removes foreign key columns owned solely by this relation (shared columns are only unlinked); "Keep FK columns" deletes only the relation and keeps columns as normal fields.'
+        }}
       </p>
       <template #footer>
-        <button class="button" type="button" @click="confirmDeleteRelation(false)">{{ store.zh ? '保留外键字段' : 'Keep FK columns' }}</button>
-        <button class="button button--primary" type="button" @click="confirmDeleteRelation(true)">{{ store.zh ? '删除外键字段' : 'Delete FK columns' }}</button>
+        <button class="button" type="button" @click="confirmDeleteRelation(false)">
+          {{ store.zh ? '保留外键字段' : 'Keep FK columns' }}
+        </button>
+        <button class="button button--primary" type="button" @click="confirmDeleteRelation(true)">
+          {{ store.zh ? '删除外键字段' : 'Delete FK columns' }}
+        </button>
       </template>
     </AppDialog>
 
@@ -1110,18 +1403,26 @@ function saveNote(draft: NoteDraft): void {
       @close="pendingDeleteNode = null"
     >
       <p>
-        {{ store.zh
-          ? `确定删除${pendingDeleteNodeLabel}“${pendingDeleteNodeName}”吗？`
-          : `Delete ${pendingDeleteNodeLabel} "${pendingDeleteNodeName}"?` }}
+        {{
+          store.zh
+            ? `确定删除${pendingDeleteNodeLabel}“${pendingDeleteNodeName}”吗？`
+            : `Delete ${pendingDeleteNodeLabel} "${pendingDeleteNodeName}"?`
+        }}
       </p>
       <p v-if="pendingDeleteNode.kind === 'table'" class="muted">
-        {{ store.zh
-          ? '将同时删除与该表相关的所有关系及其独占外键字段；共享外键仅解除相关引用，仍被其他关系使用的字段会保留。'
-          : 'All related relations and their exclusive foreign key columns will also be deleted. Shared columns remain when other relations still use them.' }}
+        {{
+          store.zh
+            ? '将同时删除与该表相关的所有关系及其独占外键字段；共享外键仅解除相关引用，仍被其他关系使用的字段会保留。'
+            : 'All related relations and their exclusive foreign key columns will also be deleted. Shared columns remain when other relations still use them.'
+        }}
       </p>
       <template #footer>
-        <button class="button" type="button" @click="pendingDeleteNode = null">{{ store.zh ? '取消' : 'Cancel' }}</button>
-        <button class="button button--primary" type="button" @click="confirmDeleteNode">{{ store.zh ? '删除' : 'Delete' }}</button>
+        <button class="button" type="button" @click="pendingDeleteNode = null">
+          {{ store.zh ? '取消' : 'Cancel' }}
+        </button>
+        <button class="button button--primary" type="button" @click="confirmDeleteNode">
+          {{ store.zh ? '删除' : 'Delete' }}
+        </button>
       </template>
     </AppDialog>
 
@@ -1133,9 +1434,7 @@ function saveNote(draft: NoteDraft): void {
       @close="handleDirtyCancel"
     >
       <p>
-        {{ store.zh
-          ? '当前文件有未保存的修改。'
-          : 'The current file has unsaved changes.' }}
+        {{ store.zh ? '当前文件有未保存的修改。' : 'The current file has unsaved changes.' }}
       </p>
       <p class="muted" v-if="store.dirtyConfirmationAction === 'close'">
         {{ store.zh ? '关闭工程将放弃所有未保存的修改。' : 'Closing the project discards all unsaved changes.' }}
@@ -1148,7 +1447,9 @@ function saveNote(draft: NoteDraft): void {
       </p>
       <template #footer>
         <button class="button" type="button" @click="handleDirtyCancel">{{ store.zh ? '取消' : 'Cancel' }}</button>
-        <button class="button" type="button" @click="void handleDirtyConfirm(false)">{{ store.zh ? '放弃修改' : 'Discard' }}</button>
+        <button class="button" type="button" @click="void handleDirtyConfirm(false)">
+          {{ store.zh ? '放弃修改' : 'Discard' }}
+        </button>
         <button class="button button--primary" type="button" @click="void handleDirtyConfirm(true)">
           {{ store.zh ? '保存后继续' : 'Save & continue' }}
         </button>
@@ -1163,9 +1464,11 @@ function saveNote(draft: NoteDraft): void {
       @close="activeDialog = null"
     >
       <p class="muted">
-        {{ store.zh
-          ? '输入工程内新的 .erm 相对路径，例如 src/module/core.erm 或 core.erm。'
-          : 'Enter a new .erm relative path within the project, e.g. src/module/core.erm or core.erm.' }}
+        {{
+          store.zh
+            ? '输入工程内新的 .erm 相对路径，例如 src/module/core.erm 或 core.erm。'
+            : 'Enter a new .erm relative path within the project, e.g. src/module/core.erm or core.erm.'
+        }}
       </p>
       <input
         v-model="saveProjectAsPath"
@@ -1178,7 +1481,9 @@ function saveNote(draft: NoteDraft): void {
       <p v-if="store.error" class="banner">{{ store.error }}</p>
       <template #footer>
         <button class="button" type="button" @click="activeDialog = null">{{ store.zh ? '取消' : 'Cancel' }}</button>
-        <button class="button button--primary" type="button" @click="void submitSaveProjectAs()">{{ store.zh ? '保存' : 'Save' }}</button>
+        <button class="button button--primary" type="button" @click="void submitSaveProjectAs()">
+          {{ store.zh ? '保存' : 'Save' }}
+        </button>
       </template>
     </AppDialog>
 
@@ -1190,14 +1495,18 @@ function saveNote(draft: NoteDraft): void {
       @close="activeDialog = null"
     >
       <p class="muted">
-        {{ store.zh
-          ? '输入新文件名（相对工程根），例如 new_module.erm 或 db/my.erm；新文件内容以 template.erm 为模板。宿主会自动创建父目录。'
-          : 'Enter a filename relative to the project root, e.g. new_module.erm or db/my.erm. The new file is created from template.erm. Parent folders are auto-created.' }}
+        {{
+          store.zh
+            ? '输入新文件名（相对工程根），例如 new_module.erm 或 db/my.erm；新文件内容以 template.erm 为模板。宿主会自动创建父目录。'
+            : 'Enter a filename relative to the project root, e.g. new_module.erm or db/my.erm. The new file is created from template.erm. Parent folders are auto-created.'
+        }}
       </p>
       <p v-if="store.pendingCreateOverwrite" class="banner">
-        {{ store.zh
-          ? `文件 ${store.pendingCreateOverwrite} 已存在，是否覆盖磁盘上的文件？`
-          : `${store.pendingCreateOverwrite} already exists. Overwrite the file on disk?` }}
+        {{
+          store.zh
+            ? `文件 ${store.pendingCreateOverwrite} 已存在，是否覆盖磁盘上的文件？`
+            : `${store.pendingCreateOverwrite} already exists. Overwrite the file on disk?`
+        }}
       </p>
       <input
         v-model="createProjectFileName"
@@ -1214,19 +1523,20 @@ function saveNote(draft: NoteDraft): void {
           class="button"
           type="button"
           @click="store.pendingCreateOverwrite ? cancelCreateProjectFileOverwrite() : (activeDialog = null)"
-        >{{ store.zh ? '取消' : 'Cancel' }}</button>
+        >
+          {{ store.zh ? '取消' : 'Cancel' }}
+        </button>
         <button
           v-if="!store.pendingCreateOverwrite"
           class="button button--primary"
           type="button"
           @click="void submitCreateProjectFile()"
-        >{{ store.zh ? '创建' : 'Create' }}</button>
-        <button
-          v-else
-          class="button button--primary"
-          type="button"
-          @click="void confirmCreateProjectFileOverwrite()"
-        >{{ store.zh ? '覆盖' : 'Overwrite' }}</button>
+        >
+          {{ store.zh ? '创建' : 'Create' }}
+        </button>
+        <button v-else class="button button--primary" type="button" @click="void confirmCreateProjectFileOverwrite()">
+          {{ store.zh ? '覆盖' : 'Overwrite' }}
+        </button>
       </template>
     </AppDialog>
 
@@ -1248,13 +1558,17 @@ function saveNote(draft: NoteDraft): void {
           :class="{ 'file-preview__tab--active': previewMode === 'render' }"
           type="button"
           @click="previewMode = 'render'"
-        >{{ store.zh ? '渲染' : 'Rendered' }}</button>
+        >
+          {{ store.zh ? '渲染' : 'Rendered' }}
+        </button>
         <button
           class="file-preview__tab"
           :class="{ 'file-preview__tab--active': previewMode === 'source' }"
           type="button"
           @click="previewMode = 'source'"
-        >{{ store.zh ? '源码' : 'Source' }}</button>
+        >
+          {{ store.zh ? '源码' : 'Source' }}
+        </button>
       </div>
       <iframe
         v-if="previewIsHtml && previewMode === 'render'"
@@ -1264,10 +1578,9 @@ function saveNote(draft: NoteDraft): void {
         referrerpolicy="no-referrer"
         :title="store.projectFilePreview.name"
       ></iframe>
-      <pre
-        v-else-if="store.projectFilePreview.kind === 'text'"
-        class="file-preview__body"
-      >{{ store.projectFilePreview.content }}</pre>
+      <pre v-else-if="store.projectFilePreview.kind === 'text'" class="file-preview__body">{{
+        store.projectFilePreview.content
+      }}</pre>
       <img
         v-if="store.projectFilePreview.kind === 'image' && store.projectFilePreview.dataUrl"
         class="file-preview__image"
@@ -1292,7 +1605,9 @@ function saveNote(draft: NoteDraft): void {
           {{ store.zh ? '用系统应用打开' : 'Open with system app' }}
         </button>
         <button class="button" type="button" @click="void store.revealPreviewInFolder()">{{ fileManagerLabel }}</button>
-        <button class="button" type="button" @click="store.closeProjectFilePreview()">{{ store.zh ? '关闭' : 'Close' }}</button>
+        <button class="button" type="button" @click="store.closeProjectFilePreview()">
+          {{ store.zh ? '关闭' : 'Close' }}
+        </button>
       </template>
     </AppDialog>
     <!-- 保存 / 导出成功提示（工程模式） -->
@@ -1327,7 +1642,9 @@ function saveNote(draft: NoteDraft): void {
 
 .toast-enter-active,
 .toast-leave-active {
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
 }
 
 .toast-enter-from,
@@ -1478,7 +1795,10 @@ function saveNote(draft: NoteDraft): void {
   background: transparent;
   color: var(--text);
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
 }
 
 /* 语言切换按钮：图标位显示 中 / EN 文字 */
@@ -1664,7 +1984,9 @@ function saveNote(draft: NoteDraft): void {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
 }
 
 .app__sidebar-action:hover {
@@ -1703,7 +2025,9 @@ function saveNote(draft: NoteDraft): void {
   cursor: pointer;
   opacity: 0.9;
   box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
-  transition: background-color 0.12s ease, opacity 0.12s ease;
+  transition:
+    background-color 0.12s ease,
+    opacity 0.12s ease;
 }
 
 .app__sidebar-expand:hover {
@@ -1769,7 +2093,10 @@ function saveNote(draft: NoteDraft): void {
   border-radius: 4px;
   cursor: pointer;
   opacity: 0.6;
-  transition: background-color 0.12s ease, opacity 0.12s ease, color 0.12s ease;
+  transition:
+    background-color 0.12s ease,
+    opacity 0.12s ease,
+    color 0.12s ease;
 }
 .project-panel__mini:hover {
   opacity: 1;
@@ -1867,16 +2194,67 @@ function saveNote(draft: NoteDraft): void {
 }
 
 /* 帮助对话框 */
-.help { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 8px; }
-.help__section { margin: 14px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.help__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.help__list li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.help__list kbd { display: inline-block; padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel); font-family: var(--mono); font-size: 12px; min-width: 80px; text-align: center; color: var(--text); }
-.help__list span { color: var(--text); }
-.help__about { margin-top: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
-.help__about p { margin: 4px 0; font-size: 13px; }
-.help__about a { color: var(--accent); text-decoration: none; }
-.help__about a:hover { text-decoration: underline; }
+.help {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0 8px;
+}
+.help__section {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.help__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.help__list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.help__list kbd {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  font-family: var(--mono);
+  font-size: 12px;
+  min-width: 80px;
+  text-align: center;
+  color: var(--text);
+}
+.help__list span {
+  color: var(--text);
+}
+.help__about {
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.help__about p {
+  margin: 4px 0;
+  font-size: 13px;
+}
+.help__about a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.help__about a:hover {
+  text-decoration: underline;
+}
 
 .app__tree {
   height: min(65vh, 640px);
