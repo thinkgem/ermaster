@@ -40,8 +40,10 @@ export interface HostCapabilities {
 export interface ProjectFolderHandle {
   folderHandleId: string
   name: string
-  /** 目录绝对路径（宿主返回，仅用于展示与历史记录） */
-  path?: string
+  /** 历史授权的不透明引用（宿主返回，用于「最近工程」展示与免对话框重开；不含绝对路径） */
+  id?: string
+  /** 宿主脱敏后的路径标签（如 ~/Projects/demo），仅用于展示 */
+  label?: string
 }
 
 /** 工程目录内的一条目（relativePath 以 / 分隔，从工程根算起） */
@@ -84,8 +86,8 @@ interface FileTransferApi {
   cancel(handleId: string): Promise<void>
   onDrop(listener: (files: PickedFile[], meta: { dropId: string; truncated: boolean }) => void): () => void
   onDragState(listener: (active: boolean) => void): () => void
-  /** 原生目录选择框；defaultPath 指定对话框初始目录，用户取消时为 null */
-  pickFolder?(options?: { readOnly?: boolean; defaultPath?: string }): Promise<ProjectFolderHandle | null>
+  /** 原生目录选择框；defaultRef 指定对话框初始目录（历史授权 id），用户取消时为 null */
+  pickFolder?(options?: { readOnly?: boolean; defaultRef?: string }): Promise<ProjectFolderHandle | null>
   /** 递归列出目录内条目；extensions 大小写不敏感过滤 */
   folderList?(folderHandleId: string, options?: { subPath?: string; extensions?: string[] }): Promise<{ entries: ProjectEntry[]; truncated: boolean }>
   /** 读取目录内文件为 UTF-8 文本 */
@@ -94,16 +96,16 @@ interface FileTransferApi {
   folderReadBinary?(folderHandleId: string, relativePath: string): Promise<string>
   /** 在插件外打开文件：app = DBX 页签（SQL），system = 系统默认程序 */
   openFolderFile?(folderHandleId: string, relativePath: string, target: 'app' | 'system'): Promise<void>
-  /** 写入 UTF-8 文本，自动创建父目录；返回最终绝对路径（仅展示用） */
-  folderWriteText?(folderHandleId: string, relativePath: string, content: string, options?: { create?: boolean }): Promise<string>
-  /** 写入 base64 原始字节（PNG/XLSX） */
-  folderWriteBinary?(folderHandleId: string, relativePath: string, dataBase64: string, options?: { create?: boolean; offset?: number }): Promise<string>
+  /** 写入 UTF-8 文本，自动创建父目录；不返回值，绝对路径不会进入沙箱 */
+  folderWriteText?(folderHandleId: string, relativePath: string, content: string, options?: { create?: boolean }): Promise<void>
+  /** 写入 base64 原始字节（PNG/XLSX）；offset 用于超限分块追加 */
+  folderWriteBinary?(folderHandleId: string, relativePath: string, dataBase64: string, options?: { create?: boolean; offset?: number }): Promise<void>
   /** 释放目录句柄 */
   closeFolderHandle?(folderHandleId: string): Promise<void>
-  /** 最近授权过的工程目录（含绝对路径），宿主持久化，用于定位历史工程 */
-  recentFolders?(): Promise<Array<{ name: string; path: string }>>
-  /** 按历史路径免对话框重开目录；宿主只接受本插件授权过的路径 */
-  openFolderPath?(path: string): Promise<ProjectFolderHandle | null>
+  /** 最近授权过的工程目录（不透明 id + 名称 + 脱敏路径标签），宿主持久化，用于定位历史工程 */
+  recentFolders?(): Promise<Array<{ id: string; name: string; label: string }>>
+  /** 按历史授权 id 免对话框重开目录；宿主只接受本插件拿到过的 id */
+  openFolderRef?(reference: string): Promise<ProjectFolderHandle | null>
 }
 
 interface StorageApi {

@@ -30,12 +30,12 @@ export function canUseProjectMode(): boolean {
 
 /**
  * 打开原生目录选择框；用户取消时返回 null。
- * defaultPath 用于把对话框初始位置定位到历史工程目录。
+ * defaultRef 用于把对话框初始位置定位到历史工程目录（不透明 id，不含路径）。
  */
-export async function pickProjectFolder(defaultPath?: string): Promise<ProjectFolderHandle | null> {
+export async function pickProjectFolder(defaultRef?: string): Promise<ProjectFolderHandle | null> {
   const transfer = getHost()?.fileTransfer
   if (!transfer?.pickFolder) return null
-  return transfer.pickFolder(defaultPath ? { defaultPath } : undefined)
+  return transfer.pickFolder(defaultRef ? { defaultRef } : undefined)
 }
 
 /** 递归列出工程内全部文件（扁平列表，relativePath 可直接用于读写） */
@@ -138,23 +138,23 @@ export function canUseHostRecentFolders(): boolean {
   return Boolean(getHost()?.fileTransfer?.recentFolders)
 }
 
-/** 宿主是否支持按历史路径免对话框重开 */
-export function canOpenProjectByPath(): boolean {
-  return Boolean(getHost()?.fileTransfer?.openFolderPath)
+/** 宿主是否支持按历史授权 id 免对话框重开 */
+export function canOpenProjectByRef(): boolean {
+  return Boolean(getHost()?.fileTransfer?.openFolderRef)
 }
 
-/** 读取宿主持久化的最近工程目录（名称 + 绝对路径，跨重启有效） */
-export async function listRecentProjectFolders(): Promise<Array<{ name: string; path: string }>> {
+/** 读取宿主持久化的最近工程目录（不透明 id + 名称 + 脱敏路径，跨重启有效） */
+export async function listRecentProjectFolders(): Promise<Array<{ id: string; name: string; label: string }>> {
   const transfer = getHost()?.fileTransfer
   if (!transfer?.recentFolders) return []
   return transfer.recentFolders()
 }
 
-/** 按历史绝对路径免对话框重开工程目录；失败时调用方回退到原生选择框 */
-export async function openProjectFolderByPath(path: string): Promise<ProjectFolderHandle | null> {
+/** 按历史授权 id 免对话框重开工程目录；失败时调用方回退到原生选择框 */
+export async function openProjectFolderByRef(reference: string): Promise<ProjectFolderHandle | null> {
   const transfer = getHost()?.fileTransfer
-  if (!transfer?.openFolderPath) return null
-  return transfer.openFolderPath(path)
+  if (!transfer?.openFolderRef) return null
+  return transfer.openFolderRef(reference)
 }
 
 /** 取相对路径的所在目录（以 / 分隔），根目录返回空串 */

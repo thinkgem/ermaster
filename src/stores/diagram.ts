@@ -67,13 +67,13 @@ import { uniqueName } from '../core/model/node-factory'
 import { getHost, hostReady, isZhLocale, type ProjectEntry, type ProjectFolderHandle } from '../bridge/host'
 import { onFilesDropped, pickTextFiles, saveBinaryFile, saveTextFile } from '../bridge/files'
 import {
-  canOpenProjectByPath,
+  canOpenProjectByRef,
   canUseHostRecentFolders,
   canUseProjectMode,
   closeProjectFolder,
   listProjectFiles,
   listRecentProjectFolders,
-  openProjectFolderByPath,
+  openProjectFolderByRef,
   pickProjectFolder,
   projectExportPath,
   readProjectBinary,
@@ -274,12 +274,14 @@ function extensionOf(relativePath: string): string {
   return name.includes('.') ? name.split('.').pop()?.toLowerCase() ?? '' : ''
 }
 
-/** 最近工程条目：名称 + 绝对路径，路径用于预设原生目录框位置 */
+/** 最近工程条目：名称 + 历史授权的不透明 id + 脱敏路径标签 */
 interface RecentProject {
   /** 工程目录名 */
   name: string
-  /** 工程目录绝对路径（旧记录为 null） */
-  path: string | null
+  /** 宿主最近授权 id（旧记录或宿主不支持时为 null） */
+  id: string | null
+  /** 宿主脱敏后的路径标签（旧记录为空串），仅用于展示 */
+  label: string
 }
 
 /** 模型工作台 store */
@@ -958,7 +960,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     projectCollapsedDirs.value = new Set()
     projectExpandedDirs.value = new Set()
     projectFiles.value = await listProjectFiles(folder.folderHandleId)
-    rememberRecentProject(folder.name, folder.path ?? null)
+    rememberRecentProject(folder.name, folder.id ?? null, folder.label ?? '')
     const preferred =
       projectFiles.value.find((file) => file.relativePath === projectPath.value && isErmPath(file.relativePath))
       ?? projectFiles.value.find((file) => file.name === fileName.value && isErmPath(file.relativePath))
@@ -979,18 +981,18 @@ export const useDiagramStore = defineStore('diagram', () => {
    * defaultPath 让对话框直接定位到历史工程目录，用户只需确认。
    * 当前文档 dirty 且 force=false 时不真正打开，而是设置 pending 状态让 UI 弹框。
    */
-  async function openProject(force = false, defaultPath?: string): Promise<boolean> {
+  async function openProject(force = false, defaultRef?: string): Promise<boolean> {
     if (!force && dirty.value) {
       dirtyConfirmationAction.value = 'switch-project'
       dirtyConfirmationPending.value = true
-      pendingDirtyAction = () => { void openProject(true, defaultPath) }
+      pendingDirtyAction = () => { void openProject(true, defaultRef) }
       return false
     }
     error.value = ''
     try {
-      const folder = await pickProjectFolder(defaultPath)
+      const folder = await pickProjectFolder(defaultRef)
       if (!folder) return false
-      // 切换工程时不释放旧句柄：宿主在插件卸载时统一清理
+      // 切换工程时不释放旧句柄：宿主在工作台关闭 / 插件卸载时统一清理
       return await bindProjectFolder(folder)
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
@@ -1014,15 +1016,15 @@ export const useDiagramStore = defineStore('diagram', () => {
       return false
     }
     error.value = ''
-    if (entry.path && canOpenProjectByPath()) {
+    if (entry.id && canOpenProjectByRef()) {
       try {
-        const folder = await openProjectFolderByPath(entry.path)
+        const folder = await openProjectFolderByRef(entry.id)
         if (folder) return await bindProjectFolder(folder)
       } catch {
         // 目录已移动或被撤销授权，降级到对话框定位
       }
     }
-    return openProject(true, entry.path ?? undefined)
+    return openProject(true, entry.id ?? undefined)
   }
 
   /** 打开工程内指定 .erm 文件；force=true 时跳过 dirty 检查（如自动保存后重放） */
@@ -1051,17 +1053,24 @@ export const useDiagramStore = defineStore('diagram', () => {
   /** 最近打开过的工程（名称 + 绝对路径，由插件自己持久化） */
   const recentProjects = ref<RecentProject[]>([])
   /**
-   * 读取最近工程（插件存储 → 宿主历史 → localStorage 依次兜底）。
-   * 旧版本只存了名称，这里统一归一化为 { name, path }。
+   * 读取最近工程：优先用宿主的历史（每条都带稳定授权 id 与脱敏路径，
+   * 可直接免对话框重开），宿主不可用时回退到插件存储 / localStorage。
    */
   async function loadRecentProjects(): Promise<void> {
-    let entries: RecentProject[] = readRecentProjectRecords(await readRecentProjectStorage())
-    if (entries.length === 0 && canUseHostRecentFolders()) {
+    let entries: RecentProject[] = []
+    if (canUseHostRecentFolders()) {
       try {
-        entries = (await listRecentProjectFolders()).map((item) => ({ name: item.name, path: item.path }))
+        entries = (await listRecentProjectFolders()).map((item) => ({
+          name: item.name,
+          id: item.id,
+          label: item.label ?? '',
+        }))
       } catch {
-        // 宿主历史不可用时继续尝试 localStorage
+        // 宿主历史不可用时回退到插件本地记录
       }
+    }
+    if (entries.length === 0) {
+      entries = readRecentProjectRecords(await readRecentProjectStorage())
     }
     if (entries.length === 0) {
       try {
@@ -1087,19 +1096,25 @@ export const useDiagramStore = defineStore('diagram', () => {
 
   /**
    * 把持久化值归一化为最近工程列表。
-   * 兼容旧格式：纯字符串数组（只有名称，path 为 null）。
+   * 兼容旧格式：纯字符串数组（只有名称）与带 `path` 的旧记录
+   * （绝对路径已不再回传，旧路径无法映射为授权 id，降级为 null）。
    */
   function readRecentProjectRecords(value: unknown): RecentProject[] {
     if (!Array.isArray(value)) return []
     const records: RecentProject[] = []
     for (const item of value) {
       if (typeof item === 'string' && item) {
-        records.push({ name: item, path: null })
+        records.push({ name: item, id: null, label: '' })
       } else if (item && typeof item === 'object') {
         const name = (item as { name?: unknown }).name
-        const path = (item as { path?: unknown }).path
+        const id = (item as { id?: unknown }).id
+        const label = (item as { label?: unknown }).label
         if (typeof name === 'string' && name) {
-          records.push({ name, path: typeof path === 'string' && path ? path : null })
+          records.push({
+            name,
+            id: typeof id === 'string' && id ? id : null,
+            label: typeof label === 'string' ? label : '',
+          })
         }
       }
     }
@@ -1107,15 +1122,15 @@ export const useDiagramStore = defineStore('diagram', () => {
   }
 
   /**
-   * 记录 / 更新一条最近工程并持久化（最多 10 条，按路径去重）。
-   * 宿主侧也会记录授权目录，这里保存副本以便对话框能预设路径。
+   * 记录 / 更新一条最近工程并持久化（最多 10 条，按授权 id 去重）。
+   * 宿主侧持有真实路径，这里只保存不透明 id 与脱敏标签。
    */
-  function rememberRecentProject(name: string, path: string | null): void {
-    const matches = (item: RecentProject) => (path ? item.path === path : item.name === name)
+  function rememberRecentProject(name: string, id: string | null, label = ''): void {
+    const matches = (item: RecentProject) => (id ? item.id === id : item.name === name)
     const next = recentProjects.value.filter((item) => !matches(item))
-    next.unshift({ name, path })
+    next.unshift({ name, id, label })
     recentProjects.value = next.slice(0, 10)
-    const records = recentProjects.value.map((item) => ({ name: item.name, path: item.path }))
+    const records = recentProjects.value.map((item) => ({ name: item.name, id: item.id, label: item.label }))
     const host = getHost()
     if (host?.storage && host.capabilities.storage !== false) {
       void Promise.resolve(host.storage.set(RECENT_PROJECTS_KEY, records)).catch(() => {

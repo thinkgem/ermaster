@@ -596,8 +596,8 @@ function saveNote(draft: NoteDraft): void {
           <li v-for="(item, index) in store.recentProjects" :key="`${item.name}-${index}`">
             <button
               type="button"
-              :title="item.path
-                ? (store.zh ? `${item.path}（已授权则直接打开，否则定位到该目录）` : `${item.path} (opens directly when still granted)`)
+              :title="item.id
+                ? (store.zh ? '直接打开（授权仍在时免对话框）' : 'Opens directly while the grant is still valid')
                 : (store.zh ? '按默认目录打开' : 'Open at the default folder')"
               @click="handleOpenRecentProject(index)"
             >
@@ -605,7 +605,7 @@ function saveNote(draft: NoteDraft): void {
                 <path d="M1.75 3.5h4.2l1.2 1.6h7.1a.75.75 0 0 1 .75.75v7.4a.75.75 0 0 1-.75.75H1.75a.75.75 0 0 1-.75-.75V4.25a.75.75 0 0 1 .75-.75Z" fill="none" stroke="currentColor" stroke-width="1.1" />
               </svg>
               <span class="toolbar__history-name">{{ item.name }}</span>
-              <span v-if="item.path" class="toolbar__history-path">{{ item.path }}</span>
+              <span v-if="item.label" class="toolbar__history-label">{{ item.label }}</span>
             </button>
           </li>
         </ul>
@@ -1533,16 +1533,16 @@ function saveNote(draft: NoteDraft): void {
   color: var(--muted);
 }
 
-/* 工程名与完整路径分两行显示，路径过长时省略 */
+/* 工程名与脱敏路径分两行显示，过长时省略 */
 .toolbar__history-name,
-.toolbar__history-path {
+.toolbar__history-label {
   grid-column: 2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.toolbar__history-path {
+.toolbar__history-label {
   color: var(--muted);
   font-size: 10px;
 }
