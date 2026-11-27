@@ -50,8 +50,8 @@ describe('HTML 模型报告', () => {
     const html = generateHtml(model, { title: '<title>x', locale: 'zh-CN' })
 
     expect(html).toContain('<!doctype html>')
-    expect(html).toContain('表 (3)')
-    expect(html).toContain('关系 (1)')
+    expect(html).toContain(`表 (${model.tables.length})`)
+    expect(html).toContain(`关系 (${model.relations.length})`)
     expect(html).toContain(`href="#table-0">${escapeHtml(model.tables[0].physicalName)}`)
     expect(html).toContain('&lt;title&gt;x')
     expect(html).not.toContain('<script>alert(1)</script>')

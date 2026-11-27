@@ -34,9 +34,9 @@ describe('core.erm 投影', () => {
   const model = load('core.erm')
 
   it('读出表与词典', () => {
-    // 固定样本的精确数量，防止解析范围悄悄变化
-    expect(model.tables.length).toBe(3)
-    expect(model.words.length).toBe(53)
+    // 固定样本的精确数量，防止解析范围悄悄变化（core.erm 为 JeeSite 完整业务模型）
+    expect(model.tables.length).toBe(37)
+    expect(model.words.length).toBe(272)
     expect(model.database).toBeTruthy()
   })
 
