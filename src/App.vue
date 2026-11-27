@@ -1348,7 +1348,8 @@ function saveNote(draft: NoteDraft): void {
 
 .toolbar__brand {
   font-weight: 700;
-  margin-right: 8px;
+  margin-left: 4px;
+  margin-right: 4px;
 }
 
 .toolbar__file {

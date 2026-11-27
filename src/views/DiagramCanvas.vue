@@ -597,7 +597,7 @@ defineExpose({ startPlacement, cancelPlacement })
         </span>
       </Panel>
       <Panel position="bottom-right" class="diagram-canvas__hint muted">
-        {{ store.zh ? '拖动节点移动 · 鼠标悬停右下角可拖拽调整大小 · 双击节点编辑 · 双击画布打开设置' : 'Drag nodes to move · hover bottom-right to resize · double-click node to edit · double-click canvas for settings' }}
+        {{ store.zh ? '拖动节点移动 · 双击节点编辑 · 双击画布打开设置 · jeesite.com' : 'Drag nodes to move · double-click node to edit · double-click canvas for settings · jeesite.com' }}
       </Panel>
       <template #node-diagram="nodeProps">
         <DiagramNode
