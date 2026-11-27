@@ -18,20 +18,23 @@ import org.insightech.er.editor.persistent.Persistent;
 
 /**
  * 使用 ERMaster 原版 Java 导出链生成样本的 DDL 基线。
- * 参数一：fixtures 目录（自动发现其中的 .erm）；参数二：SQL 输出目录。
+ * 参数一：fixtures 目录；参数二：SQL 输出目录；
+ * 参数三（可选）：逗号分隔的样本名（不含 .erm），不传则自动发现全部样本。
  */
 public class GenerateGoldenDDL {
 
     /** 逐样本、逐方言重新加载模型，避免数据库设置和排序影响后续导出。 */
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) {
-            throw new IllegalArgumentException("用法：GenerateGoldenDDL <fixtures 目录> <输出目录>");
+        if (args.length < 2 || args.length > 3) {
+            throw new IllegalArgumentException("用法：GenerateGoldenDDL <fixtures 目录> <输出目录> [样本名,样本名]");
         }
 
         Path fixtureDirectory = Path.of(args[0]);
         Path outputDirectory = Path.of(args[1]);
         List<String> databaseIds = DBManagerFactory.getAllDBList();
-        List<String> fixtureNames = listFixtures(fixtureDirectory);
+        List<String> fixtureNames = args.length == 3
+            ? List.of(args[2].split(","))
+            : listFixtures(fixtureDirectory);
 
         for (String fixtureName : fixtureNames) {
             for (String databaseId : databaseIds) {

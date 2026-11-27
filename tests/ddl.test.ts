@@ -16,11 +16,11 @@ import { dialectProfiles } from '../src/core/dialect/registry'
 import { ErmDocument } from '../src/core/parser/erm-document'
 
 /**
- * core：JeeSite 常规业务表；
- * test：在 core 基础上补充索引、视图、全局序列、自增列、外键与大写表。
+ * test：在 core 基础上补充索引、视图、全局序列、自增列、外键与大写表，是唯一的 DDL 单元测试样本；
+ * core.erm 是真实业务模型，仅参与投影/HTML 测试，不维护 DDL 基线；
  * template.erm 仅作为新建样本的模版，不参与基线。
  */
-const fixtureNames = ['core', 'test']
+const fixtureNames = ['test']
 
 /** 方言 ID 转为基线文件名片段 */
 function slug(value: string): string {

@@ -1,7 +1,7 @@
 // 调用 ERMaster 原版 Java 导出链，并校验、登记确定性 SQL 基线。
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, delimiter, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -10,12 +10,11 @@ const repositoryRoot = resolve(scriptDirectory, '..')
 const ermasterRoot = resolve(process.argv[2] ?? join(repositoryRoot, '..', 'ermasterr'))
 const fixtureDirectory = resolve(repositoryRoot, 'fixtures')
 const outputDirectory = resolve(fixtureDirectory, 'golden/ddl')
-// 自动发现 fixtures 下的全部 .erm 样本，避免样本列表与基线脚本失同步；
-// template.erm 仅作为新建样本的模版，不参与基线生成。
-const fixtureNames = readdirSync(fixtureDirectory)
-  .filter((name) => name.endsWith('.erm') && name !== 'template.erm')
-  .map((name) => name.slice(0, -'.erm'.length))
-  .sort()
+// 单元测试基线只维护 test.erm：
+// test.erm 覆盖索引、视图、全局序列、自增列、外键（含各方言专有写法）与大写表；
+// core.erm 是真实业务模型，仅参与投影/HTML 测试，不生成 DDL 基线；
+// template.erm 仅作为新建样本的模版，同样不参与基线生成。
+const fixtureNames = ['test']
 const requiredClasses = join(ermasterRoot, 'bin/org/insightech/er/db/DBManagerFactory.class')
 
 if (!existsSync(requiredClasses)) {
@@ -57,6 +56,7 @@ const result = spawnSync(
     join(scriptDirectory, 'GenerateGoldenDDL.java'),
     fixtureDirectory,
     outputDirectory,
+    fixtureNames.map((name) => `${name}.erm`).join(','),
   ],
   { stdio: 'inherit' },
 )
