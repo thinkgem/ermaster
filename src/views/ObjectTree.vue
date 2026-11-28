@@ -167,7 +167,6 @@ function isActive(kind: ObjectSelectionKind, id: string): boolean {
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  border-right: 1px solid var(--border);
 }
 
 .tree__search {
