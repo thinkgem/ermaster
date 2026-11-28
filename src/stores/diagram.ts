@@ -60,6 +60,7 @@ import { uniqueName } from '../core/model/node-factory'
 import { getHost, hostReady, isZhLocale, type ProjectEntry, type ProjectFolderHandle } from '../bridge/host'
 import { onFilesDropped, pickTextFiles, saveBinaryFile, saveTextFile } from '../bridge/files'
 import {
+  DBX_IN_APP_FILE_EXTENSIONS,
   canOpenProjectByRef,
   canUseHostRecentFolders,
   canUseProjectMode,
@@ -247,45 +248,56 @@ function isErmPath(relativePath: string): boolean {
   return relativePath.toLowerCase().endsWith('.erm')
 }
 
-/** 已知的二进制扩展名：不做文本读取，直接提示不支持预览 */
-const BINARY_FILE_EXTENSIONS = new Set([
-  'zip',
-  'gz',
-  'tgz',
-  'bz2',
-  'xz',
-  '7z',
-  'rar',
-  'pdf',
-  'doc',
-  'docx',
-  'xls',
+/**
+ * 工程目录树显示的文件类型：ERMaster 自身格式与导出产物（.erm、HTML 报告、
+ * SVG、PNG、Excel 工作簿），以及 DBX 可在页签打开的 SQL/脚本格式。
+ * 与预览对话框共用 DBX_IN_APP_FILE_EXTENSIONS，避免两处白名单不一致。
+ * projectFiles 仍保留完整列表，供文件存在性判断等其它逻辑使用。
+ */
+const PROJECT_TREE_FILE_EXTENSIONS = new Set([
+  'erm',
+  'html',
+  'htm',
   'xlsx',
-  'xlsm',
-  'ppt',
-  'pptx',
-  'jar',
-  'war',
-  'class',
-  'exe',
-  'dll',
-  'so',
-  'dylib',
-  'bin',
-  'dmg',
-  'pkg',
-  'mp3',
-  'mp4',
-  'mov',
-  'avi',
-  'wav',
-  'ttf',
-  'otf',
-  'woff',
-  'woff2',
-  'db',
-  'sqlite',
-  'parquet',
+  'xls',
+  'png',
+  'svg',
+  ...DBX_IN_APP_FILE_EXTENSIONS,
+])
+
+/**
+ * 可解析为文本并在预览对话框展示的扩展名白名单。
+ * 只列明确能按文本读取的格式（含 DBX 支持的 SQL/脚本与 HTML 报告），
+ * 白名单外的扩展名一律按不可解析处理，不再尝试当文本读取。
+ */
+const TEXT_PREVIEW_FILE_EXTENSIONS = new Set([
+  ...DBX_IN_APP_FILE_EXTENSIONS,
+  'html',
+  'htm',
+  'xhtml',
+  'json',
+  'jsonc',
+  'xml',
+  'yaml',
+  'yml',
+  'md',
+  'markdown',
+  'txt',
+  'csv',
+  'tsv',
+  'log',
+  'ini',
+  'conf',
+  'properties',
+  'env',
+  'sh',
+  'bash',
+  'ps1',
+  'bat',
+  'cmd',
+  'css',
+  'ts',
+  'tsx',
 ])
 
 /** 单个文本预览的大小上限，超过则只展示路径与大小，避免卡顿 */
@@ -469,6 +481,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     }
     const rootNode: Node = { name: '', path: '', isDir: true, children: [] }
     for (const file of projectFiles.value) {
+      if (!PROJECT_TREE_FILE_EXTENSIONS.has(extensionOf(file.relativePath))) continue
       const segments = file.relativePath.split('/')
       let cursor = rootNode
       for (let index = 0; index < segments.length; index += 1) {
@@ -1057,8 +1070,20 @@ export const useDiagramStore = defineStore('diagram', () => {
     if (preferred) {
       await openProjectFile(preferred.relativePath, true)
     } else {
+      // 没有 .erm 也照常进入工程模式：文件树与预览可用，只清空画布上的旧文档
       projectPath.value = ''
-      status.value = zh.value ? '工程内没有 .erm 文件' : 'No .erm files found in this project'
+      document.value = null
+      model.value = null
+      currentText.value = ''
+      savedText.value = ''
+      history.value = []
+      historyIndex.value = -1
+      fileName.value = ''
+      selection.value = { kind: 'diagram' }
+      getHost()?.setTitle?.(folder.name)
+      status.value = zh.value
+        ? '工程内没有 .erm 文件，可预览其它文件或新建 .erm'
+        : 'No .erm file in this project; preview other files or create one'
     }
     return true
   }
@@ -1398,7 +1423,8 @@ export const useDiagramStore = defineStore('diagram', () => {
 
   /**
    * 打开工程树中的条目：.erm 进入编辑器，其他文件在预览对话框内展示路径与内容。
-   * 图片按需加载，SQL 可在 DBX 页签打开，XLSX 等交给系统默认程序。
+   * 图片与文本白名单内的文件可预览，白名单外一律提示不支持；
+   * SQL/脚本可在 DBX 页签打开，其它文件交给系统默认程序。
    */
   async function openProjectEntry(relativePath: string): Promise<void> {
     // 切换条目时先收起上一个预览
@@ -1420,19 +1446,20 @@ export const useDiagramStore = defineStore('diagram', () => {
       await loadPreviewImage()
       return
     }
+    // 白名单外视为不可解析，直接提示不支持，不再尝试读取内容
+    if (!TEXT_PREVIEW_FILE_EXTENSIONS.has(extension)) {
+      projectFilePreview.value = { relativePath, name, size, kind: 'binary', content: '', dataUrl: '' }
+      return
+    }
     if (size !== null && size > MAX_TEXT_PREVIEW_BYTES) {
       projectFilePreview.value = { relativePath, name, size, kind: 'too-large', content: '', dataUrl: '' }
       return
     }
-    if (BINARY_FILE_EXTENSIONS.has(extension)) {
-      projectFilePreview.value = { relativePath, name, size, kind: 'binary', content: '', dataUrl: '' }
-      return
-    }
-    // 未知扩展名也尝试按文本读取：编码不兼容时再提示不支持预览
     try {
       const content = await readProjectText(folder.folderHandleId, relativePath)
       projectFilePreview.value = { relativePath, name, size, kind: 'text', content, dataUrl: '' }
     } catch {
+      // 白名单内但读取或编码失败，同样降级为不可解析
       projectFilePreview.value = { relativePath, name, size, kind: 'binary', content: '', dataUrl: '' }
     }
   }

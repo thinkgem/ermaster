@@ -17,6 +17,34 @@
 import { getHost, type ProjectEntry, type ProjectFolderHandle } from './host'
 import { bytesToBase64 } from './files'
 
+/**
+ * DBX 宿主可在应用内页签打开的 SQL/脚本扩展名，与宿主侧
+ * dbx/apps/desktop/src/lib/sql/sqlFileOpen.ts 的 isSqlOrScriptFilePath 保持一致。
+ * 不在名单内的文件即使以 'app' 传入也会回退到系统默认程序。
+ */
+export const DBX_IN_APP_FILE_EXTENSIONS = new Set([
+  'sql',
+  'ddl',
+  'psql',
+  'plpgsql',
+  'sqlpg',
+  'prc',
+  'fnc',
+  'pkb',
+  'pks',
+  'pck',
+  'pls',
+  'plsql',
+  'tps',
+  'tpb',
+  'trg',
+  'tsql',
+  'spc',
+  'rout',
+  'js',
+  'mjs',
+])
+
 /** 当前宿主是否支持工程模式（目录句柄） */
 export function canUseProjectMode(): boolean {
   const host = getHost()

@@ -23,6 +23,7 @@ import type { RelationDraft } from './core/model/relation-editor'
 import type { ColumnModel } from './core/model/types'
 import type { ErSettingsDraft } from './core/model/settings'
 import { getHost } from './bridge/host'
+import { DBX_IN_APP_FILE_EXTENSIONS } from './bridge/project'
 import ObjectTree from './views/ObjectTree.vue'
 import DetailPanel from './views/DetailPanel.vue'
 import DiagramCanvas from './views/DiagramCanvas.vue'
@@ -122,10 +123,8 @@ const previewExtension = computed(() => {
   const name = path.split('/').pop() ?? ''
   return name.includes('.') ? (name.split('.').pop()?.toLowerCase() ?? '') : ''
 })
-/** SQL/脚本可在 DBX 页签打开 */
-const previewCanOpenInApp = computed(() => ['sql', 'js', 'ts'].includes(previewExtension.value))
-/** 表格类交给系统默认程序打开 */
-const previewCanOpenExternal = computed(() => ['xlsx', 'xls', 'xlsm', 'csv'].includes(previewExtension.value))
+/** SQL/脚本可在 DBX 页签打开（与工程树共用宿主白名单） */
+const previewCanOpenInApp = computed(() => DBX_IN_APP_FILE_EXTENSIONS.has(previewExtension.value))
 /** 系统文件管理器名称（按运行平台显示不同文案） */
 const fileManagerLabel = computed(() => {
   const ua = navigator.userAgent
@@ -1003,7 +1002,7 @@ function saveNote(draft: NoteDraft): void {
       @open-options="activeDialog = { kind: 'settings', tab: 'export' }"
     />
 
-    <main v-if="store.model" class="workspace">
+    <main v-if="store.model || store.isProjectMode" class="workspace">
       <aside v-if="sidebarVisible" class="app__sidebar" :style="{ width: sidebarWidth + 'px' }">
         <!-- 侧边栏头部：右上角折叠按钮，替代工具栏上的对象树开关 -->
         <div class="app__sidebar-head">
@@ -1122,8 +1121,8 @@ function saveNote(draft: NoteDraft): void {
                 <span class="project-panel__label">{{ row.name }}</span>
               </button>
             </li>
-            <li v-if="!store.projectFiles.length" class="project-panel__empty">
-              {{ store.zh ? '工程内没有文件' : 'No files in this project' }}
+            <li v-if="!store.projectTreeRows.length" class="project-panel__empty">
+              {{ store.zh ? '工程内没有可显示的文件' : 'No supported files in this project' }}
             </li>
           </ul>
         </div>
@@ -1152,7 +1151,19 @@ function saveNote(draft: NoteDraft): void {
           />
         </svg>
       </button>
+      <!-- 工程内没有 .erm 时也保持工程界面，只把画布换成引导文案 -->
+      <div v-if="!store.model" class="workspace__placeholder">
+        <strong>{{ store.zh ? '工程内还没有 .erm 模型' : 'No .erm model in this project' }}</strong>
+        <span>
+          {{
+            store.zh
+              ? '可用工具栏加号新建 .erm，或在左侧工程树中点击其它文件预览。'
+              : 'Use the toolbar + button to create an .erm, or preview other files in the project tree.'
+          }}
+        </span>
+      </div>
       <DiagramCanvas
+        v-else
         ref="diagramCanvasRef"
         :auto-fit="staticFileMode"
         @edit-table="openTable"
@@ -1601,7 +1612,7 @@ function saveNote(draft: NoteDraft): void {
         <button v-if="previewCanOpenInApp" class="button" type="button" @click="void store.openPreviewInApp()">
           {{ store.zh ? '在 DBX 中打开' : 'Open in DBX' }}
         </button>
-        <button v-if="previewCanOpenExternal" class="button" type="button" @click="void store.openPreviewExternally()">
+        <button class="button" type="button" @click="void store.openPreviewExternally()">
           {{ store.zh ? '用系统应用打开' : 'Open with system app' }}
         </button>
         <button class="button" type="button" @click="void store.revealPreviewInFolder()">{{ fileManagerLabel }}</button>
@@ -1941,6 +1952,25 @@ function saveNote(draft: NoteDraft): void {
   display: flex;
   overflow: hidden;
   position: relative;
+}
+
+/* 工程已打开但没有 .erm 模型时的画布占位 */
+.workspace__placeholder {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.workspace__placeholder strong {
+  color: var(--text);
+  font-size: 15px;
 }
 
 .app__sidebar {
