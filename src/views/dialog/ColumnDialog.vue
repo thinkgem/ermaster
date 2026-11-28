@@ -7,11 +7,11 @@
 <!-- 字段编辑对话框：参照 Java Basic / Detail 布局，所有输入只修改本地草稿 -->
 <script setup lang="ts">
 import { computed, reactive, shallowRef } from 'vue'
-import type { ColumnDraft } from '../core/model/editor'
-import { getDialectProfile, getSqlType } from '../core/dialect/registry'
-import { useDiagramStore } from '../stores/diagram'
+import type { ColumnDraft } from '../../core/model/editor'
+import { getDialectProfile, getSqlType } from '../../core/dialect/registry'
+import { useDiagramStore } from '../../stores/diagram'
 import AppDialog from './AppDialog.vue'
-import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
+import SearchableSelect, { type SearchableOption } from '../components/SearchableSelect.vue'
 
 const props = withDefaults(
   defineProps<{

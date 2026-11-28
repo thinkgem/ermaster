@@ -7,11 +7,11 @@
 <!-- 备注详情：编辑文本、颜色、字体、居中；尺寸通过画布拖拽调整 -->
 <script setup lang="ts">
 import { computed, reactive } from 'vue'
-import { toNoteDraft, type NoteDraft } from '../core/model/editor'
-import type { NoteModel } from '../core/model/types'
-import { useDiagramStore } from '../stores/diagram'
+import { toNoteDraft, type NoteDraft } from '../../core/model/editor'
+import type { NoteModel } from '../../core/model/types'
+import { useDiagramStore } from '../../stores/diagram'
 import AppDialog from './AppDialog.vue'
-import SearchableSelect from './SearchableSelect.vue'
+import SearchableSelect from '../components/SearchableSelect.vue'
 
 const props = defineProps<{
   note: NoteModel

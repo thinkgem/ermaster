@@ -7,13 +7,13 @@
 <!-- ERM 设置：数据库和导出选项在本地编辑，最外层一次提交 -->
 <script setup lang="ts">
 import { computed, reactive, shallowRef } from 'vue'
-import type { DdlTarget } from '../core/dialect/ddl'
-import { dialectProfiles } from '../core/dialect/registry'
-import type { ErSettingsDraft } from '../core/model/settings'
-import { useDiagramStore } from '../stores/diagram'
+import type { DdlTarget } from '../../core/dialect/ddl'
+import { dialectProfiles } from '../../core/dialect/registry'
+import type { ErSettingsDraft } from '../../core/model/settings'
+import { useDiagramStore } from '../../stores/diagram'
 import AppDialog from './AppDialog.vue'
-import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
-import TablePropertiesFields from './TablePropertiesFields.vue'
+import SearchableSelect, { type SearchableOption } from '../components/SearchableSelect.vue'
+import TablePropertiesFields from '../components/TablePropertiesFields.vue'
 
 const props = defineProps<{
   /** 打开时默认选中的页签，供导出面板直达导出选项 */

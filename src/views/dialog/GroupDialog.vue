@@ -7,8 +7,8 @@
 <!-- 列分组管理：维护组名、字段增删改和组内字段的原生拖拽排序 -->
 <script setup lang="ts">
 import { computed, reactive, shallowRef } from 'vue'
-import { createColumnDraft, type ColumnDraft, type ColumnGroupDraft } from '../core/model/editor'
-import { useDiagramStore } from '../stores/diagram'
+import { createColumnDraft, type ColumnDraft, type ColumnGroupDraft } from '../../core/model/editor'
+import { useDiagramStore } from '../../stores/diagram'
 import AppDialog from './AppDialog.vue'
 import ColumnDialog from './ColumnDialog.vue'
 

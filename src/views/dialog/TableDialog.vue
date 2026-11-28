@@ -19,16 +19,16 @@ import {
   type IndexDraft,
   type TableDraft,
   type TableEntryDraft,
-} from '../core/model/editor'
-import type { TableModel } from '../core/model/types'
-import { useDiagramStore } from '../stores/diagram'
+} from '../../core/model/editor'
+import type { TableModel } from '../../core/model/types'
+import { useDiagramStore } from '../../stores/diagram'
 import AppDialog from './AppDialog.vue'
-import CollapsibleCardHeader from './CollapsibleCardHeader.vue'
+import CollapsibleCardHeader from '../components/CollapsibleCardHeader.vue'
 import ColumnDialog from './ColumnDialog.vue'
 import GroupDialog from './GroupDialog.vue'
-import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
-import TablePropertiesFields from './TablePropertiesFields.vue'
-import { ILLEGAL_PHYSICAL_NAME_PATTERN, RESERVED_PHYSICAL_NAMES } from '../core/model/constants'
+import SearchableSelect, { type SearchableOption } from '../components/SearchableSelect.vue'
+import TablePropertiesFields from '../components/TablePropertiesFields.vue'
+import { ILLEGAL_PHYSICAL_NAME_PATTERN, RESERVED_PHYSICAL_NAMES } from '../../core/model/constants'
 
 const props = defineProps<{
   table: TableModel

@@ -13,11 +13,11 @@ import {
   relationReferenceOptions,
   toRelationDraft,
   type RelationReferenceKind,
-} from '../core/model/relation-editor'
-import type { ColumnModel, DiagramModel, RelationModel } from '../core/model/types'
-import { useDiagramStore } from '../stores/diagram'
+} from '../../core/model/relation-editor'
+import type { ColumnModel, DiagramModel, RelationModel } from '../../core/model/types'
+import { useDiagramStore } from '../../stores/diagram'
 import AppDialog from './AppDialog.vue'
-import SearchableSelect, { type SearchableOption } from './SearchableSelect.vue'
+import SearchableSelect, { type SearchableOption } from '../components/SearchableSelect.vue'
 
 const props = defineProps<{
   relation: RelationModel | null

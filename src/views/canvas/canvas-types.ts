@@ -5,7 +5,7 @@
  */
 
 /** 画布组件之间传递的强类型数据，不包含可变的编辑器状态 */
-import type { NoteModel, RelationModel, TableModel, ViewModel } from '../core/model/types'
+import type { NoteModel, RelationModel, TableModel, ViewModel } from '../../core/model/types'
 
 /** 可显示在画布上的节点 */
 export type CanvasItem = TableModel | ViewModel | NoteModel

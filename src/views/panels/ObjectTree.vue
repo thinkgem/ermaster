@@ -10,7 +10,7 @@
 -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useDiagramStore, type ObjectSelectionKind, type Selection } from '../stores/diagram'
+import { useDiagramStore, type ObjectSelectionKind, type Selection } from '../../stores/diagram'
 
 const emit = defineEmits<{
   open: [selection: Selection]

@@ -8,7 +8,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { BaseEdge, type EdgeProps } from '@vue-flow/core'
-import type { RelationEdgeData } from './canvas-types'
+import type { RelationEdgeData } from './canvas-types.ts'
 
 interface Point {
   x: number

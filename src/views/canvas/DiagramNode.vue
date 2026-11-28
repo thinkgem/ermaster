@@ -8,10 +8,10 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, onBeforeUnmount, type CSSProperties } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
-import { tableEntryRefs, type TableEntryRef } from '../core/model/editor'
-import type { ColumnModel } from '../core/model/types'
-import { useDiagramStore } from '../stores/diagram'
-import type { CanvasNodeData } from './canvas-types'
+import { tableEntryRefs, type TableEntryRef } from '../../core/model/editor'
+import type { ColumnModel } from '../../core/model/types'
+import { useDiagramStore } from '../../stores/diagram'
+import type { CanvasNodeData } from './canvas-types.ts'
 
 const props = defineProps<{
   data: CanvasNodeData
@@ -416,9 +416,13 @@ onBeforeUnmount(cleanupDragListeners)
 
 .diagram-node--note {
   padding: 8px;
-  border-color: color-mix(in srgb, var(--erm-node-color) 65%, #000 35%);
-  background: var(--erm-node-color);
+  border-color: color-mix(in srgb, var(--erm-node-color) 70%, #000 30%);
+  background: color-mix(in srgb, var(--erm-node-color) 90%, var(--bg));
   color: var(--erm-node-text);
+}
+
+.diagram-node--note.diagram-node--selected {
+  border-color: var(--accent);
 }
 
 /* 右下角缩放柄：默认完全透明隐藏，选中节点时淡入 */

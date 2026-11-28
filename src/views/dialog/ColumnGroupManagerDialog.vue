@@ -7,8 +7,8 @@
 <!-- 字段组管理：统一查看、新建、编辑和删除全局字段组 -->
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
-import { toColumnGroupDraft, type ColumnGroupDraft } from '../core/model/editor'
-import { useDiagramStore } from '../stores/diagram'
+import { toColumnGroupDraft, type ColumnGroupDraft } from '../../core/model/editor'
+import { useDiagramStore } from '../../stores/diagram'
 import AppDialog from './AppDialog.vue'
 import GroupDialog from './GroupDialog.vue'
 

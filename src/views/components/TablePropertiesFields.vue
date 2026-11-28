@@ -13,9 +13,9 @@
  -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { TablePropertiesModel } from '../core/model/types'
-import { ALL_COLLATIONS, CHARSET_COLLATIONS, MYSQL_STORAGE_ENGINES } from '../core/model/constants'
-import { useDiagramStore } from '../stores/diagram'
+import type { TablePropertiesModel } from '../../core/model/types'
+import { ALL_COLLATIONS, CHARSET_COLLATIONS, MYSQL_STORAGE_ENGINES } from '../../core/model/constants'
+import { useDiagramStore } from '../../stores/diagram'
 import SearchableSelect from './SearchableSelect.vue'
 
 const props = defineProps<{ model: TablePropertiesModel }>()

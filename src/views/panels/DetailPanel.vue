@@ -10,10 +10,10 @@
 -->
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
-import { useDiagramStore } from '../stores/diagram'
-import { child, childText, type XmlElement } from '../core/xml/types'
-import PropertyEditor from './PropertyEditor.vue'
-import SearchableSelect from './SearchableSelect.vue'
+import { useDiagramStore } from '../../stores/diagram'
+import { child, childText, type XmlElement } from '../../core/xml/types'
+import PropertyEditor from '../components/PropertyEditor.vue'
+import SearchableSelect from '../components/SearchableSelect.vue'
 import type {
   ColumnGroupModel,
   ColumnModel,
@@ -24,7 +24,7 @@ import type {
   TableModel,
   ViewModel,
   WordModel,
-} from '../core/model/types'
+} from '../../core/model/types'
 
 const store = useDiagramStore()
 const selectedColumnId = shallowRef('')

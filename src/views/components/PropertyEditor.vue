@@ -9,7 +9,7 @@
   使用 change 而非 input 提交，确保一次字段提交只生成一条撤销记录。
 -->
 <script setup lang="ts">
-import { childText, type XmlElement } from '../core/xml/types'
+import { childText, type XmlElement } from '../../core/xml/types'
 import SearchableSelect from './SearchableSelect.vue'
 
 /** 下拉选项 */

@@ -10,9 +10,9 @@
 -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { dialectProfiles } from '../core/dialect/registry'
-import { ddlFileName, ddlRelativePath, ddlZipFileName } from '../core/export/paths'
-import { useDiagramStore, type ExportFormat } from '../stores/diagram'
+import { dialectProfiles } from '../../core/dialect/registry'
+import { ddlFileName, ddlRelativePath, ddlZipFileName } from '../../core/export/paths'
+import { useDiagramStore, type ExportFormat } from '../../stores/diagram'
 
 const emit = defineEmits<{
   close: []

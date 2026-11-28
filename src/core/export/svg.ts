@@ -360,9 +360,9 @@ function renderNode(
     `<defs><clipPath id="${clipId}"><rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}"/></clipPath></defs>`,
   ]
   if (item.kind === 'note') {
-    // 备注：与画布一致，使用节点颜色做底色、按对比度选文字颜色
+    // 备注：与画布一致，仅稍微淡化边框和底色，保持原节点色与文字对比关系
     lines.push(
-      `<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${color}" stroke="${palette.border}"/>`,
+      `<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${CARD_RADIUS}" fill="${mixColor(color, background, 0.9)}" stroke="${mixColor(color, '#000000', 0.7)}"/>`,
     )
     const fontSize = item.fontSize > 0 ? item.fontSize : 11
     const lineHeight = Math.round(fontSize * 1.4)
