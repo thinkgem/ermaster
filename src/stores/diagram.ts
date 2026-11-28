@@ -165,6 +165,130 @@ function normalizeExportFormats(value: unknown): ExportFormat[] | null {
   return [...new Set(value.filter((item): item is ExportFormat => EXPORT_FORMAT_IDS.has(item as ExportFormat)))]
 }
 
+/** 深拷贝 XML 子树，用于复制节点 */
+function cloneElement(source: XmlElement, newId?: string): XmlElement {
+  const cloned: XmlElement = {
+    name: source.name,
+    attributes: { ...source.attributes },
+    text: source.text,
+    children: source.children.map((child) => cloneElement(child)),
+  }
+  if (newId) cloned.children = cloned.children.map((child) => (child.name === 'id' ? { ...child, text: newId } : child))
+  for (const child of cloned.children) child.parent = cloned
+  return cloned
+}
+
+/** 读取插件自己的持久化记录；宿主存储不可用时返回 null */
+async function readRecentProjectStorage(): Promise<unknown> {
+  const host = getHost()
+  if (!host?.storage || host.capabilities.storage === false) return null
+  try {
+    return await host.storage.get<unknown>(RECENT_PROJECTS_KEY)
+  } catch {
+    return null
+  }
+}
+
+/** 释放目录句柄（失败不影响本地状态） */
+async function closeProjectFolderHandle(folderHandleId: string): Promise<void> {
+  try {
+    await closeProjectFolder(folderHandleId)
+  } catch {
+    // 句柄可能已被宿主清理，忽略
+  }
+}
+
+/** 读取当前主题的 CSS 变量，作为 SVG/PNG 导出的配色 */
+function exportPalette(): Partial<SvgPalette> {
+  if (typeof window === 'undefined') return {}
+  const styles = getComputedStyle(window.document.documentElement)
+  const read = (name: string, fallback: string): string => styles.getPropertyValue(name).trim() || fallback
+  return {
+    background: read('--bg', '#ffffff'),
+    border: read('--border', '#e3e6eb'),
+    text: read('--text', '#1f2329'),
+    muted: read('--muted', '#7a828e'),
+    accent: read('--accent', '#2f6fed'),
+    panel: read('--panel', '#f7f8fa'),
+  }
+}
+
+/** 读取上次的多数据库选择；优先宿主 storage，再 localStorage，最后会话内存 */
+async function loadDdlDatabases(): Promise<string[] | null> {
+  const host = getHost()
+  if (host?.storage && host.capabilities.storage !== false) {
+    try {
+      const saved = normalizeDdlDatabases(await host.storage.get(DDL_DATABASES_STORAGE_KEY))
+      if (saved !== null) {
+        sessionDdlDatabases = [...saved]
+        writeLocalDdlDatabases(saved)
+        return saved
+      }
+    } catch {
+      // 宿主存储不可用时继续尝试 localStorage
+    }
+  }
+  const localSaved = readLocalDdlDatabases()
+  if (localSaved !== null) {
+    sessionDdlDatabases = [...localSaved]
+    return [...localSaved]
+  }
+  return sessionDdlDatabases === null ? null : [...sessionDdlDatabases]
+}
+
+/** 记住选择顺序；宿主和 localStorage 双写，失败只影响跨会话记忆 */
+async function rememberDdlDatabases(databases: string[]): Promise<void> {
+  const normalized = normalizeDdlDatabases(databases) ?? []
+  sessionDdlDatabases = [...normalized]
+  writeLocalDdlDatabases(normalized)
+  const host = getHost()
+  if (host?.storage && host.capabilities.storage !== false) {
+    try {
+      await host.storage.set(DDL_DATABASES_STORAGE_KEY, normalized)
+    } catch {
+      // 已保留 localStorage 和会话记忆
+    }
+  }
+}
+
+/** 读取上次的导出格式选择；优先宿主 storage，再 localStorage，最后会话内存 */
+async function loadExportFormats(): Promise<ExportFormat[] | null> {
+  const host = getHost()
+  if (host?.storage && host.capabilities.storage !== false) {
+    try {
+      const saved = normalizeExportFormats(await host.storage.get(EXPORT_FORMATS_STORAGE_KEY))
+      if (saved !== null) {
+        sessionExportFormats = [...saved]
+        writeLocalExportFormats(saved)
+        return [...saved]
+      }
+    } catch {
+      // 宿主存储不可用时继续尝试 localStorage
+    }
+  }
+  const localSaved = readLocalExportFormats()
+  if (localSaved !== null) {
+    sessionExportFormats = [...localSaved]
+    return [...localSaved]
+  }
+  return sessionExportFormats === null ? null : [...sessionExportFormats]
+}
+
+/** 记住导出格式顺序；宿主和 localStorage 双写，失败只影响跨会话记忆 */
+async function rememberExportFormats(formats: ExportFormat[]): Promise<void> {
+  const normalized = normalizeExportFormats(formats) ?? []
+  sessionExportFormats = [...normalized]
+  writeLocalExportFormats(normalized)
+  const host = getHost()
+  if (host?.storage && host.capabilities.storage !== false) {
+    try {
+      await host.storage.set(EXPORT_FORMATS_STORAGE_KEY, normalized)
+    } catch {
+      // 已保留 localStorage 和会话记忆
+    }
+  }
+}
+
 /** 当前选中的对象类型 */
 export type SelectionKind =
   | 'diagram'
@@ -240,8 +364,46 @@ function removeNodeReferences(root: XmlElement, nodeId: string): void {
   }
 }
 
-/** 最近工程的本地存储键（保存名称 + 绝对路径；命令旧记录只有名称） */
+/** 最近工程的本地存储键（保存名称 + 不透明授权 id + 脱敏路径标签） */
 const RECENT_PROJECTS_KEY = 'erm.project.recent'
+/** 用户从下拉中删除的历史条目键；宿主历史没有删除接口，只能在插件侧隐藏 */
+const HIDDEN_RECENT_PROJECTS_KEY = 'erm.project.recent.hidden'
+
+/** 读取隐藏名单：宿主存储优先，回退 localStorage */
+async function readHiddenRecentProjects(): Promise<Set<string>> {
+  let values: unknown = null
+  const host = getHost()
+  if (host?.storage && host.capabilities.storage !== false) {
+    try {
+      values = await host.storage.get<unknown>(HIDDEN_RECENT_PROJECTS_KEY)
+    } catch {
+      // 宿主存储不可用时继续尝试 localStorage
+    }
+  }
+  if (!Array.isArray(values)) {
+    try {
+      const raw = localStorage.getItem(HIDDEN_RECENT_PROJECTS_KEY)
+      values = raw ? JSON.parse(raw) : null
+    } catch {
+      // localStorage 不可用时按空名单处理
+    }
+  }
+  return new Set(Array.isArray(values) ? values.filter((item): item is string => typeof item === 'string') : [])
+}
+
+/** 持久化隐藏名单 */
+async function writeHiddenRecentProjects(keys: Set<string>): Promise<void> {
+  const values = [...keys]
+  const host = getHost()
+  if (host?.storage && host.capabilities.storage !== false) {
+    void Promise.resolve(host.storage.set(HIDDEN_RECENT_PROJECTS_KEY, values)).catch(() => {})
+  }
+  try {
+    localStorage.setItem(HIDDEN_RECENT_PROJECTS_KEY, JSON.stringify(values))
+  } catch {
+    // localStorage 不可用时忽略
+  }
+}
 
 /** 判断相对路径是否为 .erm 模型文件（不区分大小写） */
 function isErmPath(relativePath: string): boolean {
@@ -676,20 +838,6 @@ export const useDiagramStore = defineStore('diagram', () => {
       indexesEl.children.splice(indexPosition, 1)
       return true
     })
-  }
-
-  /** 深拷贝 XML 子树，用于复制节点 */
-  function cloneElement(source: XmlElement, newId?: string): XmlElement {
-    const cloned: XmlElement = {
-      name: source.name,
-      attributes: { ...source.attributes },
-      text: source.text,
-      children: source.children.map((child) => cloneElement(child)),
-    }
-    if (newId)
-      cloned.children = cloned.children.map((child) => (child.name === 'id' ? { ...child, text: newId } : child))
-    for (const child of cloned.children) child.parent = cloned
-    return cloned
   }
 
   /** 复制当前选中的节点（表/视图/备注），偏移位置并追加到画布 */
@@ -1172,11 +1320,21 @@ export const useDiagramStore = defineStore('diagram', () => {
 
   /** 最近打开过的工程（名称 + 绝对路径，由插件自己持久化） */
   const recentProjects = ref<RecentProject[]>([])
+  /** 被用户从下拉中移除的历史键（host storage 与 localStorage 双写） */
+  const hiddenRecentProjects = shallowRef<Set<string>>(new Set())
+
+  /** 历史条目的稳定键：优先用不透明授权 id，旧记录退回名称 */
+  function recentProjectKey(item: RecentProject): string {
+    return item.id ? `id:${item.id}` : `name:${item.name}`
+  }
+
   /**
    * 读取最近工程：优先用宿主的历史（每条都带稳定授权 id 与脱敏路径，
    * 可直接免对话框重开），宿主不可用时回退到插件存储 / localStorage。
+   * 已由用户从下拉中删除的条目会被过滤掉。
    */
   async function loadRecentProjects(): Promise<void> {
+    hiddenRecentProjects.value = await readHiddenRecentProjects()
     let entries: RecentProject[] = []
     if (canUseHostRecentFolders()) {
       try {
@@ -1200,18 +1358,9 @@ export const useDiagramStore = defineStore('diagram', () => {
         // 沙箱 iframe 中 localStorage 可能不可用，忽略
       }
     }
-    recentProjects.value = entries.slice(0, 10)
-  }
-
-  /** 读取插件自己的持久化记录；宿主存储不可用时返回 null */
-  async function readRecentProjectStorage(): Promise<unknown> {
-    const host = getHost()
-    if (!host?.storage || host.capabilities.storage === false) return null
-    try {
-      return await host.storage.get<unknown>(RECENT_PROJECTS_KEY)
-    } catch {
-      return null
-    }
+    recentProjects.value = entries
+      .filter((item) => !hiddenRecentProjects.value.has(recentProjectKey(item)))
+      .slice(0, 10)
   }
 
   /**
@@ -1262,6 +1411,35 @@ export const useDiagramStore = defineStore('diagram', () => {
     } catch {
       // 沙箱 iframe 中 localStorage 可能不可用，忽略
     }
+    // 用户重新选择该目录后，历史条目应重新出现
+    if (hiddenRecentProjects.value.delete(recentProjectKey({ name, id, label }))) {
+      void writeHiddenRecentProjects(hiddenRecentProjects.value)
+    }
+  }
+
+  /**
+   * 从下拉历史中移除一条：只改插件侧的列表与隐藏名单，不删除磁盘文件，
+   * 也无法删除宿主持久化的授权记录（宿主没有提供该接口）。
+   */
+  async function forgetRecentProject(index: number): Promise<void> {
+    const target = recentProjects.value[index]
+    if (!target) return
+    const next = recentProjects.value.filter((_, itemIndex) => itemIndex !== index)
+    recentProjects.value = next
+    const hidden = new Set(hiddenRecentProjects.value)
+    hidden.add(recentProjectKey(target))
+    hiddenRecentProjects.value = hidden
+    await writeHiddenRecentProjects(hidden)
+    const records = next.map((item) => ({ name: item.name, id: item.id, label: item.label }))
+    const host = getHost()
+    if (host?.storage && host.capabilities.storage !== false) {
+      void Promise.resolve(host.storage.set(RECENT_PROJECTS_KEY, records)).catch(() => {})
+    }
+    try {
+      localStorage.setItem(RECENT_PROJECTS_KEY, JSON.stringify(records))
+    } catch {
+      // localStorage 不可用时忽略
+    }
   }
 
   /** 关闭工程模式，回到单文件模式；force=true 跳过 dirty 检查 */
@@ -1282,15 +1460,6 @@ export const useDiagramStore = defineStore('diagram', () => {
     projectFiles.value = []
     projectPath.value = ''
     return true
-  }
-
-  /** 释放目录句柄（失败不影响本地状态） */
-  async function closeProjectFolderHandle(folderHandleId: string): Promise<void> {
-    try {
-      await closeProjectFolder(folderHandleId)
-    } catch {
-      // 句柄可能已被宿主清理，忽略
-    }
   }
 
   /** 把当前文档静默写回工程内的原文件（不弹对话框） */
@@ -1555,14 +1724,14 @@ export const useDiagramStore = defineStore('diagram', () => {
   /** 缓存要执行的 close/open 请求，待用户确认后重放 */
   let pendingDirtyAction: (() => void) | null = null
 
-  /** 用户确认后重放被阻塞的行动；autoSave=true 时先静默写回 */
-  async function confirmDirtyClose(autoSave: boolean): Promise<void> {
+  /** 用户确认后重放被阻塞的行动；saveFirst=true 时先静默写回 */
+  async function confirmDirtyClose(saveFirst: boolean): Promise<void> {
     const release = () => {
       dirtyConfirmationPending.value = false
       dirtyConfirmationAction.value = null
       pendingDirtyAction = null
     }
-    if (autoSave) {
+    if (saveFirst) {
       if (isProjectMode.value && projectPath.value) {
         await saveProject()
       } else {
@@ -1639,24 +1808,6 @@ export const useDiagramStore = defineStore('diagram', () => {
   }
 
   /**
-   * 读取当前主题的 CSS 变量，作为 SVG/PNG 导出的配色，
-   * 使导出图片与画布（浅色/深色主题）保持一致的视觉风格。
-   */
-  function exportPalette(): Partial<SvgPalette> {
-    if (typeof window === 'undefined') return {}
-    const styles = getComputedStyle(window.document.documentElement)
-    const read = (name: string, fallback: string): string => styles.getPropertyValue(name).trim() || fallback
-    return {
-      background: read('--bg', '#ffffff'),
-      border: read('--border', '#e3e6eb'),
-      text: read('--text', '#1f2329'),
-      muted: read('--muted', '#7a828e'),
-      accent: read('--accent', '#2f6fed'),
-      panel: read('--panel', '#f7f8fa'),
-    }
-  }
-
-  /**
    * 导出指定格式；所有格式都另存为新文件，不改变 .erm 的保存基线。
    * HTML/SVG 使用 UTF-8 文本，XLSX/PNG 使用同一宿主二进制分块通道。
    */
@@ -1724,82 +1875,6 @@ export const useDiagramStore = defineStore('diagram', () => {
     return exportFile('ddl', targetDatabase)
   }
 
-  /** 读取上次的多数据库选择；优先宿主 storage，再 localStorage，最后会话内存 */
-  async function loadDdlDatabases(): Promise<string[] | null> {
-    const host = getHost()
-    if (host?.storage && host.capabilities.storage !== false) {
-      try {
-        const saved = normalizeDdlDatabases(await host.storage.get(DDL_DATABASES_STORAGE_KEY))
-        if (saved !== null) {
-          sessionDdlDatabases = [...saved]
-          writeLocalDdlDatabases(saved)
-          return saved
-        }
-      } catch {
-        // 宿主存储不可用时继续尝试 localStorage
-      }
-    }
-    const localSaved = readLocalDdlDatabases()
-    if (localSaved !== null) {
-      sessionDdlDatabases = [...localSaved]
-      return [...localSaved]
-    }
-    return sessionDdlDatabases === null ? null : [...sessionDdlDatabases]
-  }
-
-  /** 记住选择顺序；宿主和 localStorage 双写，失败只影响跨会话记忆 */
-  async function rememberDdlDatabases(databases: string[]): Promise<void> {
-    const normalized = normalizeDdlDatabases(databases) ?? []
-    sessionDdlDatabases = [...normalized]
-    writeLocalDdlDatabases(normalized)
-    const host = getHost()
-    if (host?.storage && host.capabilities.storage !== false) {
-      try {
-        await host.storage.set(DDL_DATABASES_STORAGE_KEY, normalized)
-      } catch {
-        // 已保留 localStorage 和会话记忆
-      }
-    }
-  }
-
-  /** 读取上次的导出格式选择；优先宿主 storage，再 localStorage，最后会话内存 */
-  async function loadExportFormats(): Promise<ExportFormat[] | null> {
-    const host = getHost()
-    if (host?.storage && host.capabilities.storage !== false) {
-      try {
-        const saved = normalizeExportFormats(await host.storage.get(EXPORT_FORMATS_STORAGE_KEY))
-        if (saved !== null) {
-          sessionExportFormats = [...saved]
-          writeLocalExportFormats(saved)
-          return [...saved]
-        }
-      } catch {
-        // 宿主存储不可用时继续尝试 localStorage
-      }
-    }
-    const localSaved = readLocalExportFormats()
-    if (localSaved !== null) {
-      sessionExportFormats = [...localSaved]
-      return [...localSaved]
-    }
-    return sessionExportFormats === null ? null : [...sessionExportFormats]
-  }
-
-  /** 记住导出格式顺序；宿主和 localStorage 双写，失败只影响跨会话记忆 */
-  async function rememberExportFormats(formats: ExportFormat[]): Promise<void> {
-    const normalized = normalizeExportFormats(formats) ?? []
-    sessionExportFormats = [...normalized]
-    writeLocalExportFormats(normalized)
-    const host = getHost()
-    if (host?.storage && host.capabilities.storage !== false) {
-      try {
-        await host.storage.set(EXPORT_FORMATS_STORAGE_KEY, normalized)
-      } catch {
-        // 已保留 localStorage 和会话记忆
-      }
-    }
-  }
-
   /**
    * 按用户选择顺序逐个另存 DDL。
    * 所有文件共用同一份 XML 快照，取消或失败立即停止，且不改变文档保存基线和历史。
@@ -1847,6 +1922,8 @@ export const useDiagramStore = defineStore('diagram', () => {
         let written = 0
         for (const target of targets) {
           const relativeName = ddlRelativePath(baseName, target)
+          // 每个方言的写入与失败中止必须按顺序进行
+          // oxlint-disable-next-line eslint/no-await-in-loop
           const ok = await saveProjectExport(
             relativeName,
             generateDdl(snapshot, target),
@@ -2003,6 +2080,7 @@ export const useDiagramStore = defineStore('diagram', () => {
     toggleProjectDir,
     recentProjects,
     openRecentProject,
+    forgetRecentProject,
     loadRecentProjects,
     projectPath,
     autoSave,

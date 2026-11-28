@@ -144,8 +144,10 @@ async function runExport(): Promise<void> {
     for (const format of selectedFormats.value) {
       const label = formats.find((item) => item.id === format)
       progress.value = store.zh ? `正在导出 ${label?.zh ?? format}…` : `Exporting ${label?.en ?? format}…`
-      const saved =
-        format === 'ddl' ? await store.exportDdlBatch([...selectedDatabases.value]) : await store.exportFile(format)
+      // 连续导出必须串行：原生保存对话框与工程写入不能并行，失败也要立即停止
+      const saving = format === 'ddl' ? store.exportDdlBatch([...selectedDatabases.value]) : store.exportFile(format)
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const saved = await saving
       if (!saved) {
         progress.value = store.error || store.status
         return

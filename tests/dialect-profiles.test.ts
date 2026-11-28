@@ -67,7 +67,7 @@ describe('机器生成的方言 profiles', () => {
 
       expect(profile.id).toBe(entry.id)
       expect(Object.keys(profile.supportItems)).toHaveLength(7)
-      expect(profile.reservedWords).toEqual([...profile.reservedWords].sort())
+      expect(profile.reservedWords).toEqual([...profile.reservedWords].toSorted())
       expect(typeIds.size).toBe(profile.types.length)
       expect(profile.types.length).toBeGreaterThan(0)
       expect(profile.typeKeys.length).toBeGreaterThan(0)

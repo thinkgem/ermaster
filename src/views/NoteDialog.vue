@@ -61,13 +61,16 @@ const previewStyle = computed(() => ({
   fontSize: `${Math.max(6, Math.min(72, Number(form.fontSize) || 14))}px`,
 }))
 
+/** RGB 单通道转两位十六进制 */
+function colorPart(value: number): string {
+  return Math.min(255, Math.max(0, Math.round(value)))
+    .toString(16)
+    .padStart(2, '0')
+}
+
 /** RGB 与颜色输入框的十六进制值互转 */
 function toHex(color: { r: number; g: number; b: number }): string {
-  const part = (value: number) =>
-    Math.min(255, Math.max(0, Math.round(value)))
-      .toString(16)
-      .padStart(2, '0')
-  return `#${part(color.r)}${part(color.g)}${part(color.b)}`
+  return `#${colorPart(color.r)}${colorPart(color.g)}${colorPart(color.b)}`
 }
 
 const colorHex = computed({

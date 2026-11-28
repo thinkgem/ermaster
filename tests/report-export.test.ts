@@ -61,14 +61,14 @@ describe('HTML 模型报告', () => {
   })
 })
 
-describe('XLSX 导出', () => {
-  /** 读取工作簿内的 sheet 名称，验证顺序和命名规则 */
-  function sheetNames(bytes: Uint8Array): string[] {
-    const workbook = parseStoredZip(bytes).find((entry) => entry.name === 'xl/workbook.xml')
-    const text = Buffer.from(workbook!.data).toString('utf8')
-    return [...text.matchAll(/<sheet name="([^"]+)"/g)].map((match) => match[1])
-  }
+/** 读取工作簿内的 sheet 名称，验证顺序和命名规则 */
+function sheetNames(bytes: Uint8Array): string[] {
+  const workbook = parseStoredZip(bytes).find((entry) => entry.name === 'xl/workbook.xml')
+  const text = Buffer.from(workbook!.data).toString('utf8')
+  return [...text.matchAll(/<sheet name="([^"]+)"/g)].map((match) => match[1])
+}
 
+describe('XLSX 导出', () => {
   it('生成目录和逐表工作表，所有内容为 inlineStr 且不含公式注入', () => {
     const model = loadModel('test')
     model.tables[0].physicalName = '=1+1'

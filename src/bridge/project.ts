@@ -73,7 +73,7 @@ export async function listProjectFiles(folderHandleId: string): Promise<ProjectE
   const { entries } = await transfer.folderList(folderHandleId)
   return entries
     .filter((entry) => entry.kind === 'file')
-    .sort((left, right) =>
+    .toSorted((left, right) =>
       left.relativePath.localeCompare(right.relativePath, undefined, { numeric: true, sensitivity: 'base' }),
     )
 }
@@ -129,6 +129,8 @@ export async function writeProjectBinary(
   }
   for (let offset = 0; offset < bytes.byteLength; offset += BRIDGE_CHUNK_BYTES) {
     const end = Math.min(offset + BRIDGE_CHUNK_BYTES, bytes.byteLength)
+    // 分块按 offset 顺序追加，不能并行写入
+    // oxlint-disable-next-line eslint/no-await-in-loop
     await transfer.folderWriteBinary(folderHandleId, relativePath, bytesToBase64(bytes.subarray(offset, end)), {
       // 首块截断旧文件，后续块按 offset 顺序追加
       create: offset === 0,

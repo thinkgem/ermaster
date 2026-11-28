@@ -84,11 +84,9 @@ function cardinalityOptions(values: string[], current: string): SearchableOption
   return list.map((value) => ({ value, label: value }))
 }
 
-/** 参照动作：带中文说明，实际值仍是 SQL 标准动作，便于直接生成 DDL */
-function actionOptions(current: string): SearchableOption[] {
-  const values = ['RESTRICT', 'CASCADE', 'NO ACTION', 'SET NULL']
-  if (current && !values.includes(current)) values.push(current)
-  const zhLabel = (v: string): string =>
+/** 参照动作的中文说明，值仍是 SQL 标准动作 */
+function zhReferentialAction(v: string): string {
+  return (
     (
       {
         RESTRICT: '限制(RESTRICT)',
@@ -97,7 +95,14 @@ function actionOptions(current: string): SearchableOption[] {
         'SET NULL': '置空(SET NULL)',
       } as Record<string, string>
     )[v] ?? v
-  return values.map((value) => ({ value, label: store.zh ? zhLabel(value) : value }))
+  )
+}
+
+/** 参照动作：带中文说明，实际值仍是 SQL 标准动作，便于直接生成 DDL */
+function actionOptions(current: string): SearchableOption[] {
+  const values = ['RESTRICT', 'CASCADE', 'NO ACTION', 'SET NULL']
+  if (current && !values.includes(current)) values.push(current)
+  return values.map((value) => ({ value, label: store.zh ? zhReferentialAction(value) : value }))
 }
 
 /** 重新计算外键默认映射：当前关系中引用相同父字段的列优先复用，其余新建 */

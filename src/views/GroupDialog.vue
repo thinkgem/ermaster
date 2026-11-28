@@ -25,10 +25,9 @@ const emit = defineEmits<{
 const store = useDiagramStore()
 const draft = reactive<ColumnGroupDraft>({
   ...props.draft,
-  columns: props.draft.columns.map((column) => ({
-    ...column,
-    autoIncrementSetting: { ...column.autoIncrementSetting },
-  })),
+  columns: props.draft.columns.map((column) =>
+    Object.assign({}, column, { autoIncrementSetting: { ...column.autoIncrementSetting } }),
+  ),
 })
 const selectedColumnId = shallowRef('')
 const editingColumnId = shallowRef('')
@@ -106,10 +105,9 @@ function save(): void {
   validationError.value = ''
   emit('save', {
     ...draft,
-    columns: draft.columns.map((column) => ({
-      ...column,
-      autoIncrementSetting: { ...column.autoIncrementSetting },
-    })),
+    columns: draft.columns.map((column) =>
+      Object.assign({}, column, { autoIncrementSetting: { ...column.autoIncrementSetting } }),
+    ),
   })
 }
 </script>

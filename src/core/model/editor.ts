@@ -248,7 +248,7 @@ export function writeNoteDraft(model: DiagramModel, noteId: string, draft: NoteD
     changed
   // referenced_table_id：空值时移除，非空时设置
   const refId = draft.referencedTableId.trim()
-  const existing = note.source.children.find((child) => child.name === 'referenced_table_id')
+  const existing = note.source.children.find((node) => node.name === 'referenced_table_id')
   if (refId) {
     changed = writeElementField(note.source, 'referenced_table_id', refId) || changed
   } else if (existing) {

@@ -41,9 +41,12 @@ export async function pickTextFiles(options?: { multiple?: boolean }): Promise<{
     const result: { name: string; text: string }[] = []
     for (const file of files) {
       try {
+        // 读取与释放句柄必须按文件配对串行，避免句柄交叉取消
+        // oxlint-disable-next-line eslint/no-await-in-loop
         const bytes = await readWholeFile(file)
         result.push({ name: file.name, text: new TextDecoder('utf-8').decode(bytes) })
       } finally {
+        // oxlint-disable-next-line eslint/no-await-in-loop
         await host.fileTransfer.cancel(file.handleId)
       }
     }
@@ -58,6 +61,8 @@ async function readWholeFile(file: PickedFile): Promise<Uint8Array> {
   const parts: Uint8Array[] = []
   let offset = 0
   for (;;) {
+    // offset 依赖上一块长度，只能串行读取
+    // oxlint-disable-next-line eslint/no-await-in-loop
     const chunk = await transfer.read(file.handleId, offset, CHUNK_SIZE)
     parts.push(base64ToBytes(chunk.dataBase64))
     if (chunk.eof) break
@@ -80,17 +85,15 @@ function pickWithInput(multiple: boolean): Promise<{ name: string; text: string 
     input.type = 'file'
     input.accept = '.erm'
     input.multiple = multiple
-    input.onchange = async () => {
+    input.addEventListener('change', async () => {
       try {
         const files = Array.from(input.files ?? [])
-        const result = []
-        for (const file of files) result.push({ name: file.name, text: await file.text() })
-        resolve(result)
+        resolve(await Promise.all(files.map(async (file) => ({ name: file.name, text: await file.text() }))))
       } catch (error) {
         reject(error)
       }
-    }
-    input.oncancel = () => resolve([])
+    })
+    input.addEventListener('cancel', () => resolve([]))
     input.click()
   })
 }
@@ -113,6 +116,8 @@ export async function saveBinaryFile(name: string, bytes: Uint8Array, contentTyp
       let offset = 0
       while (offset < bytes.length) {
         const end = Math.min(offset + (target.chunkBytes || CHUNK_SIZE), bytes.length)
+        // nextOffset 决定下一块起点，写入必须串行
+        // oxlint-disable-next-line eslint/no-await-in-loop
         const { nextOffset } = await host.fileTransfer.write(
           target.handleId,
           offset,
@@ -149,8 +154,11 @@ export function onFilesDropped(listener: (files: { name: string; text: string }[
     const result: { name: string; text: string }[] = []
     for (const file of files) {
       if (!file.name.toLowerCase().endsWith('.erm')) continue
+      // 读取与释放句柄必须按文件配对串行，避免句柄交叉取消
+      // oxlint-disable-next-line eslint/no-await-in-loop
       const bytes = await readWholeFile(file)
       result.push({ name: file.name, text: new TextDecoder('utf-8').decode(bytes) })
+      // oxlint-disable-next-line eslint/no-await-in-loop
       await host.fileTransfer!.cancel(file.handleId)
     }
     if (result.length) listener(result)

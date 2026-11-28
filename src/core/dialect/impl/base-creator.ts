@@ -32,7 +32,7 @@ export class DdlCreator {
     protected readonly ddlTarget: DdlTarget,
     commonTableProperties?: TablePropertiesModel,
   ) {
-    this.tables = [...diagram.tables].sort(compareTables)
+    this.tables = [...diagram.tables].toSorted(compareTables)
     this.commonTableProperties = commonTableProperties ?? {
       schema: '',
       tablespaceId: '',
@@ -310,7 +310,7 @@ export class DdlCreator {
     const tableById = new Map(this.tables.map((item) => [item.id, item]))
     return this.diagram.relations
       .filter((relation) => relation.sourceTableId === table.id)
-      .sort((left, right) => {
+      .toSorted((left, right) => {
         const leftTarget = tableById.get(left.targetTableId)
         const rightTarget = tableById.get(right.targetTableId)
         return leftTarget && rightTarget ? compareTables(leftTarget, rightTarget) : 0
@@ -358,7 +358,7 @@ export class DdlCreator {
     const tableById = new Map(this.tables.map((item) => [item.id, item]))
     return this.diagram.relations
       .filter((relation) => relation.targetTableId === table.id)
-      .sort((left, right) => {
+      .toSorted((left, right) => {
         const leftSource = tableById.get(left.sourceTableId)
         const rightSource = tableById.get(right.sourceTableId)
         return leftSource && rightSource ? compareTables(leftSource, rightSource) : 0

@@ -204,11 +204,28 @@ function handleOpenProjectClick(): void {
 }
 /** 工程历史下拉是否展开 */
 const projectHistoryOpen = ref(false)
+/** 待确认删除的历史条目标号；null 表示没有待删除项 */
+const pendingDeleteRecentIndex = shallowRef<number | null>(null)
 /** 从历史目录打开工程：本次会话内可直接秒开，否则回退到目录选择框 */
 function handleOpenRecentProject(index: number): void {
   projectHistoryOpen.value = false
   void store.openRecentProject(index)
 }
+/** 请求删除历史条目：只叠加确认框，不直接改列表 */
+function handleDeleteRecentProject(index: number): void {
+  pendingDeleteRecentIndex.value = index
+}
+/** 确认删除历史条目（仅插件侧隐藏，不影响磁盘文件） */
+async function confirmDeleteRecentProject(): Promise<void> {
+  const index = pendingDeleteRecentIndex.value
+  pendingDeleteRecentIndex.value = null
+  if (index !== null) await store.forgetRecentProject(index)
+}
+/** 确认框中显示的历史条目名称 */
+const pendingDeleteRecentName = computed(() => {
+  const index = pendingDeleteRecentIndex.value
+  return index === null ? '' : (store.recentProjects[index]?.name ?? '')
+})
 /** dirty 确认后执行自动保存再重放被阻塞的行动 */
 async function handleDirtyConfirm(saveFirst: boolean): Promise<void> {
   await store.confirmDirtyClose(saveFirst)
@@ -635,6 +652,7 @@ function saveNote(draft: NoteDraft): void {
         <ul v-if="projectHistoryOpen" class="toolbar__history">
           <li v-for="(item, index) in store.recentProjects" :key="`${item.name}-${index}`">
             <button
+              class="toolbar__history-open"
               type="button"
               :title="
                 item.id
@@ -657,6 +675,24 @@ function saveNote(draft: NoteDraft): void {
               </svg>
               <span class="toolbar__history-name">{{ item.name }}</span>
               <span v-if="item.label" class="toolbar__history-label">{{ item.label }}</span>
+            </button>
+            <button
+              class="toolbar__history-delete"
+              type="button"
+              :title="store.zh ? '从历史中删除' : 'Remove from history'"
+              :aria-label="store.zh ? '从历史中删除' : 'Remove from history'"
+              @click="handleDeleteRecentProject(index)"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M3.5 4.5h9M6 4.5V3h4v1.5M4.5 4.5l.5 8h6l.5-8M6.5 7v3.5M9.5 7v3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
             </button>
           </li>
         </ul>
@@ -1375,6 +1411,37 @@ function saveNote(draft: NoteDraft): void {
       @delete="requestDeleteNode('note', activeDialog.noteId)"
     />
 
+    <!-- 删除工程历史确认：只从插件下拉隐藏，不删除文件，也不修改宿主授权记录 -->
+    <AppDialog
+      v-if="pendingDeleteRecentIndex !== null"
+      :title="store.zh ? '删除历史记录' : 'Remove from history'"
+      width="440px"
+      @close="pendingDeleteRecentIndex = null"
+    >
+      <p>
+        {{
+          store.zh
+            ? `确定从历史记录中删除“${pendingDeleteRecentName}”吗？`
+            : `Remove "${pendingDeleteRecentName}" from history?`
+        }}
+      </p>
+      <p class="muted">
+        {{
+          store.zh
+            ? '只会从本插件的历史下拉中移除，不会删除磁盘上的工程文件。之后可用工具栏“打开工程”重新选择目录，生成新的授权。'
+            : 'Only hides it from this plugin’s history. Files on disk are untouched; use the toolbar open-folder button to grant access again.'
+        }}
+      </p>
+      <template #footer>
+        <button class="button" type="button" @click="pendingDeleteRecentIndex = null">
+          {{ store.zh ? '取消' : 'Cancel' }}
+        </button>
+        <button class="button button--primary" type="button" @click="void confirmDeleteRecentProject()">
+          {{ store.zh ? '删除' : 'Remove' }}
+        </button>
+      </template>
+    </AppDialog>
+
     <!-- 删除关系确认：两个选项都删除关系，区别在是否同时删除外键字段；关闭则中止 -->
     <AppDialog
       v-if="pendingDeleteRelationId"
@@ -1862,6 +1929,12 @@ function saveNote(draft: NoteDraft): void {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
 }
 
+/* 每行：打开按钮占满剩余宽度，右侧固定放删除按钮 */
+.toolbar__history li {
+  display: flex;
+  align-items: center;
+}
+
 .toolbar__history button {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr);
@@ -1878,8 +1951,30 @@ function saveNote(draft: NoteDraft): void {
   cursor: pointer;
 }
 
+.toolbar__history-open {
+  flex: 1;
+  min-width: 0;
+}
+
+.toolbar__history-delete {
+  display: inline-flex;
+  flex: 0 0 26px;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 2px;
+  padding: 0;
+  color: var(--muted);
+}
+
 .toolbar__history button:hover {
   background: var(--hover);
+}
+
+.toolbar__history-delete:hover {
+  background: rgb(211 47 47 / 10%);
+  color: var(--danger, #d32f2f);
 }
 
 .toolbar__history svg {

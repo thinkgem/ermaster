@@ -12,18 +12,20 @@ import ELK from 'elkjs/lib/elk.bundled.js'
 import type { ElkNode } from 'elkjs'
 
 interface WorkerScope {
-  onmessage: ((event: MessageEvent<ElkNode>) => void) | null
+  addEventListener: (type: 'message', listener: (event: MessageEvent<ElkNode>) => void) => void
   postMessage: (message: { result?: ElkNode; error?: string }) => void
 }
 
 const scope = self as unknown as WorkerScope
 const elk = new ELK()
 
-scope.onmessage = async (event) => {
+scope.addEventListener('message', async (event) => {
   try {
     const result = await elk.layout(event.data)
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker 作用域的 postMessage 没有 targetOrigin 参数
     scope.postMessage({ result })
   } catch (cause) {
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker 作用域的 postMessage 没有 targetOrigin 参数
     scope.postMessage({ error: cause instanceof Error ? cause.message : String(cause) })
   }
-}
+})

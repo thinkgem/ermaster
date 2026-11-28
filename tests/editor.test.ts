@@ -107,7 +107,7 @@ describe('表与字段草稿编辑', () => {
     draft.entries.push({ kind: 'column', column })
     const oldWordCount = model.words.length
     const oldIds = new Set([
-      ...model.tables.flatMap((item) => item.columns.map((item) => item.id)),
+      ...model.tables.flatMap((item) => item.columns.map((col) => col.id)),
       ...model.words.map((item) => item.id),
     ])
 

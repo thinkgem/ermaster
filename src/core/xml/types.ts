@@ -47,7 +47,7 @@ export function createLeaf(name: string, text = ''): XmlElement {
 /** 创建容器元素 */
 export function createElement(name: string, children: XmlElement[] = []): XmlElement {
   const element: XmlElement = { name, attributes: {}, text: null, children }
-  for (const child of children) child.parent = element
+  for (const item of children) item.parent = element
   return element
 }
 

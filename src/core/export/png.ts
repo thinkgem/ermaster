@@ -24,8 +24,8 @@ function svgSize(svg: string): { width: number; height: number } {
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image()
-    image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('SVG 图像加载失败，无法导出 PNG'))
+    image.addEventListener('load', () => resolve(image), { once: true })
+    image.addEventListener('error', () => reject(new Error('SVG 图像加载失败，无法导出 PNG')), { once: true })
     image.src = url
   })
 }

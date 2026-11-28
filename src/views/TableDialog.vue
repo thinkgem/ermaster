@@ -366,7 +366,7 @@ function validateUniqueKeys(): boolean {
       tab.value = 'unique'
       return false
     }
-    const signature = [...key.columnIds].sort().join(',')
+    const signature = [...key.columnIds].toSorted().join(',')
     if (signatures.has(signature)) {
       validationError.value = store.zh ? '存在字段组合相同的组合唯一键' : 'Two complex unique keys use the same columns'
       tab.value = 'unique'

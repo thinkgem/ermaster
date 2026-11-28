@@ -149,12 +149,12 @@ const edges = computed<Edge<RelationEdgeData>[] | Edge[]>(() => {
   if (!model) return []
 
   // 计算每条关系的散开位置（纯函数，不修改任何状态）
-  const nodes = collectNodeGeoms(model, { resizedIds: resizedIds.value })
-  const computed = computeRelationOffsets(model.relations, nodes)
+  const geomNodes = collectNodeGeoms(model, { resizedIds: resizedIds.value })
+  const offsets = computeRelationOffsets(model.relations, geomNodes)
 
   const result: Edge<RelationEdgeData>[] = []
   for (const relation of model.relations) {
-    const off = computed.get(relation.id)
+    const off = offsets.get(relation.id)
     if (!off) continue
     result.push({
       id: relation.id,
@@ -288,12 +288,11 @@ watch(
 function previewResize(id: string, size: { width: number; height: number }): void {
   nodes.value = nodes.value.map((node) =>
     node.id === id
-      ? {
-          ...node,
+      ? Object.assign({}, node, {
           width: size.width,
           height: size.height,
           style: { ...node.style, width: `${size.width}px`, height: `${size.height}px` },
-        }
+        })
       : node,
   )
 }
@@ -369,7 +368,7 @@ function confirmAutoLayout(): boolean {
 
 /** 简单的 N 列网格布局，用于没有关系时的整齐排列 */
 function gridLayout(
-  nodes: { id: string; width: number; height: number }[],
+  gridNodes: { id: string; width: number; height: number }[],
   cols: number,
   startX = 40,
   startY = 40,
@@ -378,14 +377,14 @@ function gridLayout(
 ) {
   const result: { id: string; x: number; y: number }[] = []
   let rowHeight = 0
-  nodes.forEach((node, idx) => {
+  gridNodes.forEach((node, idx) => {
     const col = idx % cols
     const row = Math.floor(idx / cols)
     if (col === 0) rowHeight = 0
     result.push({
       id: node.id,
-      x: startX + col * (Math.max(...nodes.map((n) => n.width)) + gapX),
-      y: startY + row * (Math.max(...nodes.map((n) => n.height)) + gapY),
+      x: startX + col * (Math.max(...gridNodes.map((n) => n.width)) + gapX),
+      y: startY + row * (Math.max(...gridNodes.map((n) => n.height)) + gapY),
     })
     rowHeight = Math.max(rowHeight, node.height)
   })
@@ -441,11 +440,18 @@ async function autoLayout(): Promise<void> {
           })),
       }
       const result = await new Promise<ElkNode>((resolve, reject) => {
-        worker.onmessage = (event: MessageEvent<{ result?: ElkNode; error?: string }>) => {
-          if (event.data.result) resolve(event.data.result)
-          else reject(new Error(event.data.error || 'ELK 未返回布局结果'))
-        }
-        worker.onerror = (event) => reject(new Error(event.message || 'ELK Worker 启动失败'))
+        worker.addEventListener(
+          'message',
+          (event: MessageEvent<{ result?: ElkNode; error?: string }>) => {
+            if (event.data.result) resolve(event.data.result)
+            else reject(new Error(event.data.error || 'ELK 未返回布局结果'))
+          },
+          { once: true },
+        )
+        worker.addEventListener('error', (event) => reject(new Error(event.message || 'ELK Worker 启动失败')), {
+          once: true,
+        })
+        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker.postMessage 不接受 targetOrigin
         worker.postMessage(graph)
       })
       positions = (result.children ?? []).map((node) => ({ id: node.id, x: node.x ?? 0, y: node.y ?? 0 }))

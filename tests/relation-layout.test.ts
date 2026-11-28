@@ -41,7 +41,7 @@ describe('computeRelationOffsets', () => {
     expect(offsets.get('r2')!.sourceSide).toBe('right')
     expect(offsets.get('r3')!.targetSide).toBe('right')
     // N=3 居中散开：25 / 50 / 75，互不重叠
-    expect(aRight.sort((a, b) => a! - b!)).toEqual([25, 50, 75])
+    expect(aRight.toSorted((a, b) => a! - b!)).toEqual([25, 50, 75])
   })
 
   it('同一条边按对端节点位置排序，避免交叉', () => {
