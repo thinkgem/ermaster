@@ -135,7 +135,7 @@ function normalizeDdlDatabases(value: unknown): string[] | null {
 const EXPORT_FORMATS_STORAGE_KEY = 'erm.export.formats'
 
 /** 全部合法导出格式，用于过滤历史残留值 */
-const EXPORT_FORMAT_IDS: readonly ExportFormat[] = ['ddl', 'html', 'xlsx', 'svg', 'png']
+const EXPORT_FORMAT_IDS: ReadonlySet<ExportFormat> = new Set(['ddl', 'html', 'xlsx', 'svg', 'png'])
 
 /** localStorage 安全读写，宿主不可用时兜底 */
 function readLocalExportFormats(): ExportFormat[] | null {
@@ -161,7 +161,7 @@ let sessionExportFormats: ExportFormat[] | null = null
 /** 清理持久化值并保持用户勾选顺序；返回 null 表示无有效历史 */
 function normalizeExportFormats(value: unknown): ExportFormat[] | null {
   if (!Array.isArray(value)) return null
-  return [...new Set(value.filter((item): item is ExportFormat => EXPORT_FORMAT_IDS.includes(item as ExportFormat)))]
+  return [...new Set(value.filter((item): item is ExportFormat => EXPORT_FORMAT_IDS.has(item as ExportFormat)))]
 }
 
 /** 当前选中的对象类型 */

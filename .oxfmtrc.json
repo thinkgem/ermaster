@@ -15,14 +15,5 @@
   "endOfLine": "lf",
   "insertFinalNewline": true,
   "sortPackageJson": false,
-  "ignorePatterns": [
-    "dist/**",
-    "dist-static/**",
-    "ui/**",
-    "node_modules/**",
-    ".dbx-dev/**",
-    "fixtures/**",
-    "assets/**",
-    "*.iml"
-  ]
+  "ignorePatterns": ["dist/**", "dist-dbx/**", "node_modules/**", "fixtures/**", "assets/**", "*.iml"]
 }

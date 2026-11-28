@@ -1228,7 +1228,7 @@ function saveNote(draft: NoteDraft): void {
         <h3 class="help__section">{{ store.zh ? '画布操作' : 'Canvas' }}</h3>
         <ul class="help__list">
           <li>
-            <kbd>{{ store.zh ? '双击画布空白' : 'Double-click empty canvas' }}</kbd>
+            <kbd>{{ store.zh ? '双击画布' : 'Double-click canvas' }}</kbd>
             <span>{{ store.zh ? '打开 ERM 设置（画布详情）' : 'Open ERM settings' }}</span>
           </li>
           <li>

@@ -10,7 +10,7 @@
   "engines": { "host_api": "1" },
   "permissions": ["host.workbench", "host.storage"],
   "entrypoints": {
-    "ui": { "root": "ui", "entry": "ui/index.html" }
+    "ui": { "root": "dist", "entry": "dist/index.html" }
   },
   "contributions": [
     {

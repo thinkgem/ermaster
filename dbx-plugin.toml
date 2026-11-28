@@ -1,7 +1,7 @@
 schema_version = 1
 
 [package]
-include = ["assets", "ui"]
+include = ["assets", "dist/index.html", "dist/assets"]
 
 [dev]
 ui_build = ["npm", "run", "build"]

@@ -1,7 +1,5 @@
 /dist/
-/dist-static/
-/ui/
-/.dbx-dev/
+/dist-dbx/
 /node_modules/
 .dbx-repository-signing-key.env
 .DS_Store
