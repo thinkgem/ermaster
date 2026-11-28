@@ -6,7 +6,7 @@
 #  用法：
 #    ./bin/build-dbx.sh                 # 默认：只编译插件（宿主 binary 已存在时最快）
 #    ./bin/build-dbx.sh --dev           # 桌面端开发模式：源码变更后自动重装并重启 DBX
-#    ./bin/build-dbx.sh --host          # 强制重编译 DBX 宿主（Rust cargo check 增量）
+#    ./bin/build-dbx.sh --host          # 强制重编译 DBX 宿主（Rust cargo build 增量）
 #    ./bin/build-dbx.sh --full          # 完整重编译：DBX 宿主 cargo build + 插件
 #    ./bin/build-dbx.sh --plugin-only   # 只构建插件（跳过宿主任何动作）
 #    ./bin/build-dbx.sh --install-only  # 只把已有的 .dbxp 重新安装到宿主（不编译）
@@ -126,6 +126,44 @@ kill_dbx() {
   fi
 }
 
+prune_incremental_cache() {
+  local inc_dir="$DBX_ROOT/target/debug/incremental"
+  [[ -d "$inc_dir" ]] || return 0
+  if pgrep -f "[c]argo" >/dev/null 2>&1; then
+    warn "检测到其他 cargo 进程，跳过增量缓存清理"
+    return 0
+  fi
+
+  local before_kb after_kb prefix dir
+  local -a matches=()
+  before_kb=$(du -sk "$inc_dir" 2>/dev/null | awk '{print $1}')
+  before_kb=${before_kb:-0}
+
+  # Cargo 在 features / profile / 依赖关系变化时换 metadata 哈希并新建
+  # <crate>-<hash> 目录，且不会回收旧目录。每个 crate 只保留最近用的一份。
+  while IFS= read -r prefix; do
+    [[ -n "$prefix" ]] || continue
+    matches=()
+    while IFS= read -r dir; do
+      matches+=("$dir")
+    done < <(ls -1dt "$inc_dir"/"$prefix"-* 2>/dev/null)
+    if (( ${#matches[@]} > 1 )); then
+      rm -rf "${matches[@]:1}"
+    fi
+  done < <(for dir in "$inc_dir"/*; do
+             [[ -d "$dir" ]] || continue
+             dir="${dir##*/}"
+             printf '%s\n' "${dir%-*}"
+           done | sort -u)
+
+  after_kb=$(du -sk "$inc_dir" 2>/dev/null | awk '{print $1}')
+  after_kb=${after_kb:-0}
+  local freed=$(( before_kb - after_kb ))
+  if (( freed > 0 )); then
+    ok "已清理过期增量缓存 $(( freed / 1024 )) MB（每个 crate 仅保留最新一份）"
+  fi
+}
+
 install_plugin() {
   local do_package="${1:-1}"
   if [[ $do_package -eq 1 ]]; then
@@ -220,17 +258,14 @@ if [[ $PLUGIN_ONLY -eq 0 && $INSTALL_ONLY -eq 0 ]]; then
     pushd "$DBX_ROOT/src-tauri" >/dev/null
     if [[ $DO_FULL -eq 1 ]]; then
       log "完整 cargo build（debug profile，首次约 2-5 分钟）"
-      cargo build 2>&1 | tail -5 || die "DBX Rust 编译失败"
     else
-      log "cargo check（增量校验，约 1-2 分钟）"
-      cargo check 2>&1 | tail -5 || die "DBX Rust check 失败"
-      # cargo check 不产出 binary，用户可能想要 cargo build
-      if [[ ! -f "$DBX_BIN" ]]; then
-        warn "debug binary 不存在，自动改为 cargo build"
-        cargo build 2>&1 | tail -5 || die "DBX Rust build 失败"
-      fi
+      log "cargo build（增量，仅重编变更 crate）"
     fi
+    # check 与 build 使用不同 metadata，各自生成一套 incremental 缓存；
+    # 统一为 build，既更新 binary，又避免每次切换多一份缓存。
+    cargo build 2>&1 | tail -5 || die "DBX Rust 编译失败"
     popd >/dev/null
+    prune_incremental_cache
     ok "DBX 宿主 OK"
   fi
 fi
