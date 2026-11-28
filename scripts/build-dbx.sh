@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # ──────────────────────────────────────────────────────────────────────────
 #  build-dbx.sh — 一键脚本：编译 DBX 宿主（可选）→ 构建 ERM 插件 → 预置到宿主 → 启动 DBX
+#                  --dev：启动 DBX 后监听源码，构建成功即重装插件并重启 DBX（桌面端实时生效）
 #
 #  用法：
 #    ./bin/build-dbx.sh                 # 默认：只编译插件（宿主 binary 已存在时最快）
+#    ./bin/build-dbx.sh --dev           # 桌面端开发模式：源码变更后自动重装并重启 DBX
 #    ./bin/build-dbx.sh --host          # 强制重编译 DBX 宿主（Rust cargo check 增量）
 #    ./bin/build-dbx.sh --full          # 完整重编译：DBX 宿主 cargo build + 插件
 #    ./bin/build-dbx.sh --plugin-only   # 只构建插件（跳过宿主任何动作）
@@ -35,6 +37,7 @@ fail() { echo -e "${C_RED}✗${C_RESET} $*" >&2; }
 die()  { fail "$*"; exit 1; }
 
 # ── 参数解析 ─────────────────────────────────────────────────────────────
+DEV_MODE=0      # 桌面端开发模式：源码变更后自动重装并重启 DBX
 DO_HOST=0       # 强制重编译宿主
 DO_FULL=0       # 完整 cargo build（debug）
 PLUGIN_ONLY=0
@@ -46,6 +49,7 @@ show_help=0
 
 for arg in "$@"; do
   case "$arg" in
+    --dev)           DEV_MODE=1 ;;
     --host)          DO_HOST=1 ;;
     --full)          DO_HOST=1; DO_FULL=1 ;;
     --plugin-only)   PLUGIN_ONLY=1 ;;
@@ -59,8 +63,12 @@ for arg in "$@"; do
 done
 
 if [[ $show_help -eq 1 ]]; then
-  sed -n '3,22p' "$0"
+  sed -n '3,24p' "$0"
   exit 0
+fi
+
+if [[ $DEV_MODE -eq 1 ]] && (( DO_HOST || DO_FULL || PLUGIN_ONLY || INSTALL_ONLY || TYPECHECK_ONLY || NO_RUN || DO_KILL )); then
+  die "--dev 不能与 --host/--full/--plugin-only/--install-only/--typecheck/--no-run/--kill 同时使用"
 fi
 
 # ── 路径 & 元信息（全部相对脚本位置动态解析） ────────────────────────────
@@ -100,16 +108,92 @@ echo "  宿主根  : ${DBX_ROOT:-（跳过）}"
 echo "  插件目录: $HOST_PLUGIN_ROOT"
 echo ""
 
+# ── 复用函数 ─────────────────────────────────────────────────────────────
+dbx_is_running() {
+  pgrep -fl "target/debug/dbx|target/release/dbx|DBX.app" >/dev/null 2>&1
+}
+
+kill_dbx() {
+  pkill -f "target/debug/dbx" 2>/dev/null || true
+  pkill -f "target/release/dbx" 2>/dev/null || true
+  pkill -f "/Applications/DBX.app" 2>/dev/null || true
+  sleep 1
+  if pgrep -fl "target/debug/dbx|target/release/dbx|DBX.app" >/dev/null 2>&1; then
+    warn "还有进程存活，强制 SIGKILL"
+    pkill -9 -f "target/debug/dbx" 2>/dev/null || true
+    pkill -9 -f "target/release/dbx" 2>/dev/null || true
+    pkill -9 -f "/Applications/DBX.app" 2>/dev/null || true
+  fi
+}
+
+install_plugin() {
+  local do_package="${1:-1}"
+  if [[ $do_package -eq 1 ]]; then
+    (cd "$PLUGIN_ROOT" && pnpm plugin:package) >/dev/null 2>&1 || return 1
+  fi
+  [[ -f "$DBXP_SRC" ]] || return 1
+  rm -rf "$HOST_PLUGIN_ROOT" || return 1
+  mkdir -p "$HOST_PLUGIN_ROOT" || return 1
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -o "$DBXP_SRC" -d "$HOST_PLUGIN_ROOT" >/dev/null 2>&1 || return 1
+  else
+    ditto -x -k "$DBXP_SRC" "$HOST_PLUGIN_ROOT" >/dev/null 2>&1 || return 1
+  fi
+}
+
+ensure_vite() {
+  vite_up=0
+  if curl -s -o /dev/null -w "%{http_code}" http://localhost:1420/ 2>/dev/null | grep -q "200"; then
+    ok "vite dev server 已在 localhost:1420 运行，binary 可直接加载 devUrl"
+    vite_up=1
+    return 0
+  fi
+  if [[ ! -d "$DBX_ROOT/dist" ]] || [[ $DO_HOST -eq 1 ]]; then
+    log "DBX 前端 dist/ 不存在或强制重编，pnpm build 产物..."
+    (cd "$DBX_ROOT" && pnpm build) 2>&1 | tail -3 || warn "pnpm build 失败，跳过（可能 devUrl 也不可用）"
+  fi
+  log "启动 vite dev server（后台）..."
+  (cd "$DBX_ROOT" && pnpm dev --host localhost --port 1420 >> /tmp/vite-dev.log 2>&1 &)
+  for i in $(seq 1 15); do
+    sleep 1
+    if curl -s -o /dev/null -w "%{http_code}" http://localhost:1420/ 2>/dev/null | grep -q "200"; then
+      ok "vite ready (localhost:1420)，第 ${i}s"
+      vite_up=1
+      break
+    fi
+  done
+  if [[ $vite_up -eq 0 ]]; then
+    warn "vite 没起来，binary 将尝试从 dist/ 加载（dist/ 存在时也能工作）"
+  fi
+}
+
+start_dbx() {
+  ensure_vite
+  log "启动 DBX debug binary..."
+  [[ -x "$DBX_BIN" ]] || die "DBX binary 不存在或不可执行: $DBX_BIN"
+  nohup "$DBX_BIN" >> "$DBX_LOG" 2>&1 &
+  DBX_PID=$!
+  sleep 5
+  if kill -0 "$DBX_PID" 2>/dev/null; then
+    ok "DBX 已启动 (PID $DBX_PID)"
+  else
+    warn "DBX 主进程退出"
+    tail -10 "$DBX_LOG" 2>/dev/null
+    return 1
+  fi
+  osascript -e "tell application \"System Events\" to set frontmost of the first process whose unix id is $DBX_PID to true" 2>/dev/null || true
+}
+
+restart_dbx() {
+  log "重启 DBX 以加载最新插件..."
+  kill_dbx
+  start_dbx
+}
+
 # ── --kill ───────────────────────────────────────────────────────────────
 if [[ $DO_KILL -eq 1 ]]; then
   log "杀掉所有 dbx 进程..."
-  pkill -f "target/debug/dbx" 2>/dev/null || true
-  pkill -f "/Applications/DBX.app" 2>/dev/null || true
-  sleep 1
-  if pgrep -fl "target/debug/dbx|DBX.app" >/dev/null 2>&1; then
-    warn "还有进程存活，强制 SIGKILL"
-    pkill -9 -f "target/debug/dbx" 2>/dev/null || true
-  fi
+  kill_dbx
   ok "已清理"
   exit 0
 fi
@@ -151,89 +235,35 @@ if [[ $PLUGIN_ONLY -eq 0 && $INSTALL_ONLY -eq 0 ]]; then
   fi
 fi
 
-# ── 步骤 2：插件构建 + 打包 ──────────────────────────────────────────────
+# ── 步骤 2：插件构建 ────────────────────────────────────────────────────
 if [[ $INSTALL_ONLY -eq 0 ]]; then
   log "插件 typecheck..."
   (cd "$PLUGIN_ROOT" && pnpm typecheck) || die "typecheck 失败，已中止（--plugin-only 跳过）"
   ok "typecheck 通过"
 
-  log "插件 build + package..."
-  (cd "$PLUGIN_ROOT" && pnpm build)      || die "pnpm build 失败"
-  (cd "$PLUGIN_ROOT" && pnpm plugin:package) || die "pnpm plugin:package 失败"
-  [[ -f "$DBXP_SRC" ]] || die "打包后找不到 $DBXP_SRC"
-  ok "插件打包完成: $(ls -lh "$DBXP_SRC" | awk '{print $5}')"
+  log "插件 build..."
+  (cd "$PLUGIN_ROOT" && pnpm build) || die "pnpm build 失败"
+  ok "插件构建完成"
 fi
 
-# ── 步骤 3：预置插件到宿主目录 ──────────────────────────────────────────
+# ── 步骤 3：打包 + 预置插件到宿主目录 ───────────────────────────────────
 log "预置插件 → $HOST_PLUGIN_ROOT"
-rm -rf "$HOST_PLUGIN_ROOT"
-mkdir -p "$HOST_PLUGIN_ROOT"
-if command -v unzip >/dev/null 2>&1; then
-  unzip -o "$DBXP_SRC" -d "$HOST_PLUGIN_ROOT" >/dev/null 2>&1 || die "解压缩 .dbxp 失败"
+if [[ $INSTALL_ONLY -eq 0 ]]; then
+  install_plugin 1 || die "插件打包/预置失败"
 else
-  # 兜底：用 ditto（macOS 自带）
-  ditto -x -k "$DBXP_SRC" "$HOST_PLUGIN_ROOT" || die "ditto 解压缩失败"
+  install_plugin 0 || die "插件预置失败（找不到 $DBXP_SRC）"
 fi
-ok "插件已预置"
+ok "插件已预置: $(ls -lh "$DBXP_SRC" | awk '{print $5}')"
 
 # ── 步骤 4：启动 DBX ─────────────────────────────────────────────────────
 if [[ $NO_RUN -eq 0 ]]; then
-  if pgrep -fl "target/debug/dbx|target/release/dbx" >/dev/null 2>&1; then
-    log "发现已有 DBX 进程，先停止..."
-    pkill -f "target/debug/dbx" 2>/dev/null || true
-    pkill -f "target/release/dbx" 2>/dev/null || true
-    sleep 1
-  fi
-
-  # ── 先确保 DBX 前端资源可用 ────────────────────────────────────────────
-  # Tauri binary 加载前端的两种方式：
-  #   dev 模式: WebView 访问 devUrl http://localhost:1420（需要 vite 活着）
-  #   build 模式: binary 内嵌 frontendDist（src-tauri/../dist）
-  # 纯 cargo build 产出的 debug binary 会先找 devUrl → 找不到再 fallback frontendDist
-  # 所以：vite 活着 → binary 自动走 dev 模式，不用重新编译！
   vite_up=0
-  if curl -s -o /dev/null -w "%{http_code}" http://localhost:1420/ 2>/dev/null | grep -q "200"; then
-    ok "vite dev server 已在 localhost:1420 运行，binary 可直接加载 devUrl"
-    vite_up=1
-  else
-    # 先 build DBX 前端（产 dist/），让 binary 能 fallback 到 frontendDist
-    if [[ ! -d "$DBX_ROOT/dist" ]] || [[ $DO_HOST -eq 1 ]]; then
-      log "DBX 前端 dist/ 不存在或强制重编，pnpm build 产物..."
-      (cd "$DBX_ROOT" && pnpm build) 2>&1 | tail -3 || warn "pnpm build 失败，跳过（可能 devUrl 也不可用）"
-    fi
-    # 再起 vite（让 binary 优先 devUrl，前端改动能热更新）
-    log "启动 vite dev server（后台）..."
-    (cd "$DBX_ROOT" && pnpm dev --host localhost --port 1420 >> /tmp/vite-dev.log 2>&1 &)
-    for i in $(seq 1 15); do
-      sleep 1
-      if curl -s -o /dev/null -w "%{http_code}" http://localhost:1420/ 2>/dev/null | grep -q "200"; then
-        ok "vite ready (localhost:1420)，第 ${i}s"
-        vite_up=1
-        break
-      fi
-    done
-    if [[ $vite_up -eq 0 ]]; then
-      warn "vite 没起来，binary 将尝试从 dist/ 加载（dist/ 存在时也能工作）"
-    fi
+  if dbx_is_running; then
+    log "发现已有 DBX 进程，先停止..."
+    kill_dbx
   fi
-
-  # ── 步骤 5：启动 DBX binary ────────────────────────────────────────────
-  log "启动 DBX debug binary..."
-  [[ -x "$DBX_BIN" ]] || die "DBX binary 不存在或不可执行: $DBX_BIN"
-  nohup "$DBX_BIN" >> "$DBX_LOG" 2>&1 &
-  DBX_PID=$!
-
-  sleep 5
-  if kill -0 "$DBX_PID" 2>/dev/null; then
-    ok "DBX 已启动 (PID $DBX_PID)"
-  else
-    warn "DBX 主进程退出"
-    tail -10 "$DBX_LOG" 2>/dev/null
-    exit 1
-  fi
-
-  # 尝试激活窗口
-  osascript -e "tell application \"System Events\" to set frontmost of the first process whose unix id is $DBX_PID to true" 2>/dev/null || true
+  # vite 活着 → binary 走 devUrl 热更新；否则 fallback 到 dist/（见 ensure_vite）
+  start_dbx || die "DBX 启动失败"
 
   echo ""
   echo -e "${C_GREEN}${C_BOLD}════════════ 全部完成 ════════════════${C_RESET}"
@@ -252,4 +282,30 @@ else
   echo "  手动启动前确保 vite 活着："
   echo "    (cd $DBX_ROOT && pnpm dev --host localhost --port 1420 &)"
   echo "    $DBX_BIN"
+fi
+
+# ── --dev：监听前端构建，成功即重装插件并重启 DBX ───────────────────────
+if [[ $DEV_MODE -eq 1 && $NO_RUN -eq 0 ]]; then
+  echo ""
+  echo -e "${C_GREEN}${C_BOLD}════════════ DEV 监听中 ════════════════${C_RESET}"
+  echo "  保存源码 → 自动 build/package/install → 重启 DBX 加载最新 UI"
+  echo "  Ctrl+C 退出监听（DBX 保留最后一次成功的构建）"
+  echo ""
+
+  first_marker=1
+  (cd "$PLUGIN_ROOT" && pnpm build:watch) | while IFS= read -r line; do
+    echo "$line"
+    if [[ "$line" == "DBX_UI_BUILD_SUCCESS" ]]; then
+      if [[ $first_marker -eq 1 ]]; then
+        first_marker=0
+        continue
+      fi
+      log "检测到源码变更，更新插件并重启 DBX..."
+      if install_plugin 1 && restart_dbx; then
+        ok "已加载最新插件 (PID $DBX_PID)"
+      else
+        warn "更新失败，DBX 保持上一次可用状态"
+      fi
+    fi
+  done
 fi
