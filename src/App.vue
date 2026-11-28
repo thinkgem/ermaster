@@ -699,6 +699,30 @@ function saveNote(draft: NoteDraft): void {
           />
         </svg>
       </button>
+      <button
+        class="toolbar__icon"
+        type="button"
+        :disabled="!store.model"
+        :title="store.zh ? '另存为' : 'Save as'"
+        @click="saveFile"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M17 21v-8H7v8M7 3v5h8"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
       <!-- 工程内另存为新路径：只有已在工程模式且打开了文件时可用 -->
       <button
         v-if="store.canSaveProjectAs"
@@ -722,30 +746,6 @@ function saveNote(draft: NoteDraft): void {
             stroke="currentColor"
             stroke-width="1.6"
             stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
-      <button
-        class="toolbar__icon"
-        type="button"
-        :disabled="!store.model"
-        :title="store.zh ? '另存为' : 'Save as'"
-        @click="saveFile"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linejoin="round"
-          />
-          <path
-            d="M17 21v-8H7v8M7 3v5h8"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
             stroke-linejoin="round"
           />
         </svg>
@@ -1946,6 +1946,7 @@ function saveNote(draft: NoteDraft): void {
 .app__sidebar {
   flex-shrink: 0;
   height: 100%;
+  border-right: 1px solid var(--border);
   background: var(--panel);
   overflow: hidden;
   display: flex;
