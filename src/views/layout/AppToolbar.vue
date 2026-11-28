@@ -582,9 +582,9 @@ function openRecent(index: number): void {
   /* 组合按钮位于工具栏最左侧，向左对齐会溢出屏幕，改为向右展开 */
   left: 0;
   z-index: 50;
-  min-width: min(440px, calc(100vw - 120px));
-  max-width: min(840px, calc(100vw - 120px));
-  max-height: 320px;
+  min-width: min(420px, calc(100vw - 120px));
+  max-width: min(720px, calc(100vw - 120px));
+  max-height: 360px;
   overflow-y: auto;
   margin: 0;
   padding: 4px;
@@ -601,7 +601,7 @@ function openRecent(index: number): void {
   align-items: center;
 }
 
-.toolbar__history button {
+.toolbar__history-open {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr);
   column-gap: 6px;
@@ -631,10 +631,14 @@ function openRecent(index: number): void {
   height: 26px;
   margin-right: 2px;
   padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   color: var(--muted);
+  cursor: pointer;
 }
 
-.toolbar__history button:hover {
+.toolbar__history-open:hover {
   background: var(--hover);
 }
 
