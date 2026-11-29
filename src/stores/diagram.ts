@@ -1205,6 +1205,11 @@ export const useDiagramStore = defineStore('diagram', () => {
    * “打开工程”与“最近工程”共用，避免两处逻辑漂移。
    */
   async function bindProjectFolder(folder: ProjectFolderHandle): Promise<boolean> {
+    // 宿主按工作台实例回收句柄，不会因为我们切换到另一个工程就自动释放；
+    // 这里主动释放上一个工程的句柄，避免反复切换时在同一工作台里累积。
+    if (projectFolder.value && projectFolder.value.folderHandleId !== folder.folderHandleId) {
+      await closeProjectFolderHandle(projectFolder.value.folderHandleId)
+    }
     projectFolder.value = folder
     // 切换工程时重置目录展开状态（目录默认全部折叠）
     projectCollapsedDirs.value = new Set()
@@ -1256,7 +1261,8 @@ export const useDiagramStore = defineStore('diagram', () => {
     try {
       const folder = await pickProjectFolder(defaultRef)
       if (!folder) return false
-      // 切换工程时不释放旧句柄：宿主在工作台关闭 / 插件卸载时统一清理
+      // 旧句柄由 bindProjectFolder 在绑定新工程时释放；工作台关闭时宿主的
+      // 会话级回收会释放该实例剩余的句柄。
       return await bindProjectFolder(folder)
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : String(cause)
