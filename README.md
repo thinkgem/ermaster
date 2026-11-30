@@ -1,6 +1,6 @@
-# ERMaster 建模（DBX 插件）
+## 简介
 
-本项目是一个 ER 数据库模型设计器，可在 [DBX](https://github.com/t8y2/dbx) 中查看和编辑 ERMaster `.erm` 数据库模型，并把模型导出成多种数据库方言的 DDL、模型报告、Excel 工作簿和图片。项目基于 Vue 3 + TypeScript，插件 UI 运行在 DBX 提供的沙箱 iframe 中；构建产物也可以脱离宿主，作为静态网页直接部署。
+[ERMaster](https://github.com/thinkgem/ermaster) 是一个 ER 数据库模型设计器，可在 [DBX](https://github.com/t8y2/dbx) 中查看和编辑 ERMaster `.erm` 数据库模型，并把模型导出成多种数据库方言的 DDL、模型报告、Excel 工作簿和图片。项目基于 Vue 3 + TypeScript，插件 UI 运行在 DBX 提供的沙箱 iframe 中；构建产物也可以脱离宿主，作为静态网页直接部署。
 
 ## 功能特性
 
