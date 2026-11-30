@@ -96,13 +96,13 @@ const isMac = /mac/i.test(globalThis.navigator?.platform ?? '')
           <template v-if="store.zh">
             本软件是
             <strong>ERMaster</strong>
-            的 Web 版，核心功能参考 ERMaster for Eclipse 插件实现。该版本能够正常导入和编辑 *.erm
+            的 Web 或 DBX 插件版，核心功能参考 ERMaster for Eclipse 实现。该版本能够正常导入和编辑 *.erm
             文件，并保持相同的数据存储格式。
           </template>
           <template v-else>
-            This is the Web version of
+            This is the Web or DBX plugin version of
             <strong>ERMaster</strong>
-            ; core features follow the ERMaster for Eclipse plugin. It can import and edit *.erm files and keeps the
+            ; core features follow the ERMaster for Eclipse. It can import and edit *.erm files and keeps the
             same data storage format.
           </template>
         </p>
@@ -111,6 +111,10 @@ const isMac = /mac/i.test(globalThis.navigator?.platform ?? '')
           <strong>ThinkGem</strong>
           &nbsp;·&nbsp; {{ store.zh ? '网址' : 'Website' }}：
           <a href="https://jeesite.com" target="_blank" rel="noopener">jeesite.com</a>
+        </p>
+        <p>
+          {{ store.zh ? '仓库' : 'Repository' }}：
+          <a href="https://github.com/thinkgem/ermaster" target="_blank" rel="noopener">github.com/thinkgem/ermaster</a>
         </p>
       </div>
     </div>
