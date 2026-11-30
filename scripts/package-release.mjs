@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+/**
+ * 生成 GitHub Release 资产：
+ *   - <plugin-id>-<version>.zip  静态站点（dist/ 内容，可用于静态部署）
+ *   - <plugin-id>-<version>-<target>.dbxp  DBX 插件候选包（未签名，官方命名）
+ *   - release-candidates.json  DBX Store 自动同步器使用的候选描述
+ *
+ * 版本、身份、权限全部从 manifest.json 读取，避免与包内信息不一致。
+ */
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const manifestPath = path.join(root, 'manifest.json')
+const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+
+const versionArg = process.argv[2]
+const version = versionArg || manifest.version
+if (version !== manifest.version) {
+  throw new Error(`Requested version ${version} does not match manifest.json version ${manifest.version}`)
+}
+if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+  throw new Error(`Invalid release version: ${version}`)
+}
+
+const outDir = path.join(root, 'dist-release')
+rmSync(outDir, { recursive: true, force: true })
+mkdirSync(outDir, { recursive: true })
+
+const staticDir = path.join(root, 'dist')
+if (!existsSync(path.join(staticDir, 'index.html'))) {
+  throw new Error(`Static build missing: ${staticDir}/index.html (run pnpm build first)`)
+}
+const zipName = `${manifest.id}-${version}.zip`
+execFileSync('zip', ['-q', '-r', path.join(outDir, zipName), '.', '-x', '*.DS_Store'], { cwd: staticDir, stdio: 'inherit' })
+console.log(`Static bundle: ${path.relative(root, path.join(outDir, zipName))}`)
+
+execFileSync('pnpm', ['plugin:package'], { cwd: root, stdio: 'inherit' })
+const packagedName = `${manifest.id}-${version}-universal.dbxp`
+const packagedPath = path.join(root, 'dist-dbx', packagedName)
+if (!existsSync(packagedPath)) throw new Error(`Packaged plugin not found: ${packagedPath}`)
+const dbxpName = packagedName
+const dbxpPath = path.join(outDir, dbxpName)
+copyFileSync(packagedPath, dbxpPath)
+const bytes = readFileSync(dbxpPath)
+const sha256 = createHash('sha256').update(bytes).digest('hex')
+console.log(`Plugin candidate: ${path.relative(root, dbxpPath)} (${bytes.length} bytes, sha256 ${sha256})`)
+
+const candidate = {
+  plugin: {
+    id: manifest.id,
+    name: manifest.name,
+    publisher: manifest.publisher,
+    version: manifest.version,
+    description: manifest.description || '',
+    permissions: [...(manifest.permissions || [])].sort(),
+  },
+  artifacts: [
+    {
+      target: 'universal',
+      url: dbxpName,
+      sha256,
+      size: bytes.length,
+    },
+  ],
+}
+writeFileSync(
+  path.join(outDir, 'release-candidates.json'),
+  `${JSON.stringify(candidate, null, 2)}\n`,
+)
+console.log('Release candidate metadata: dist-release/release-candidates.json')

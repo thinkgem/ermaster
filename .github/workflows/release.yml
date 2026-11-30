@@ -1,0 +1,105 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install DBX plugin CLI
+        run: npm install --global "@dbx-app/plugin-cli@0.1.10"
+
+      - name: Resolve release version
+        id: version
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          case "$REF_NAME" in
+            v*) VERSION="${REF_NAME#v}" ;;
+            *) VERSION="$(node -p "require('./manifest.json').version")" ;;
+          esac
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Invalid release version: $VERSION" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Verify manifest version matches tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          MANIFEST_VERSION="$(node -p "require('./manifest.json').version")"
+          if [ "$MANIFEST_VERSION" != "$VERSION" ]; then
+            echo "manifest.json version ($MANIFEST_VERSION) does not match release version ($VERSION)" >&2
+            exit 1
+          fi
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build, package, and verify artifacts
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pnpm build
+          node scripts/package-release.mjs "$VERSION"
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const { execFileSync } = require('node:child_process');
+          const version = process.env.VERSION;
+          const dbxp = `dist-release/com.jeesite.erm-${version}-universal.dbxp`;
+          const metadata = JSON.parse(fs.readFileSync('dist-release/release-candidates.json', 'utf8'));
+          const artifact = metadata.artifacts[0];
+          const bytes = fs.readFileSync(dbxp);
+          const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+          if (artifact.sha256 !== sha256 || artifact.size !== bytes.length) throw new Error('release-candidates.json hash/size mismatch');
+          const manifest = JSON.parse(execFileSync('unzip', ['-p', dbxp, 'manifest.json'], { encoding: 'utf8' }));
+          if (manifest.version !== version) throw new Error('packaged manifest version mismatch');
+          if (execFileSync('unzip', ['-Z1', dbxp], { encoding: 'utf8' }).includes('signature.json')) throw new Error('candidate must be unsigned');
+          if (!fs.existsSync(`dist-release/com.jeesite.erm-${version}.zip`)) throw new Error('static zip missing');
+          console.log(`Verified ${dbxp}: ${bytes.length} bytes, sha256 ${sha256}`);
+          NODE
+
+      - name: Create GitHub Release and upload assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --title "ERMaster v$VERSION" --generate-notes
+          # Remove stale assets from the earlier incorrect naming scheme.
+          for asset in "ermaster-$VERSION.zip" "ermaster-$VERSION.dbxp"; do
+            gh release delete-asset "$TAG" "$asset" --yes 2>/dev/null || true
+          done
+          gh release upload "$TAG" \
+            "dist-release/com.jeesite.erm-$VERSION.zip" \
+            "dist-release/com.jeesite.erm-$VERSION-universal.dbxp" \
+            dist-release/release-candidates.json \
+            --clobber

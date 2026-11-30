@@ -1,6 +1,6 @@
 {
   "name": "ermaster",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "DB diagram viewer/editor with multi-dialect export, jeesite.com",

@@ -1,5 +1,6 @@
 /dist/
 /dist-dbx/
+/dist-release/
 /.dbx-dev/
 /node_modules/
 /public/files/

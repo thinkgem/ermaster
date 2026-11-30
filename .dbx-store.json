@@ -1,0 +1,17 @@
+{
+  "name": "ERMaster",
+  "description": "ERMaster is a database ER modeling tool for viewing and editing ERMaster .erm diagrams in DBX. Design once, export everywhere: generate DDL for multiple database dialects plus HTML model reports, Excel workbooks and images (SVG/PNG).",
+  "icon": "assets/plugin.svg",
+  "tags": ["database", "erm", "modeling", "ddl", "workbench"],
+  "permissions": ["host.workbench", "host.storage"],
+  "source": "https://github.com/thinkgem/ermaster",
+  "homepage": "https://github.com/thinkgem/ermaster",
+  "license": "GPL-3.0",
+  "releaseNotes": "Initial release: view and edit .erm models, more SQL dialects, HTML/Excel/SVG/PNG export, project mode and bilingual UI.",
+  "localizations": {
+    "zh-CN": {
+      "name": "ERMaster 建模",
+      "description": "ERMaster 是一款数据库 ER 建模工具，可在 DBX 中查看和编辑 ERMaster 的 .erm 关系图；一处设计，多方导出——可导出多种数据库方言的 DDL，以及 HTML 模型报告、Excel 工作簿和 SVG/PNG 图片。"
+    }
+  }
+}

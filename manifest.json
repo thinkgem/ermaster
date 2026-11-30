@@ -3,9 +3,9 @@
   "manifest_version": 1,
   "id": "com.jeesite.erm",
   "name": "ERMaster",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "publisher": "jeesite",
-  "description": "View and edit ERMaster .erm diagrams inside DBX, and export multi-dialect DDL, HTML, Excel and images.",
+  "description": "ERMaster is a database ER modeling tool for viewing and editing ERMaster .erm diagrams in DBX. Design once, export everywhere: generate DDL for multiple database dialects plus HTML model reports, Excel workbooks and images (SVG/PNG).",
   "icon": "assets/plugin.svg",
   "engines": { "host_api": "1" },
   "permissions": ["host.workbench", "host.storage"],
@@ -24,7 +24,7 @@
   "localizations": {
     "zh-CN": {
       "name": "ERMaster 建模",
-      "description": "在 DBX 中查看与编辑 ERMaster 的 .erm 模型文件，并导出多方言 DDL、HTML、Excel 与图片。",
+      "description": "ERMaster 是一款数据库 ER 建模工具，可在 DBX 中查看和编辑 ERMaster 的 .erm 关系图；一处设计，多方导出——可导出多种数据库方言的 DDL，以及 HTML 模型报告、Excel 工作簿和 SVG/PNG 图片。",
       "contributions": {
         "com.jeesite.erm.main": {
           "label": "ER 模型",
