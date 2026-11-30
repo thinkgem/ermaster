@@ -6,6 +6,7 @@
 
 <!-- 帮助与快捷键：画布操作、快捷键与关于信息 -->
 <script setup lang="ts">
+import packageInfo from '../../../package.json'
 import { useDiagramStore } from '../../stores/diagram'
 import AppDialog from './AppDialog.vue'
 
@@ -14,6 +15,7 @@ const emit = defineEmits<{
 }>()
 
 const store = useDiagramStore()
+const appVersion = packageInfo.version
 const isMac = /mac/i.test(globalThis.navigator?.platform ?? '')
 </script>
 
@@ -94,20 +96,21 @@ const isMac = /mac/i.test(globalThis.navigator?.platform ?? '')
       <div class="help__about">
         <p>
           <template v-if="store.zh">
-            本软件是
             <strong>ERMaster</strong>
-            的 Web 或 DBX 插件版，核心功能参考 ERMaster for Eclipse 实现。该版本能够正常导入和编辑 *.erm
-            文件，并保持相同的数据存储格式。
+            包括 Web / DBX 插件版，提供 ER 图查看与编辑、*.erm 模型保真读写，并可导出十多种数据库方言的 DDL、
+            HTML、Excel、SVG 和 PNG。*.erm 也可作为静态网页直接部署查阅。
           </template>
           <template v-else>
-            This is the Web or DBX plugin version of
             <strong>ERMaster</strong>
-            ; core features follow the ERMaster for Eclipse. It can import and edit *.erm files and keeps the
-            same data storage format.
+            includes Web / DBX plugin editions, providing ER diagram viewing and editing, lossless *.erm read/write, and
+            exporting DDL for more than ten database dialects, HTML, Excel, SVG and PNG. *.erm can also be deployed
+            directly as a static web page for viewing.
           </template>
         </p>
         <p>
-          {{ store.zh ? '作者' : 'Author' }}：
+          {{ store.zh ? '版本' : 'Version' }}：
+          <strong>v{{ appVersion }}</strong>
+          &nbsp;·&nbsp; {{ store.zh ? '作者' : 'Author' }}：
           <strong>ThinkGem</strong>
           &nbsp;·&nbsp; {{ store.zh ? '网址' : 'Website' }}：
           <a href="https://jeesite.com" target="_blank" rel="noopener">jeesite.com</a>
