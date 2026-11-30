@@ -16,13 +16,13 @@
 
 ## 技术栈
 
-| 领域 | 选型 |
-| --- | --- |
-| 界面 | Vue 3、Vue Flow、ELKjs 自动布局 |
-| 状态与类型 | Pinia、TypeScript |
-| 构建 | Vite、pnpm |
-| XML 处理 | fast-xml-parser，自研保真解析/序列化层 |
-| 测试与规范 | Vitest、vue-tsc、oxlint、oxfmt |
+| 领域       | 选型                                   |
+| ---------- | -------------------------------------- |
+| 界面       | Vue 3、Vue Flow、ELKjs 自动布局        |
+| 状态与类型 | Pinia、TypeScript                      |
+| 构建       | Vite、pnpm                             |
+| XML 处理   | fast-xml-parser，自研保真解析/序列化层 |
+| 测试与规范 | Vitest、vue-tsc、oxlint、oxfmt         |
 
 ## 目录结构
 
@@ -76,6 +76,18 @@ pnpm plugin:package    # 打包插件到 dist-dbx/
 2. 在商店中搜索 **ERMaster**（插件 ID：`com.jeesite.erm`，发布者：`jeesite`）。
 3. 点击安装；DBX 会自动完成插件包的签名校验与安装。
 4. 安装完成后，在左侧插件面板打开 **ERMaster 建模 / ER 模型**，即可查看和编辑 `.erm` 模型。
+
+## AI 维护 ER 模型
+
+可配合 [JeeSite Skills](https://gitee.com/thinkgem/skills/) 使用 AI 助手直接维护 `.erm` 文件。启用 `erm-tools` skill 后，可使用以下提示词让 AI 编辑 ER 模型：
+
+```text
+Use erm-tools skills, 建表、修改表、建索引、外键等，编辑 ER 模型。
+```
+
+AI 可完成建表、修改表、建索引、设置外键等操作，修改结果仍保存为 ERMaster 原生 `.erm` 格式，可由本插件继续查看、编辑和导出。
+
+后续计划通过 DBX AI 框架调用 `erm-tools` skill，自动完成上述 ER 模型编辑操作。
 
 ## 静态部署
 
