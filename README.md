@@ -65,7 +65,7 @@ pnpm build          # 构建到 dist/
 pnpm test:watch        # 监听模式测试
 pnpm lint:format       # oxlint + oxfmt 格式化
 pnpm plugin:dev        # dbx-plugin dev 模式（端口 5190）
-pnpm plugin:package    # 打包插件到 dist-dbx/
+pnpm plugin:package    # 打包插件到 dist-release/
 ```
 
 ## 在 DBX 中使用

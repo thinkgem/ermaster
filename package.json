@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "description": "DB diagram viewer/editor with multi-dialect export, jeesite.com",
-  "license": "GPL-3.0",
+  "license": "GPL-3.0-only",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/build-marker.mjs",
+    "build": "vite build && npm run licenses:generate && node scripts/build-marker.mjs",
     "build:watch": "DBX_WATCH=1 vite build --watch",
+    "licenses:generate": "node scripts/prepare-licenses.mjs",
     "typecheck": "vue-tsc --noEmit",
     "lint:format": "oxlint --fix && oxfmt",
     "test": "vitest run",
@@ -16,7 +17,7 @@
     "dialects:dump": "node scripts/dump-dialects.mjs",
     "golden:generate": "node scripts/gen-golden.mjs",
     "plugin:dev": "dbx-plugin dev --path . --port 5190",
-    "plugin:package": "dbx-plugin package . --output-dir dist-dbx"
+    "plugin:package": "dbx-plugin package . --output-dir dist-release"
   },
   "dependencies": {
     "@vue-flow/background": "^1.3.2",

@@ -82,7 +82,7 @@ PLUGIN_PKG_JSON="$PLUGIN_ROOT/package.json"
 PLUGIN_ID="$(grep -m1 '"id"' "$PLUGIN_MANIFEST" | sed -E 's/.*"id"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')"
 PLUGIN_VERSION="$(grep -m1 '"version"' "$PLUGIN_PKG_JSON" | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')"
 DBXP_NAME="${PLUGIN_ID}-${PLUGIN_VERSION}-universal.dbxp"
-DBXP_SRC="$PLUGIN_ROOT/dist-dbx/$DBXP_NAME"
+DBXP_SRC="$PLUGIN_ROOT/dist-release/$DBXP_NAME"
 
 # 宿主插件目录（DBX 约定位置）
 HOST_PLUGIN_ROOT="$HOME/Library/Application Support/com.dbx.app/plugins/$PLUGIN_ID/versions/$PLUGIN_VERSION"

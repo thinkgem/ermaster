@@ -3,13 +3,14 @@
  * 生成 GitHub Release 资产：
  *   - <plugin-id>-<version>.zip  静态站点（dist/ 内容，可用于静态部署）
  *   - <plugin-id>-<version>-<target>.dbxp  DBX 插件候选包（未签名，官方命名）
+ *   - LICENSE / NOTICE  许可证材料，包含在 dbxp 与 zip 内
  *   - release-candidates.json  DBX Store 自动同步器使用的候选描述
  *
  * 版本、身份、权限全部从 manifest.json 读取，避免与包内信息不一致。
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -34,17 +35,21 @@ const staticDir = path.join(root, 'dist')
 if (!existsSync(path.join(staticDir, 'index.html'))) {
   throw new Error(`Static build missing: ${staticDir}/index.html (run pnpm build first)`)
 }
+
+// 重新生成根目录 NOTICE 并同步到 dist/，供 dbxp 与 zip 打包使用；发布目录本身只放分发资产。
+execFileSync('pnpm', ['licenses:generate'], { cwd: root, stdio: 'inherit' })
+
 const zipName = `${manifest.id}-${version}.zip`
-execFileSync('zip', ['-q', '-r', path.join(outDir, zipName), '.', '-x', '*.DS_Store'], { cwd: staticDir, stdio: 'inherit' })
+execFileSync('zip', ['-q', '-r', path.join(outDir, zipName), '.', '-x', '*.DS_Store'], {
+  cwd: staticDir,
+  stdio: 'inherit',
+})
 console.log(`Static bundle: ${path.relative(root, path.join(outDir, zipName))}`)
 
 execFileSync('pnpm', ['plugin:package'], { cwd: root, stdio: 'inherit' })
-const packagedName = `${manifest.id}-${version}-universal.dbxp`
-const packagedPath = path.join(root, 'dist-dbx', packagedName)
-if (!existsSync(packagedPath)) throw new Error(`Packaged plugin not found: ${packagedPath}`)
-const dbxpName = packagedName
+const dbxpName = `${manifest.id}-${version}-universal.dbxp`
 const dbxpPath = path.join(outDir, dbxpName)
-copyFileSync(packagedPath, dbxpPath)
+if (!existsSync(dbxpPath)) throw new Error(`Packaged plugin not found: ${dbxpPath}`)
 const bytes = readFileSync(dbxpPath)
 const sha256 = createHash('sha256').update(bytes).digest('hex')
 console.log(`Plugin candidate: ${path.relative(root, dbxpPath)} (${bytes.length} bytes, sha256 ${sha256})`)
@@ -67,8 +72,5 @@ const candidate = {
     },
   ],
 }
-writeFileSync(
-  path.join(outDir, 'release-candidates.json'),
-  `${JSON.stringify(candidate, null, 2)}\n`,
-)
+writeFileSync(path.join(outDir, 'release-candidates.json'), `${JSON.stringify(candidate, null, 2)}\n`)
 console.log('Release candidate metadata: dist-release/release-candidates.json')
