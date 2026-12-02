@@ -128,11 +128,11 @@ const isMac = /mac/i.test(globalThis.navigator?.platform ?? '')
           &nbsp;·&nbsp; {{ store.zh ? '作者' : 'Author' }}：
           <strong>ThinkGem</strong>
           &nbsp;·&nbsp; {{ store.zh ? '网址' : 'Website' }}：
-          <a href="https://jeesite.com" target="_blank" rel="noopener">jeesite.com</a>
+          <a href="https://jeesite.com" target="_blank" rel="noopener noreferrer">jeesite.com</a>
         </p>
         <p>
           {{ store.zh ? '仓库' : 'Repository' }}：
-          <a href="https://github.com/thinkgem/ermaster" target="_blank" rel="noopener">github.com/thinkgem/ermaster</a>
+          <a href="https://github.com/thinkgem/ermaster" target="_blank" rel="noopener noreferrer">github.com/thinkgem/ermaster</a>
         </p>
       </div>
     </div>

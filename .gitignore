@@ -1,5 +1,6 @@
 /dist/
 /dist-release/
+/release-candidates.json
 /.dbx-dev/
 /node_modules/
 /public/files/

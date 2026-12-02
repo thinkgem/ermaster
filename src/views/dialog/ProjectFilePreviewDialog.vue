@@ -36,6 +36,33 @@ const previewIsHtml = computed(() => {
   if (!current || current.kind !== 'text') return false
   return /\.(html?|xhtml)$/i.test(current.relativePath)
 })
+/** 渲染预览里的 HTML 再叠加一层限制性 CSP：禁止脚本、外链资源与表单提交 */
+const PREVIEW_CSP = [
+  "default-src 'none'",
+  "style-src 'unsafe-inline'",
+  'img-src data:',
+  'font-src data:',
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ')
+const PREVIEW_CSP_META = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`
+
+/** 把 CSP meta 放进 srcdoc 文档头部，不破坏 doctype 与已有结构 */
+function withPreviewCsp(html: string): string {
+  const head = /<head\b[^>]*>/i.exec(html)
+  if (head) {
+    const at = head.index + head[0].length
+    return `${html.slice(0, at)}${PREVIEW_CSP_META}${html.slice(at)}`
+  }
+  const root = /<html\b[^>]*>/i.exec(html)
+  if (root) {
+    const at = root.index + root[0].length
+    return `${html.slice(0, at)}<head>${PREVIEW_CSP_META}</head>${html.slice(at)}`
+  }
+  return `${PREVIEW_CSP_META}${html}`
+}
+const previewSrcdoc = computed(() => (preview.value?.content ? withPreviewCsp(preview.value.content) : ''))
+
 // 切换到另一个文件时回到渲染模式
 watch(
   () => preview.value?.relativePath,
@@ -93,7 +120,7 @@ function formatFileSize(size: number | null): string {
     <iframe
       v-if="previewIsHtml && previewMode === 'render'"
       class="file-preview__frame"
-      :srcdoc="preview.content"
+      :srcdoc="previewSrcdoc"
       sandbox=""
       referrerpolicy="no-referrer"
       :title="preview.name"

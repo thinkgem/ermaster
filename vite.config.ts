@@ -24,10 +24,6 @@ import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 
-// 产物文件名统一带上构建时间戳：每次构建 URL 都不同，浏览器/nginx/CDN 不会复用旧文件，
-// 避免出现「新 CSS 配旧 JS」这类版本错配。同一进程内固定（watch 模式重建时靠 [hash] 区分）。
-const buildStamp = Date.now()
-
 // 压缩产物必须随包保留项目版权与许可证声明，不能依赖构建工具默认剔除注释。
 const legalBanner = `/*!
  * ERMaster - DB diagram viewer/editor
@@ -105,9 +101,9 @@ export default defineConfig({
     target: 'es2022',
     rollupOptions: {
       output: {
-        entryFileNames: `assets/[name]-[hash]-${buildStamp}.js`,
-        chunkFileNames: `assets/[name]-[hash]-${buildStamp}.js`,
-        assetFileNames: `assets/[name]-[hash]-${buildStamp}.[ext]`,
+        entryFileNames: 'assets/[name]-[hash].js',
+        chunkFileNames: 'assets/[name]-[hash].js',
+        assetFileNames: 'assets/[name]-[hash].[ext]',
       },
     },
   },
