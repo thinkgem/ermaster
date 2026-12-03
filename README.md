@@ -118,4 +118,4 @@ JeeSite 的数据库使用 ERMaster 建模，其每个模块都有对应的 ER �
 
 ## 许可证
 
-本项目采用 **GNU General Public License v3.0**（GPL-3.0）开源，完整条款见 [LICENSE](LICENSE)。
+本项目采用 **GNU General Public License v3.0 only**（GPL-3.0-only）开源，完整条款见 [LICENSE](LICENSE)。

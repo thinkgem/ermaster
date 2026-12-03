@@ -6,7 +6,7 @@
   "permissions": ["host.workbench", "host.storage"],
   "source": "https://github.com/thinkgem/ermaster",
   "homepage": "https://github.com/thinkgem/ermaster",
-  "license": "GPL-3.0",
+  "license": "GPL-3.0-only",
   "releaseNotes": "Initial release: view and edit .erm models, more SQL dialects, HTML/Excel/SVG/PNG export, project mode and bilingual UI.",
   "localizations": {
     "zh-CN": {
