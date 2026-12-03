@@ -40,7 +40,10 @@ if (!existsSync(path.join(staticDir, 'index.html'))) {
 execFileSync('pnpm', ['licenses:generate'], { cwd: root, stdio: 'inherit' })
 
 const zipName = `${manifest.id}-${version}.zip`
-execFileSync('zip', ['-q', '-r', path.join(outDir, zipName), '.', '-x', '*.DS_Store'], {
+// public/files/ 是本地开发用的示例模型目录（已在 .gitignore 中忽略），vite build 会把它
+// 原样复制进 dist/。它不属于干净构建产物，打 zip 时排除，避免脏工作树的本地文件进入
+// 发布包；dbxp 由 dbx-plugin.toml 的 include 列表控制，本来就不包含该目录。
+execFileSync('zip', ['-q', '-r', path.join(outDir, zipName), '.', '-x', '*.DS_Store', 'files/*', 'files'], {
   cwd: staticDir,
   stdio: 'inherit',
 })
