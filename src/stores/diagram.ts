@@ -939,43 +939,68 @@ export const useDiagramStore = defineStore('diagram', () => {
   /** 内存剪贴板：保存一个或多个节点的 source 子树副本 */
   let clipboard: { kind: 'table' | 'view' | 'note'; source: XmlElement }[] = []
 
-  /** 把当前选中的节点深拷贝进内存剪贴板 */
+  /** 每次粘贴相对上一次位置的偏移量，保证连续粘贴不会重叠 */
+  const PASTE_OFFSET = 40
+
+  /**
+   * 把当前选中项解析成可复制的画布节点。
+   * 画布上点击表体时实际选中的是字段或列分组，而不是表本身，
+   * 这里统一回退到所属表/视图，避免复制静默失败后粘贴出无关的旧节点。
+   */
+  function resolveCopyTarget(
+    current: DiagramModel,
+    sel: Selection,
+  ): { kind: 'table' | 'view' | 'note'; source: XmlElement } | null {
+    if (sel.kind === 'table' || sel.kind === 'view' || sel.kind === 'note') {
+      const collection = sel.kind === 'table' ? current.tables : sel.kind === 'view' ? current.views : current.notes
+      const found = collection.find((item) => item.id === sel.id)
+      return found ? { kind: sel.kind, source: found.source } : null
+    }
+    // 字段：复制所属表/视图
+    if (sel.kind === 'column') {
+      const owner = [...current.tables, ...current.views].find((item) => item.id === sel.ownerId)
+      return owner ? { kind: owner.kind, source: owner.source } : null
+    }
+    // 列分组：复制首个引用该分组的表/视图
+    if (sel.kind === 'columnGroup') {
+      const owner = [...current.tables, ...current.views].find((item) =>
+        item.columns.some((column) => column.columnGroupId === sel.id),
+      )
+      return owner ? { kind: owner.kind, source: owner.source } : null
+    }
+    // 空白画布、关系线、词典、序列等不可复制
+    return null
+  }
+
+  /** 把当前选中的节点（字段/列分组回退到所属表）深拷贝进内存剪贴板 */
   function copyNode(): boolean {
-    const sel = selection.value
     const m = model.value
     if (!m) return false
-    let node: XmlElement | null = null
-    let kind: 'table' | 'view' | 'note' | null = null
-    if (sel.kind === 'table') {
-      node = m.tables.find((t) => t.id === sel.id)?.source ?? null
-      kind = 'table'
-    } else if (sel.kind === 'view') {
-      node = m.views.find((v) => v.id === sel.id)?.source ?? null
-      kind = 'view'
-    } else if (sel.kind === 'note') {
-      node = m.notes.find((n) => n.id === sel.id)?.source ?? null
-      kind = 'note'
+    const target = resolveCopyTarget(m, selection.value)
+    if (!target) {
+      // 没有可复制的节点时清空剪贴板，防止随后粘贴出上一次复制的其他节点
+      clipboard = []
+      return false
     }
-    if (!node || !kind) return false
-    clipboard = [{ kind, source: cloneElement(node) }]
+    clipboard = [{ kind: target.kind, source: cloneElement(target.source) }]
     return true
   }
 
-  /** 粘贴剪贴板里的节点，偏移 20px 追加到画布并选中 */
+  /** 粘贴剪贴板里的节点，逐次偏移 40px 追加到画布并选中 */
   function pasteNode(): { id: string; kind: 'table' | 'view' | 'note' } | null {
     const m = model.value
     if (!m || clipboard.length === 0) return null
     let result: { id: string; kind: 'table' | 'view' | 'note' } | null = null
-    commit(zh.value ? '粘贴节点' : 'Paste node', () => {
+    const ok = commit(zh.value ? '粘贴节点' : 'Paste node', () => {
       const physicalNames = [...m.tables, ...m.views].map((t) => t.physicalName)
       const target = clipboard[0]!
       const newId = nextObjectId(m)
       const cloned = cloneElement(target.source, newId)
-      // 偏移位置
-      const oldX = Number(childText(target.source, 'x'))
-      const oldY = Number(childText(target.source, 'y'))
-      setChildText(cloned, 'x', String(Math.round(oldX + 40)))
-      setChildText(cloned, 'y', String(Math.round(oldY + 40)))
+      // 偏移位置：以剪贴板记录的上一次位置为基准，第二次及以后的粘贴依次错开
+      const oldX = Number(childText(target.source, 'x')) || 0
+      const oldY = Number(childText(target.source, 'y')) || 0
+      setChildText(cloned, 'x', String(Math.round(oldX + PASTE_OFFSET)))
+      setChildText(cloned, 'y', String(Math.round(oldY + PASTE_OFFSET)))
       // 名称加后缀
       if (target.kind !== 'note') {
         const oldName = childText(target.source, 'physical_name')
@@ -994,6 +1019,11 @@ export const useDiagramStore = defineStore('diagram', () => {
       result = { id: newId, kind: target.kind }
       return true
     })
+    if (!ok || !result) return null
+    // 把本次粘贴位置写回剪贴板副本，作为下一次粘贴的基准，避免多次粘贴完全重叠
+    const source = clipboard[0]!.source
+    setChildText(source, 'x', String(Math.round((Number(childText(source, 'x')) || 0) + PASTE_OFFSET)))
+    setChildText(source, 'y', String(Math.round((Number(childText(source, 'y')) || 0) + PASTE_OFFSET)))
     return result
   }
 
