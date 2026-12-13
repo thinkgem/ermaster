@@ -7,7 +7,7 @@
   "source": "https://github.com/thinkgem/ermaster",
   "homepage": "https://github.com/thinkgem/ermaster",
   "license": "GPL-3.0-only",
-  "releaseNotes": "Initial release: view and edit .erm models, more SQL dialects, HTML/Excel/SVG/PNG export, project mode and bilingual UI.",
+  "releaseNotes": "Bug fixes: canvas copy/paste now duplicates the table you selected, including when you click a field row, repeated pastes offset each copy instead of overlapping, and copying with nothing copyable selected no longer pastes an unrelated table. Release archives also stop shipping the local files/ directory.",
   "localizations": {
     "zh-CN": {
       "name": "ERMaster 建模",
