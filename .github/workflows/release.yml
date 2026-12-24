@@ -94,3 +94,37 @@ jobs:
       go-version: ''
       rust-toolchain: ''
       build-matrix: '{"include":[{"runner":"ubuntu-24.04","target":"universal"}]}'
+
+  # 官方可复用发布工作流只上传 .dbxp 与 release-candidates.json，
+  # 静态站点 zip 需要在这里单独构建并补充上传到同一个 Release。
+  static-bundle:
+    needs: [prepare-release, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build static site
+        run: pnpm build
+
+      - name: Package static bundle
+        run: node scripts/package-release.mjs --static-only
+
+      - name: Upload static bundle to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: gh release upload "$TAG" dist-release/*.zip --clobber

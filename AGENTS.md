@@ -56,7 +56,7 @@
 - [ ] `pnpm typecheck` 通过
 - [ ] `pnpm test` 通过
 - [ ] `pnpm build` 通过（构建会重新生成 `LIC3RD.txt` / `NOTICE`，属于正常产物）
-- [ ] 可选：`node scripts/package-release.mjs` 本地验证打包，产物在 `dist-release/`（已被 gitignore）
+- [ ] 可选：`node scripts/package-release.mjs` 本地验证打包，产物在 `dist-release/`（已被 gitignore）；只验证静态站点包时加 `--static-only`
 
 ## 4. 发布与发布后确认
 
@@ -64,8 +64,8 @@
 
 - 查看结果：`gh release view vX.Y.Z`，确认附件包含
   - `com.jeesite.erm-X.Y.Z-universal.dbxp`（插件包）
+  - `com.jeesite.erm-X.Y.Z.zip`（静态站点包，由工作流 `static-bundle` 任务在插件发布后自动构建并上传）
   - `release-candidates.json`（商店自动同步读取的候选描述）
-  - 静态站点 zip 只在本地 `node scripts/package-release.mjs` 生成，CI 不上传
 - 若 Release 已存在附件，CI 会拒绝覆盖。需要重跑时先删除 release 与 tag 再重新推送：
   ```bash
   gh release delete vX.Y.Z --yes --cleanup-tag
