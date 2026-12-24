@@ -20,8 +20,9 @@
  * or substantial portions of the Software.
  */
 
-// 从已安装的生产依赖生成 NOTICE，并把许可证材料复制到构建产物根目录。
-// 包内同时提供 LICENSE（GPL-3.0 全文）和 NOTICE（指定依赖的版权与许可证文本）。
+// 从已安装的生产依赖生成 NOTICE 与 LIC3RD.txt，并把许可证材料复制到构建产物根目录。
+// 包内同时提供 LICENSE（GPL-3.0 全文）、NOTICE（第三方组件清单与声明）和
+// LIC3RD.txt（NOTICE 所列组件的许可证全文）。
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -30,6 +31,7 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(root, 'dist')
 const noticePath = path.join(root, 'NOTICE')
+const lic3rdPath = path.join(root, 'LIC3RD.txt')
 
 const listOutput = execFileSync('pnpm', ['list', '--prod', '--depth', 'Infinity', '--json'], {
   cwd: root,
@@ -126,22 +128,35 @@ const notice = [
   '',
   'elkjs is dual-licensed as "EPL-2.0 OR GPL-3.0-or-later". This distribution uses it',
   'under the GPL-3.0 option; the applicable GPL-3.0 text is in LICENSE. The EPL-2.0 text',
-  'from the elkjs package is reproduced below for completeness.',
+  'from the elkjs package is reproduced in LIC3RD.txt for completeness.',
+  '',
+  'The full license texts for the components listed below are provided in',
+  'LIC3RD.txt in the same directory.',
   '',
   'SUMMARY',
   '-------',
   ...summary,
   '',
-  'FULL LICENSE TEXTS',
-  '------------------',
+].join('\n')
+
+// LIC3RD.txt：NOTICE 中“全文”部分的独立文件，便于单独分发与引用。
+const lic3rd = [
+  'THIRD-PARTY LICENSE TEXTS',
+  '=========================',
+  '',
+  'This file reproduces the full license texts of the third-party components',
+  'listed in NOTICE. See NOTICE for the component summary and attribution.',
   '',
   sections.join('\n\n'),
   '',
 ].join('\n')
 
 writeFileSync(noticePath, notice)
+writeFileSync(lic3rdPath, lic3rd)
 mkdirSync(distDir, { recursive: true })
 copyFileSync(path.join(root, 'LICENSE'), path.join(distDir, 'LICENSE'))
 copyFileSync(noticePath, path.join(distDir, 'NOTICE'))
+copyFileSync(lic3rdPath, path.join(distDir, 'LIC3RD.txt'))
 console.log(`Notice: ${path.relative(root, noticePath)} (${packages.length} packages)`)
+console.log(`Third-party licenses: ${path.relative(root, lic3rdPath)}`)
 console.log(`License files copied to ${path.relative(root, distDir)}/`)

@@ -3,7 +3,7 @@
  * 生成 GitHub Release 资产：
  *   - <plugin-id>-<version>.zip  静态站点（dist/ 内容，可用于静态部署）
  *   - <plugin-id>-<version>-<target>.dbxp  DBX 插件候选包（未签名，官方命名）
- *   - LICENSE / NOTICE  许可证材料，包含在 dbxp 与 zip 内
+ *   - LICENSE / NOTICE / LIC3RD.txt  许可证材料，包含在 dbxp 与 zip 内
  *   - release-candidates.json  DBX Store 自动同步器使用的候选描述
  *
  * 版本、身份、权限全部从 manifest.json 读取，避免与包内信息不一致。
@@ -36,7 +36,7 @@ if (!existsSync(path.join(staticDir, 'index.html'))) {
   throw new Error(`Static build missing: ${staticDir}/index.html (run pnpm build first)`)
 }
 
-// 重新生成根目录 NOTICE 并同步到 dist/，供 dbxp 与 zip 打包使用；发布目录本身只放分发资产。
+// 重新生成根目录 NOTICE / LIC3RD.txt 并同步到 dist/，供 dbxp 与 zip 打包使用；发布目录本身只放分发资产。
 execFileSync('pnpm', ['licenses:generate'], { cwd: root, stdio: 'inherit' })
 
 const zipName = `${manifest.id}-${version}.zip`
