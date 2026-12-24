@@ -4,7 +4,7 @@
 
 ## 1. 口令约定
 
-### “修改版本 x.x.x”
+### “修改版本号 x.x.x”
 
 收到该口令后，自动完成以下两件事（无需再次确认）：
 
@@ -21,12 +21,19 @@
 
 ### “发布 x.x.x”
 
-收到该口令后，按第 3 节检查清单校验，然后：
+**第 0 步：版本号核对（必须最先执行）**
+
+- 读取 `manifest.json` 与 `package.json` 的 `version`：
+  - 两者都已是 `x.x.x` → 直接进入下面的发布步骤。
+  - 任一不一致或不是 `x.x.x` → 先按“修改版本号 x.x.x”的流程自动完成版本号修改与 releaseNotes 整理，然后**停下来**：把整理好的 releaseNotes 原文和版本改动列出，请用户确认日志内容，不执行任何提交、推送、打 tag 操作。只有用户确认后，才从下面第 1 步继续发布。
+
+**发布步骤**（版本号已确认无误后）：
 
 1. 确认工作区无未提交改动；若有，先停下询问用户是否提交，不要自行提交或丢弃改动。
 2. 执行 `pnpm typecheck`、`pnpm test` 全部通过（失败则停止发布并汇报）。
-3. 创建并推送 tag（与 `manifest.json` 版本一致的 `vX.Y.Z`）：
+3. 先推送 `main`，再创建并推送 tag（与 `manifest.json` 版本一致的 `vX.Y.Z`）：
    ```bash
+   git push origin main
    git tag vX.Y.Z
    git push origin vX.Y.Z
    ```
@@ -42,6 +49,7 @@
 
 ## 3. 发布前检查清单
 
+- [ ] 版本号与发布口令一致：口令版本尚未落到 `manifest.json` / `package.json` 时，已按“发布”第 0 步修改，并取得用户对 releaseNotes 的确认
 - [ ] 版本号已按要求修改：`manifest.json` 与 `package.json` 一致
 - [ ] `.dbx-store.json` 的 `releaseNotes` 已整理为本版本内容
 - [ ] 工作区干净（`git status --short` 无输出），当前分支已包含本版本全部改动
@@ -55,9 +63,9 @@
 发布由 tag 触发，CI 依次执行 verify（typecheck + test）、prepare-release（校验 tag 与 manifest 一致）、release（构建并上传 zip、dbxp、artifact 元数据）。
 
 - 查看结果：`gh release view vX.Y.Z`，确认附件包含
-  - `com.jeesite.erm-X.Y.Z.zip`（静态站点包）
   - `com.jeesite.erm-X.Y.Z-universal.dbxp`（插件包）
-  - `com.jeesite.erm-X.Y.Z-universal.artifact.json`（以 CI 实际生成为准）
+  - `release-candidates.json`（商店自动同步读取的候选描述）
+  - 静态站点 zip 只在本地 `node scripts/package-release.mjs` 生成，CI 不上传
 - 若 Release 已存在附件，CI 会拒绝覆盖。需要重跑时先删除 release 与 tag 再重新推送：
   ```bash
   gh release delete vX.Y.Z --yes --cleanup-tag
