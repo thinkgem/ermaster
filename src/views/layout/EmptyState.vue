@@ -25,6 +25,7 @@ import { useDiagramStore } from '../../stores/diagram'
 
 const emit = defineEmits<{
   'open-file': []
+  'open-project': []
 }>()
 
 const store = useDiagramStore()
@@ -35,7 +36,15 @@ const store = useDiagramStore()
     <div class="empty__card">
       <h1>{{ store.zh ? '查看和编辑 ERMaster 模型' : 'View and edit ERMaster models' }}</h1>
       <p>
-        {{ store.zh ? '点击“打开 .erm”，或把 .erm 文件拖入此窗口。' : 'Open or drop an .erm file.' }}
+        {{
+          store.projectModeAvailable
+            ? store.zh
+              ? '点击“打开工程文件夹”或“选择 .erm 文件”，也可把 .erm 文件拖入此窗口。'
+              : 'Open a project folder or choose an .erm file, or drop an .erm file here.'
+            : store.zh
+              ? '点击“打开 .erm”，或把 .erm 文件拖入此窗口。'
+              : 'Open or drop an .erm file.'
+        }}
         <br />
         {{
           store.zh
@@ -44,7 +53,27 @@ const store = useDiagramStore()
         }}
       </p>
       <div class="empty__actions">
-        <button class="button button--primary" type="button" @click="emit('open-file')">
+        <!-- 工程模式入口：与左上角“打开工程文件夹”按钮行为一致，仅宿主支持目录句柄时显示 -->
+        <button
+          v-if="store.projectModeAvailable"
+          class="button button--primary"
+          type="button"
+          :title="
+            store.zh
+              ? '打开工程文件夹（支持自动保存与同目录导出）'
+              : 'Open project folder (auto-save and in-place export)'
+          "
+          @click="emit('open-project')"
+        >
+          {{ store.zh ? '打开工程文件夹' : 'Open project folder' }}
+        </button>
+        <!-- 单文件入口：工程模式不可用时保持主色，保证首屏仍有明确主操作 -->
+        <button
+          class="button"
+          :class="{ 'button--primary': !store.projectModeAvailable }"
+          type="button"
+          @click="emit('open-file')"
+        >
           {{ store.zh ? '选择 .erm 文件' : 'Choose .erm file' }}
         </button>
       </div>
@@ -85,6 +114,15 @@ const store = useDiagramStore()
 .empty__card p {
   margin: 0;
   line-height: 1.6;
+}
+
+/** 首屏操作区：主次按钮并排，窄屏时自动换行 */
+.empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
 }
 
 /** 首屏底部说明：与上方按钮之间额外留白，视觉上更透气 */

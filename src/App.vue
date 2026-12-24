@@ -205,6 +205,8 @@ const pendingDeleteRecentName = computed(() => {
   const index = pendingDeleteRecentIndex.value
   return index === null ? '' : (store.recentProjects[index]?.name ?? '')
 })
+/** 工程内是否存在 .erm 模型：用于区分“尚未打开模型”和“工程内没有模型”两种引导文案 */
+const projectHasErmModel = computed(() => store.projectFiles.some((file) => /\.erm$/i.test(file.relativePath)))
 /** dirty 确认后执行自动保存再重放被阻塞的行动 */
 async function handleDirtyConfirm(saveFirst: boolean): Promise<void> {
   await store.confirmDirtyClose(saveFirst)
@@ -659,14 +661,28 @@ function saveNote(draft: NoteDraft): void {
           />
         </svg>
       </button>
-      <!-- 工程内没有 .erm 时也保持工程界面，只把画布换成引导文案 -->
+      <!-- 工程内没有打开模型时保持工程界面，只把画布换成引导文案 -->
       <div v-if="!store.model" class="workspace__placeholder">
-        <strong>{{ store.zh ? '工程内还没有 .erm 模型' : 'No .erm model in this project' }}</strong>
+        <strong>
+          {{
+            projectHasErmModel
+              ? store.zh
+                ? '尚未打开模型'
+                : 'No model opened'
+              : store.zh
+                ? '工程内还没有 .erm 模型'
+                : 'No .erm model in this project'
+          }}
+        </strong>
         <span>
           {{
-            store.zh
-              ? '可用工具栏加号新建 .erm，或在左侧工程树中点击其它文件预览。'
-              : 'Use the toolbar + button to create an .erm, or preview other files in the project tree.'
+            projectHasErmModel
+              ? store.zh
+                ? '在左侧工程树中点击一个 .erm 文件即可开始编辑。'
+                : 'Click an .erm file in the project tree to start editing.'
+              : store.zh
+                ? '可用工具栏加号新建 .erm，或在左侧工程树中点击其它文件预览。'
+                : 'Use the toolbar + button to create an .erm, or preview other files in the project tree.'
           }}
         </span>
       </div>
@@ -684,7 +700,7 @@ function saveNote(draft: NoteDraft): void {
       />
     </main>
 
-    <EmptyState v-else @open-file="openFile" />
+    <EmptyState v-else @open-file="openFile" @open-project="handleOpenProjectClick" />
 
     <AppDialog
       v-if="activeDialog?.kind === 'details'"

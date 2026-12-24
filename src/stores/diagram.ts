@@ -1246,8 +1246,9 @@ export const useDiagramStore = defineStore('diagram', () => {
   }
 
   /**
-   * 绑定一个已授权的工程目录：刷新文件列表、记录历史并自动打开一个文件。
+   * 绑定一个已授权的工程目录：刷新文件列表并记录历史。
    * “打开工程”与“最近工程”共用，避免两处逻辑漂移。
+   * 打开工程后不自动打开任何 .erm，由用户在左侧工程树中自行选择。
    */
   async function bindProjectFolder(folder: ProjectFolderHandle): Promise<boolean> {
     // 宿主按工作台实例回收句柄，不会因为我们切换到另一个工程就自动释放；
@@ -1261,14 +1262,12 @@ export const useDiagramStore = defineStore('diagram', () => {
     projectExpandedDirs.value = new Set()
     projectFiles.value = await listProjectFiles(folder.folderHandleId)
     rememberRecentProject(folder.name, folder.id ?? null, folder.label ?? '')
-    const preferred =
-      projectFiles.value.find((file) => file.relativePath === projectPath.value && isErmPath(file.relativePath)) ??
-      projectFiles.value.find((file) => file.name === fileName.value && isErmPath(file.relativePath)) ??
-      projectFiles.value.find((file) => isErmPath(file.relativePath))
-    if (preferred) {
-      await openProjectFile(preferred.relativePath, true)
-    } else {
-      // 没有 .erm 也照常进入工程模式：文件树与预览可用，只清空画布上的旧文档
+    // 不自动打开工程内的 .erm：仅当当前文档本来就在该工程内时保持不动，否则清空画布
+    const currentErmPath = projectPath.value
+    const keepCurrent =
+      Boolean(currentErmPath) &&
+      projectFiles.value.some((file) => file.relativePath === currentErmPath && isErmPath(file.relativePath))
+    if (!keepCurrent) {
       projectPath.value = ''
       document.value = null
       model.value = null
@@ -1278,10 +1277,17 @@ export const useDiagramStore = defineStore('diagram', () => {
       historyIndex.value = -1
       fileName.value = ''
       selection.value = { kind: 'diagram' }
-      getHost()?.setTitle?.(folder.name)
-      status.value = zh.value
-        ? '工程内没有 .erm 文件，可预览其它文件或新建 .erm'
-        : 'No .erm file in this project; preview other files or create one'
+    }
+    getHost()?.setTitle?.(folder.name)
+    if (!keepCurrent) {
+      const hasErm = projectFiles.value.some((file) => isErmPath(file.relativePath))
+      status.value = hasErm
+        ? zh.value
+          ? `已打开工程 ${folder.name}，请从左侧工程树选择 .erm`
+          : `Project ${folder.name} opened; choose an .erm from the project tree`
+        : zh.value
+          ? '工程内没有 .erm 文件，可预览其它文件或新建 .erm'
+          : 'No .erm file in this project; preview other files or create one'
     }
     return true
   }
