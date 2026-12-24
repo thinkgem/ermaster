@@ -7,7 +7,7 @@
   "source": "https://github.com/thinkgem/ermaster",
   "homepage": "https://github.com/thinkgem/ermaster",
   "license": "GPL-3.0-only",
-  "releaseNotes": "Bug fixes: canvas copy/paste now duplicates the table you selected, including when you click a field row, repeated pastes offset each copy instead of overlapping, and copying with nothing copyable selected no longer pastes an unrelated table. Release archives also stop shipping the local files/ directory.",
+  "releaseNotes": "Home screen now offers a primary Open project folder button, and opening a project folder no longer auto-opens the first .erm file: pick a model from the project tree, and the canvas shows a clear hint when no model is open yet.",
   "localizations": {
     "zh-CN": {
       "name": "ERMaster 建模",
