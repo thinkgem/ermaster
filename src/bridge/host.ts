@@ -121,12 +121,12 @@ interface FileTransferApi {
     content: string,
     options?: { create?: boolean },
   ): Promise<void>
-  /** 写入 base64 原始字节（PNG/XLSX）；offset 用于超限分块追加 */
+  /** 写入 base64 原始字节（PNG/XLSX）；offset 用于超限分块，finish 表示最后一块 */
   folderWriteBinary?(
     folderHandleId: string,
     relativePath: string,
     dataBase64: string,
-    options?: { create?: boolean; offset?: number },
+    options?: { create?: boolean; offset?: number; finish?: boolean },
   ): Promise<void>
   /** 释放目录句柄 */
   closeFolderHandle?(folderHandleId: string): Promise<void>

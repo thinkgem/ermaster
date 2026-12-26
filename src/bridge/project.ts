@@ -144,12 +144,14 @@ export async function writeProjectBinary(
   }
   for (let offset = 0; offset < bytes.byteLength; offset += BRIDGE_CHUNK_BYTES) {
     const end = Math.min(offset + BRIDGE_CHUNK_BYTES, bytes.byteLength)
-    // 分块按 offset 顺序追加，不能并行写入
+    // 分块按 offset 顺序暂存到临时文件，不能并行写入
     // oxlint-disable-next-line eslint/no-await-in-loop
     await transfer.folderWriteBinary(folderHandleId, relativePath, bytesToBase64(bytes.subarray(offset, end)), {
-      // 首块截断旧文件，后续块按 offset 顺序追加
+      // 首块开始新的上传，后续块追加
       create: offset === 0,
       offset,
+      // 只有最后一块声明 finish，宿主才会用暂存文件替换目标；中途失败或工作台关闭时原文件保持完好
+      finish: end >= bytes.byteLength,
     })
   }
 }
