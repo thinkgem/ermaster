@@ -1164,7 +1164,7 @@ function saveNote(draft: NoteDraft): void {
 
 /* 侧栏宽度拖拽手柄 */
 .app__sidebar-resizer {
-  width: 4px;
+  width: 2px;
   flex-shrink: 0;
   height: 100%;
   cursor: col-resize;
@@ -1173,7 +1173,7 @@ function saveNote(draft: NoteDraft): void {
 }
 
 .app__sidebar-resizer:hover {
-  background: var(--accent);
+  background: var(--border);
 }
 
 .app__tree {
