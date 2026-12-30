@@ -78,13 +78,6 @@ const previewExtension = computed(() => {
 })
 /** SQL/脚本可在 DBX 页签打开（与工程树共用宿主白名单） */
 const previewCanOpenInApp = computed(() => DBX_IN_APP_FILE_EXTENSIONS.has(previewExtension.value))
-/** 系统文件管理器名称（按运行平台显示不同文案） */
-const fileManagerLabel = computed(() => {
-  const ua = navigator.userAgent
-  if (/Mac/i.test(ua)) return store.zh ? '在访达中显示' : 'Show in Finder'
-  if (/Windows/i.test(ua)) return store.zh ? '在资源管理器中显示' : 'Show in Explorer'
-  return store.zh ? '在文件管理器中显示' : 'Show in file manager'
-})
 /** 文件大小格式化；宿主未返回大小时显示占位符 */
 function formatFileSize(size: number | null): string {
   if (size === null) return '—'
@@ -146,10 +139,6 @@ function formatFileSize(size: number | null): string {
       <button v-if="previewCanOpenInApp" class="button" type="button" @click="void store.openPreviewInApp()">
         {{ store.zh ? '在 DBX 中打开' : 'Open in DBX' }}
       </button>
-      <button class="button" type="button" @click="void store.openPreviewExternally()">
-        {{ store.zh ? '用系统应用打开' : 'Open with system app' }}
-      </button>
-      <button class="button" type="button" @click="void store.revealPreviewInFolder()">{{ fileManagerLabel }}</button>
       <button class="button" type="button" @click="store.closeProjectFilePreview()">
         {{ store.zh ? '关闭' : 'Close' }}
       </button>

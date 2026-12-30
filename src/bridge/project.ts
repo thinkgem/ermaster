@@ -170,12 +170,6 @@ export async function openProjectFileInApp(folderHandleId: string, relativePath:
   await transfer.openFolderFile(folderHandleId, relativePath, 'app')
 }
 
-/** 用系统默认程序打开工程内文件（XLSX 等） */
-export async function openProjectFileExternally(folderHandleId: string, relativePath: string): Promise<void> {
-  const transfer = getHost()?.fileTransfer
-  if (!transfer?.openFolderFile) throw new Error('当前宿主不支持用系统应用打开文件')
-  await transfer.openFolderFile(folderHandleId, relativePath, 'system')
-}
 
 /** 释放工程目录句柄 */
 export async function closeProjectFolder(folderHandleId: string): Promise<void> {
