@@ -479,6 +479,13 @@ const TEXT_PREVIEW_FILE_EXTENSIONS = new Set([
 /** 单个文本预览的大小上限，超过则只展示路径与大小，避免卡顿 */
 const MAX_TEXT_PREVIEW_BYTES = 10 * 1024 * 1024
 
+/**
+ * 单个图片预览的大小上限。
+ * 必须与宿主 folderReadBinary 的 16 MiB 硬上限保持一致：超过后宿主直接拒绝读取，
+ * 提前拦截可以避免把宿主的英文报错原样显示给用户。
+ */
+const MAX_BINARY_PREVIEW_BYTES = 16 * 1024 * 1024
+
 /** 可在预览对话框内查看的图片扩展名与 MIME；svg 同样按图片渲染，避免只显示源码 */
 const IMAGE_PREVIEW_MIME: Record<string, string> = {
   png: 'image/png',
@@ -1666,6 +1673,11 @@ export const useDiagramStore = defineStore('diagram', () => {
     const extension = extensionOf(relativePath)
     const size = typeof entry?.size === 'number' ? entry.size : null
     if (IMAGE_PREVIEW_MIME[extension]) {
+      // 超过宿主二进制读取上限时不再发起读取，直接提示大小超限
+      if (size !== null && size > MAX_BINARY_PREVIEW_BYTES) {
+        projectFilePreview.value = { relativePath, name, size, kind: 'too-large', content: '', dataUrl: '' }
+        return
+      }
       // 图片直接加载展示，不再需要额外点击
       projectFilePreview.value = { relativePath, name, size, kind: 'image', content: '', dataUrl: '' }
       await loadPreviewImage()

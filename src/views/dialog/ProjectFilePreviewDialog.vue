@@ -129,7 +129,7 @@ function formatFileSize(size: number | null): string {
       {{ store.zh ? '正在加载图片…' : 'Loading image…' }}
     </p>
     <p v-else-if="preview.kind === 'too-large'" class="banner">
-      {{ store.zh ? '文件超过 10MB，已跳过内容预览。' : 'File is larger than 10 MB; content preview skipped.' }}
+      {{ store.zh ? '文件超过预览上限，已跳过内容预览。' : 'File exceeds the preview limit; content preview skipped.' }}
     </p>
     <p v-else-if="preview.kind === 'binary'" class="banner">
       {{ store.zh ? '暂不支持该文件格式内容预览。' : 'Content preview is not supported for this file format.' }}
