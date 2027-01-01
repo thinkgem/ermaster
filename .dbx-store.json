@@ -7,7 +7,7 @@
   "source": "https://github.com/thinkgem/ermaster",
   "homepage": "https://github.com/thinkgem/ermaster",
   "license": "GPL-3.0-only",
-  "releaseNotes": "Home screen now offers a primary Open project folder button, and opening a project folder no longer auto-opens the first .erm file: pick a model from the project tree, and the canvas shows a clear hint when no model is open yet.",
+  "releaseNotes": "Project-mode chunked writes now finish the pending host save, so large exports such as high-resolution PNGs are written atomically instead of leaving a partial file. Image previews over 16 MiB are blocked with a clear message before the host rejects them. The file preview no longer offers Open with system app or Reveal in Finder because DBX cannot return absolute paths, and the sidebar drag handle uses a slightly darker color.",
   "localizations": {
     "zh-CN": {
       "name": "ERMaster 建模",
